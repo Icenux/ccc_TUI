@@ -5,13 +5,26 @@
 # running as a systemd service, queued prompts execute regardless of
 # whether this tmux session exists. Use this only when you want to look
 # at the dashboard or add a prompt interactively over SSH.
+#
+# Safe to run whether you're already inside a tmux session (e.g. your own
+# SSH-persistence session) or not — nesting tmux inside tmux would
+# otherwise fail with "sessions should be nested with care".
 set -euo pipefail
 
 SESSION="cc-continue"
 PROJECT_DIR="/home/user/projekty/proj"
 
 if tmux has-session -t "$SESSION" 2>/dev/null; then
-    exec tmux attach-session -t "$SESSION"
+    if [ -n "${TMUX:-}" ]; then
+        exec tmux switch-client -t "$SESSION"
+    else
+        exec tmux attach-session -t "$SESSION"
+    fi
 else
-    exec tmux new-session -s "$SESSION" -c "$PROJECT_DIR" "$PROJECT_DIR/.venv/bin/cc-continue"
+    if [ -n "${TMUX:-}" ]; then
+        tmux new-session -d -s "$SESSION" -c "$PROJECT_DIR" "$PROJECT_DIR/.venv/bin/cc-continue"
+        exec tmux switch-client -t "$SESSION"
+    else
+        exec tmux new-session -s "$SESSION" -c "$PROJECT_DIR" "$PROJECT_DIR/.venv/bin/cc-continue"
+    fi
 fi

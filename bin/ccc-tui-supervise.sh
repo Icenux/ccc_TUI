@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Runs as ExecStart of the cc-continue-tui systemd unit: creates the
-# detached "cc-continue" tmux session (on its own tmux socket, see
+# Runs as ExecStart of the ccc-tui systemd unit: creates the
+# detached "ccc" tmux session (on its own tmux socket, see
 # TMUX_SOCKET) with the TUI in a restart loop, then blocks for as long as
 # that session exists. Exits non-zero as soon as the session is gone, so
 # systemd's Restart=always recreates it.
 #
-# Not meant to be run by hand — use bin/cc-continue-tmux.sh to attach.
+# Not meant to be run by hand — use bin/ccc-tmux.sh to attach.
 set -euo pipefail
 
-TMUX_SOCKET="cc-continue"
-SESSION="cc-continue"
-PROJECT_DIR="/home/user/projekty/proj"
-RUN_CMD="while true; do $PROJECT_DIR/.venv/bin/cc-continue; sleep 1; done"
+TMUX_SOCKET="ccc"
+SESSION="ccc"
+PROJECT_DIR="/home/user/projekty/ccc"
+RUN_CMD="while true; do $PROJECT_DIR/.venv/bin/ccc; sleep 1; done"
 
 if ! tmux -L "$TMUX_SOCKET" has-session -t "$SESSION" 2>/dev/null; then
     tmux -L "$TMUX_SOCKET" new-session -d -s "$SESSION" -x 200 -y 50 -c "$PROJECT_DIR" "$RUN_CMD"

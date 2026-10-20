@@ -15,6 +15,7 @@ class FakeTmux:
         self.width = width
         self.next_id = 1
         self.features = ["xterm*:clipboard:ccolour", "rxvt*:ignorefkeys"]
+        self.server_options = {}
 
     def __call__(self, *args):
         self.calls.append(args)
@@ -35,6 +36,12 @@ class FakeTmux:
             out = "\n".join(f"terminal-features[{i}] {v}" for i, v in enumerate(self.features))
         elif args[0] == "kill-pane":
             self.panes.pop(args[2], None)
+        elif args[:2] == ("set-option", "-s") and len(args) == 4:
+            self.server_options[args[2]] = args[3]
+        elif args[:2] == ("set-option", "-su"):
+            self.server_options.pop(args[2], None)
+        elif args[:2] == ("show-options", "-sv"):
+            out = self.server_options.get(args[2], "")
         return subprocess.CompletedProcess(args, 0, out + "\n", "")
 
 
@@ -60,7 +67,7 @@ def test_open_splits_next_to_ccc_keeping_the_sidebar(tmux):
     pane = cli_pane.open(4)
     split = next(c for c in tmux.calls if c[0] == "split-window")
     assert split[split.index("-l") + 1] == str(200 - cli_pane.SIDEBAR_COLUMNS - 1)
-    assert split[-1].endswith("-m ccc.attach_cli 4")
+    assert split[-1].endswith("-m ccc.attach_cli 4 'C-]'")
     assert "-d" in split  # ccc keeps the keyboard until focus()
     assert cli_pane.find() == (pane, 4)
     assert ("set-option", "-t", "%0", "mouse", "on") in tmux.calls
@@ -247,3 +254,28 @@ def test_terminal_feature_added_once_and_copies_removed(tmux):
 def test_no_zoom_key_on_the_ccc_server(tmux):
     cli_pane.style_window()
     assert ("unbind-key", "-T", "prefix", "z") in tmux.calls
+
+
+def test_changed_shortcuts_move_the_tmux_keys(tmux, tmp_path, monkeypatch):
+    from ccc import keymap, managed_sessions
+    from ccc.storage import Storage
+
+    detach = []
+    monkeypatch.setattr(managed_sessions, "set_detach_key", detach.append)
+    db = str(tmp_path / "h.db")
+    keymap.save(Storage(db), {**keymap.defaults(), "app.screenshot": "f6"})
+    cli_pane.open(4, "Proj", db)
+    bound = {c[2] for c in tmux.calls if c[:2] == ("bind-key", "-n")}
+    assert "F6" in bound and "M-s" not in bound
+    # attach_cli gets the close-Claude key.
+    assert next(c for c in tmux.calls if c[0] == "split-window")[-1].endswith("4 'C-]'")
+
+    tmux.calls.clear()
+    keys = {**keymap.defaults(), "app.screenshot": "f7", "conversations.close_claude": "f8", "app.quit": "f9"}
+    cli_pane.apply_keys(keys, db)
+    unbound = {c[2] for c in tmux.calls if c[:2] == ("unbind-key", "-n")}
+    rebound = {c[2] for c in tmux.calls if c[:2] == ("bind-key", "-n")}
+    assert {"F6", "C-q"} <= unbound  # what was bound before…
+    assert {"F7", "F9"} <= rebound  # …gives way to the new keys
+    assert ("bind-key", "-n", "F9", "detach-client") in tmux.calls
+    assert detach == ["F8"]

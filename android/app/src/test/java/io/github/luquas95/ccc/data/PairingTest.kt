@@ -13,6 +13,18 @@ class PairingTest {
     }
 
     @Test
+    fun `refuses an address that is not https or a private one, or that has a user in it`() {
+        fun invite(server: String) = Pairing.parse("ccc://pair?server=${java.net.URLEncoder.encode(server, "UTF-8")}&code=abc")
+        assertNull(invite("http://evil.example.com"))
+        assertNull(invite("https://user:pw@evil.example.com"))
+        assertNull(invite("https://good.example.com@evil.example.com"))
+        assertNull(invite("ftp://x.ts.net"))
+        assertEquals("http://100.64.0.7:8737", invite("http://100.64.0.7:8737")?.server)
+        assertEquals("https://git.example.ts.net:8737", invite("https://git.example.ts.net:8737")?.server)
+        assertNull(invite("http://8.8.8.8:8737"))
+    }
+
+    @Test
     fun `refuses any other QR code`() {
         assertNull(Pairing.parse("https://example.com/?server=x&code=y"))
         assertNull(Pairing.parse("ccc://pair?server=https%3A%2F%2Fx.ts.net"))

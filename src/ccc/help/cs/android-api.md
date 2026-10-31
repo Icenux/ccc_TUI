@@ -101,8 +101,8 @@ a jak volně ji smí appka založit, rozhoduje počítač — ne telefon:
 
 - **Složky:** `ccc api roots --add ~/projekty` povolí složku a vše v ní
   (`--remove` zruší, bez volby vypíše). Dokud žádnou nenastavíš, smí appka
-  jen složky, ve kterých už ccc konverzace má — nedojde do `~` ani `/`.
-  Kontrola sleduje symlinky. Týká se zakládání konverzace, `GET /sessions`
+  jen složky, ve kterých už ccc konverzace má — nedojde do `~` ani `/` (konverzace kdysi založená v `~` nic dalšího neotevře).
+  Kontrola sleduje symlinky. Týká se zakládání konverzace, prompt do živé relace, `GET /sessions`
   a `GET /mcp-servers`; složka mimo dostane `403`.
 - **Přeskočit všechny kontroly oprávnění:** z appky se odmítne (`403`), dokud
   nespustíš `ccc api skip-permissions on` (`off` to vrátí). Do té doby je

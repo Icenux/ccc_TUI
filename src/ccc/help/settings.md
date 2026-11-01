@@ -210,6 +210,10 @@ ccc is installed:
   installed with. It refuses — and says why — when the checkout is not on
   `main`, has uncommitted or unpushed changes, the release isn't a
   fast-forward of it, or a task is running;
+- **the system package** (`.deb`, `apt install ccc`): the package manager
+  updates it — `sudo apt update && sudo apt upgrade`, then
+  `systemctl --user restart ccc ccc-tui`. ccc only tells you there is a
+  newer release; *Update now* explains this and changes nothing;
 - **a package** (pip / pipx): it downloads the release's `ccc.tar.gz` and
   `pip install`s it into the environment ccc runs from.
 
@@ -228,3 +232,10 @@ messages) off; the window shows what failed when GitHub can't be reached.
 (or keeps one made by hand), runs the tests, stamps the tag into
 `ccc.__version__` and attaches `ccc.tar.gz`, and builds and attaches the signed
 `ccc.apk`. An artifact already on a release is never replaced.
+
+The same run builds and tests the system package (`ccc_all.deb`, for the
+Icenux APT repository) but does not attach it: the signing key stays on the
+maintainer's machine (`.release-signing/` in the checkout, not in git). When the
+run is green, `~/skripty/ccc-deb-sign-upload.sh 0.2.0` downloads the
+package, signs `SHA256SUMS` and attaches `ccc_all.deb`, `SHA256SUMS` and
+`SHA256SUMS.asc` to the release; Icenux takes the package from there.

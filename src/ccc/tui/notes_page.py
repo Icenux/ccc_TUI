@@ -1,4 +1,4 @@
-"""The Notes view (N): ccc's own notes (#223), Markdown files in ccc's folder (ccc.notes) that the Android app reads
+"""The Notes view (n): ccc's own notes (#223), Markdown files in ccc's folder (ccc.notes) that the Android app reads
 and writes through the API. A list on top, the selected note's text rendered below it.
 
 Notes are written in the external editor chosen in Settings (ccc.external_editor): ccc steps aside, and what is saved

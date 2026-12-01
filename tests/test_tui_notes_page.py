@@ -1,4 +1,4 @@
-"""The Notes view (N, #223): the list of ccc's Markdown notes with a preview, writing in the external editor,
+"""The Notes view (n, #223): the list of ccc's Markdown notes with a preview, writing in the external editor,
 renaming, deleting, searching — and an edit that meets a note changed meanwhile is kept, not lost."""
 import pytest
 from textual.widgets import DataTable, Input
@@ -37,7 +37,7 @@ def _editor(monkeypatch, result):
 
 async def _open(app, pilot):
     await pilot.pause()
-    await pilot.press("N")
+    await pilot.press("n")
     await pilot.pause()
     assert isinstance(app.screen, NotesScreen)
 

@@ -1,7 +1,7 @@
 # Starting a conversation
 
-Press `n` anywhere (or the green **New conversation** button in
-Conversations, or `[n] new conversation` on the Dashboard). From the top:
+Press `N` anywhere (or the green **New conversation** button in
+Conversations, or `[N] new conversation` on the Dashboard). From the top:
 name and preset, the folder (with the recent folders and a tree of the
 disks beside it), the session, every option of Claude Code and ccc's own
 switches; **Start** at the bottom.

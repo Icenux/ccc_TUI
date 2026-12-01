@@ -50,7 +50,7 @@ ním čekají taky. Seznam úkolů má sloupec *Kdy* a řádek pod konverzací
 
 ## Jak se úkol posílá
 
-- **Claude Code vedle ccc** (konverzace založené přes `n`): ccc počká,
+- **Claude Code vedle ccc** (konverzace založené přes `N`): ccc počká,
   až bude Claude nečinný, a úkol do něj vloží, jako bys ho napsal(a).
   Odpověď je přímo v Claude Code. Nečinný znamená, že Claude dokončil svůj
   tah — co nechal běžet na pozadí (shell, monitor), úkol nezdrží.

@@ -565,6 +565,7 @@ Button.nav-sessions { background: #af5f87; }
 Button.nav-agents { background: #0087af; }
 Button.nav-analytics { background: #00af5f; }
 Button.nav-tasks { background: #5f5f87; }
+Button.nav-notes { background: #87875f; }
 SidebarScreen.-short Button.nav-button, SidebarScreen.-short Button.sidebar-button {
     height: 1;
 }

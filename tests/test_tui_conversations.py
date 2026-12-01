@@ -181,7 +181,7 @@ async def test_sidebar_buttons_show_full_label_text(tmp_path, monkeypatch):
     async with app.run_test() as pilot:
         await pilot.pause()
         labels = {str(b.label) for b in app.screen.query(Button)}
-        assert "New conversation (n)" in labels
+        assert "New conversation (N)" in labels
         assert "Retry blocked queue (r)" in labels
 
 

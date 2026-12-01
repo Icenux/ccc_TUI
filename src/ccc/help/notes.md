@@ -1,12 +1,16 @@
 # Notes
 
 ccc keeps your **notes** as plain Markdown files, so you can write them
-anywhere and nothing but ccc is needed. Press `N` (Shift+N) to open them: the
+anywhere and nothing but ccc is needed. Press `n` to open them: the
 list of notes on top, the selected one rendered below it.
 
 The files live in `~/.local/share/ccc/notes/` (next to ccc's database) — open
 them in any editor, back them up or put the folder under git. A name can
 start with a folder: `ideas/api` is the file `ideas/api.md`.
+
+There is no limit on how many notes you keep. The list shows the 2000
+most recently changed, search looks through all of them; one note can be
+up to 200 kB, and folders go at most 5 levels deep.
 
 The [Android app](android-api.md) reads and writes the same notes, so what
 you write on the phone is here a moment later, and the other way round.

@@ -548,3 +548,45 @@ async def test_find_project_searches_on_request_and_fills_the_folder(tmp_path):
         await pilot.press("enter")
         await _settle(app, pilot)
         assert app.screen is dialog and dialog.query_one("#launch-path", Input).value == str(tmp_path / "disk" / "shop-api")
+
+
+@pytest.mark.asyncio
+async def test_the_default_account_is_preselected_and_star_sets_it(tmp_path, monkeypatch):
+    from textual.widgets import Select
+
+    from ccc import profiles
+    monkeypatch.setenv("HOME", str(tmp_path))
+    profiles.add("work", str(tmp_path / "claude-work"))
+    profiles.add("home", str(tmp_path / "claude-home"))
+    profiles.set_default("work")
+    storage = Storage(tmp_path / "h.db")
+    project = tmp_path / "proj"; project.mkdir()
+    results = []
+    app = _host(NewConversationModal(storage, browse_root=tmp_path), results)
+    async with app.run_test(size=(160, 60)) as pilot:
+        await pilot.pause()
+        select = app.screen.query_one("#profile-select", Select)
+        assert select.value == "work"
+        select.value = "home"
+        await pilot.pause()
+        app.screen.query_one("#profile-default", Button).press()
+        await pilot.pause()
+        assert profiles.default_name() == "home" and select.value == "home"
+        app.screen.query_one("#profile-default", Button).press()  # again: no default
+        await pilot.pause()
+        assert profiles.default_name() == ""
+        select.value = "work"
+        app.screen.query_one("#launch-path", Input).value = str(project)
+        await pilot.pause()
+        app.screen.query_one("#launch-start", Button).press()
+        await pilot.pause()
+    assert storage.get_queue(results[0]).profile == "work"
+
+
+@pytest.mark.asyncio
+async def test_without_accounts_the_dialog_has_no_account_choice(tmp_path):
+    storage = Storage(tmp_path / "h.db")
+    app = _host(NewConversationModal(storage, browse_root=tmp_path), [])
+    async with app.run_test(size=(160, 50)) as pilot:
+        await pilot.pause()
+        assert not app.screen.query("#profile-select")

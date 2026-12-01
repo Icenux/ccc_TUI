@@ -11,6 +11,12 @@ existed: it adds nothing to the environment, so `claude` uses
 `CLAUDE_CONFIG_DIR` if ccc itself was started with it, else `~/.claude`.
 Nobody who never creates a profile sees any difference.
 
+One named profile may be chosen as the default for *new* conversations
+(`ccc profile default NAME`, the ★ in the New conversation window). It is
+resolved when a conversation is created and stored with it, so the
+conversations that exist keep the account they were made with; a default
+that is no longer listed counts as none.
+
 The profiles are listed in a small JSON file of ccc's data folder. Each
 profile directory has its own login, settings, history and MCP servers —
 that is Claude Code's behaviour, not something ccc papers over.
@@ -86,16 +92,26 @@ def default_config_dir() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
+def _load() -> dict:
+    """The whole file; {} when it is missing, unreadable or not an object."""
+    try:
+        data = json.loads(_registry_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _stored_default() -> str:
+    name = _load().get("default")
+    return name if isinstance(name, str) and NAME_RE.match(name) else ""
+
+
 def _read() -> dict[str, dict]:
     """name -> entry. An entry is {"dir": ...} plus, for a command profile,
     its settings; the first versions stored the bare directory string. A
     missing, unreadable or malformed file is an empty list: profiles are
     optional, never a reason for ccc to fail."""
-    try:
-        data = json.loads(_registry_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    listed = data.get("profiles") if isinstance(data, dict) else None
+    listed = _load().get("profiles")
     if not isinstance(listed, dict):
         return {}
     entries: dict[str, dict] = {}
@@ -123,13 +139,20 @@ def _profile(name: str, entry: dict) -> Profile:
     )
 
 
-def _write(profiles: dict[str, dict]) -> None:
+def _write(profiles: dict[str, dict], default: str | None = None) -> None:
+    """Save the profiles; `default` None keeps the stored default profile.
+    A default that is not among `profiles` is dropped."""
+    if default is None:
+        default = _stored_default()
+    body: dict = {"profiles": profiles}
+    if default and default in profiles:
+        body["default"] = default
     path = _registry_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".profiles-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump({"profiles": profiles}, fh, indent=2, sort_keys=True)
+            json.dump(body, fh, indent=2, sort_keys=True)
         os.replace(tmp, path)  # atomic: a crash never leaves half a file
     except BaseException:
         try:
@@ -151,6 +174,30 @@ def get(name: str | None) -> Profile | None:
         return None
     entry = _read().get(name)
     return _profile(name, entry) if entry else None
+
+
+def default_name() -> str:
+    """The profile new conversations run under when none is chosen; ""
+    when none is set or the one set is no longer listed (then they run as
+    before profiles existed, not fail)."""
+    name = _stored_default()
+    return name if name and name in _read() else ""
+
+
+def set_default(name: str | None) -> None:
+    """Make a listed profile the default of new conversations; "" or None
+    clears it. Conversations that exist keep their account."""
+    name = (name or "").strip()
+    profiles = _read()
+    if name and name not in profiles:
+        raise ProfileError(_("No account '{name}'.").format(name=name))
+    _write(profiles, default=name)
+
+
+def for_new_conversation(chosen: str | None) -> str:
+    """The profile stored with a new conversation: None (nothing chosen)
+    is the default profile, a chosen "" stays the inherited account."""
+    return default_name() if chosen is None else chosen.strip()
 
 
 def config_dir(name: str | None) -> Path:
@@ -296,7 +343,8 @@ def add_command(
 
 def remove(name: str) -> bool:
     """Forget a profile. Its folder (login, history) is left alone; True when
-    there was such a profile."""
+    there was such a profile. When it was the default one, there is no
+    default any more."""
     profiles = _read()
     if name not in profiles:
         return False

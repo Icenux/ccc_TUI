@@ -1,4 +1,5 @@
-"""`ccc profile list | add NAME [--folder DIR] | add-api NAME --run CMD … | login NAME | remove NAME`:
+"""`ccc profile list | add NAME [--folder DIR] | add-api NAME --run CMD … | login NAME | remove NAME
+| default [NAME | --clear]`:
 the Claude accounts and other agents conversations can run under
 (ccc.profiles, #239, #226)."""
 from __future__ import annotations
@@ -33,6 +34,10 @@ def add_parser(subparsers) -> None:
     login.add_argument("name")
     remove = sub.add_parser("remove", help=_("Forget an account (its folder and login stay on disk)"))
     remove.add_argument("name")
+    default = sub.add_parser("default", help=_("Show or set the account new conversations use when none is chosen"))
+    default.add_argument("name", nargs="?", help=_("the account (without it: show the current one)"))
+    default.add_argument("--clear", action="store_true",
+                         help=_("no default account: new conversations use the one ccc was started with"))
 
 
 def _state(name: str) -> str:
@@ -44,13 +49,44 @@ def _state(name: str) -> str:
     return _("signed in") if saved else _("not signed in")
 
 
+def _default(args: argparse.Namespace) -> int:
+    if args.clear and args.name:
+        print(_("Give either an account or --clear, not both."))
+        return 1
+    if args.clear:
+        profiles.set_default("")
+        print(_("No default account: new conversations use the one ccc was started with ({folder}).").format(
+            folder=profiles.default_config_dir()))
+        return 0
+    if args.name:
+        try:
+            profiles.set_default(args.name)
+        except profiles.ProfileError as error:
+            print(error)
+            return 1
+        print(_("New conversations use account '{name}' unless another is chosen; the existing ones keep theirs.").format(
+            name=args.name.strip()))
+        return 0
+    name = profiles.default_name()
+    if name:
+        print(_("Default account of new conversations: {name}").format(name=name))
+    else:
+        print(_("No default account: new conversations use the one ccc was started with ({folder}).").format(
+            folder=profiles.default_config_dir()))
+    return 0
+
+
 def run(args: argparse.Namespace) -> int:
     command = args.profile_command
     if command == "list":
+        default = profiles.default_name()
         print(f"{'(default)':<16} {profiles.default_config_dir()}")
         for profile in profiles.list_profiles():
-            print(f"{profile.name:<16} {profile.config_dir}  [{_state(profile.name)}]")
+            mark = "  " + _("* new conversations") if profile.name == default else ""
+            print(f"{profile.name:<16} {profile.config_dir}  [{_state(profile.name)}]{mark}")
         return 0
+    if command == "default":
+        return _default(args)
     if command == "add":
         try:
             profile = profiles.add(args.name, args.folder)

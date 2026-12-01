@@ -189,6 +189,7 @@ def fire(storage, routine: Routine, now: datetime | None = None) -> str:
             f"{routine.name} · {now:%Y-%m-%d %H:%M}", owner.project_path, str(uuid.uuid4()),
             delivery_mode=DeliveryMode.HEADLESS, launch_flags=owner.launch_flags,
             auto_continue=owner.auto_continue, routine_id=routine.id,
+            profile=owner.profile,  # the account of the conversation it belongs to
         )
         storage.add_queue_item(queue.id, routine.prompt_text, routine_id=routine.id)
         status = STATUS_STARTED

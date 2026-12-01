@@ -294,3 +294,45 @@ def test_restart_also_covers_an_enabled_unit_that_is_not_running(monkeypatch):
     assert updates.running_units() == ["ccc.service", "ccc-tui.service", "ccc-api.service"]
     state["ccc-api.service"] = set()  # neither running nor enabled: left alone
     assert updates.running_units() == ["ccc.service", "ccc-tui.service"]
+
+
+# --- #348: ccc updated by pacman / apt / git pull, not through its Update window ----------------------------------
+
+
+def test_an_update_to_the_version_that_runs_now_is_no_update(storage, monkeypatch):
+    found = updates.UpdateState(checked_at="2026-11-29T10:00:00", installed="0.2.0", version="0.2.1", tag="0.2.1",
+                                url="https://x/0.2.1/ccc.tar.gz", notes="Notes")
+    updates.save(storage, found)
+    monkeypatch.setattr(updates, "running_version", lambda: "0.2.0")
+    assert updates.load(storage).available  # not updated yet: still offered
+    monkeypatch.setattr(updates, "running_version", lambda: "0.2.1")  # pacman -Syu, restart
+    state = updates.load(storage)
+    assert not state.available and (state.tag, state.url, state.notes) == (None, None, "")
+    assert state.installed == "0.2.0" and state.checked_at == found.checked_at
+    monkeypatch.setattr(updates, "running_version", lambda: "0.2.2")  # and newer than the offer
+    assert not updates.load(storage).available
+    monkeypatch.setattr(updates, "running_version", lambda: "0.0.0-dev")  # no version: nothing to compare
+    assert updates.load(storage).available
+
+
+def test_the_phone_gets_no_stale_update(storage, monkeypatch):
+    from ccc import api
+
+    updates.save(storage, updates.UpdateState(checked_at="2026-11-29T10:00:00", installed="0.2.0", version="0.2.1",
+                                              tag="0.2.1", notes="Notes"))
+    monkeypatch.setattr(updates, "running_version", lambda: "0.2.1")
+    update = api.Api(storage).status()["update"]
+    assert update["available"] is False and update["behind"] == 0 and update["version"] is None
+    assert update["commits"] == [] and update["can_apply"] is False
+
+
+def test_after_an_update_the_daemon_looks_again_at_once(storage, monkeypatch):
+    from datetime import datetime, timedelta
+
+    now = datetime(2026, 11, 30, 12, 0, 0)
+    updates.save(storage, updates.UpdateState(checked_at=(now - timedelta(hours=1)).isoformat(timespec="seconds"),
+                                              installed="0.2.0", version="0.2.1", tag="0.2.1"))
+    monkeypatch.setattr(updates, "running_version", lambda: "0.2.0")
+    assert updates.seconds_until_next_check(storage, now) == 23 * 3600  # the same ccc: the daily rhythm
+    monkeypatch.setattr(updates, "running_version", lambda: "0.2.1")
+    assert updates.seconds_until_next_check(storage, now) == 0  # updated since the last look

@@ -22,7 +22,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -48,10 +48,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Test
@@ -64,7 +64,7 @@ jobs:
           pip install build
           python -m build --sdist
           cp dist/ccc-*.tar.gz ccc.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ccc.tar.gz
           path: ccc.tar.gz
@@ -73,7 +73,7 @@ jobs:
     needs: tui-build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ccc.tar.gz
       - name: Publish
@@ -96,7 +96,7 @@ jobs:
       NFPM_VERSION: "2.47.0"
       NFPM_SHA256: "0660ca602b2d2d2ae4781a06c692b3eeb9d437ffea05b831d76e41f4a3188783"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: nfpm
@@ -112,7 +112,7 @@ jobs:
           packaging/build.sh "$GITHUB_REF_NAME"
           bash packaging/build-arch.sh "$GITHUB_REF_NAME"
           packaging/package.sh "$GITHUB_REF_NAME"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deb
           path: dist/release/
@@ -128,7 +128,7 @@ jobs:
         image: ["ubuntu:24.04", "ubuntu:26.04", "debian:13"]
     container: ${{ matrix.image }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: deb
           path: rel
@@ -151,7 +151,7 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: deb
           path: rel

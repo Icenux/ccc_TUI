@@ -17,11 +17,11 @@ name the default keys.
 | `h` | Archive (archived conversations) |
 | `s` | Live sessions |
 | `a` | Analytics |
-| `n` | New conversation |
+| `N` | New conversation |
 | `?` | This help |
 | `A` | Agents: helpers Claude Code can call |
 | `t` | Tasks & Routines: every waiting task, every routine |
-| `N` | Notes: Markdown files, shared with the Android app |
+| `n` | Notes: Markdown files, shared with the Android app |
 | `T` | Tasks editor of the selected conversation (queue, schedule, pause, auto-continue) |
 | `U` | Update ccc — only when a new version is there |
 | `Ctrl+P` | Settings (language, Telegram, queues, presets, shortcuts, backup) |

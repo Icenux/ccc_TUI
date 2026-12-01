@@ -21,7 +21,7 @@ there. The reply appears in that terminal, not in ccc.
 Be careful with a terminal you're typing in yourself: ccc can tell that
 *Claude* is idle, not that *you* are in the middle of typing, so the two
 could mix. For work you want to hand over to ccc, a conversation started
-with `n` is the better choice.
+with `N` is the better choice.
 
 A session from a terminal appears in ccc's Dashboard and Conversations
 once you send it a prompt this way.

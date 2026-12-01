@@ -1,7 +1,7 @@
 # Zahájení konverzace
 
-Kdekoli stiskni `n` (nebo zelené tlačítko **Nová konverzace**
-v Konverzacích, případně `[n] nová konverzace` na Přehledu). Odshora:
+Kdekoli stiskni `N` (nebo zelené tlačítko **Nová konverzace**
+v Konverzacích, případně `[N] nová konverzace` na Přehledu). Odshora:
 název a předvolba, složka (s nedávnými složkami a stromem disků vedle),
 relace, všechny volby Claude Code a vlastní přepínače ccc; dole **Spustit**.
 

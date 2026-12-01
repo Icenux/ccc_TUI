@@ -21,7 +21,7 @@ when N tasks wait in its [queue](tasks.md):
 | `○` | idle, and you have already looked at its last reply |
 
 With no conversation at all, the right side says **NO CONVERSATION** —
-press `n` to start one.
+press `N` to start one.
 
 ## Groups
 
@@ -76,7 +76,7 @@ same in the [Archive](archive.md).
 
 ## Claude Code beside ccc
 
-A conversation started with `n` runs the **real Claude Code** — the same
+A conversation started with `N` runs the **real Claude Code** — the same
 as typing `claude` in a terminal, with every feature: slash commands,
 tool approvals, `Shift+Tab`, `Esc Esc`, history, images. ccc shows it to
 the right of its menu:
@@ -187,4 +187,4 @@ doesn't slow typing down.
 | `f` | filter the list by name, folder and state (see *Filtering the list*) |
 | `m` | put the conversation into a group / rename or delete the group (see *Groups*) |
 | `e` | export the conversation as Markdown (to `conversations/` in the export folder, see [Settings](settings.md)) |
-| `n` | [start a new conversation](new-conversation.md) |
+| `N` | [start a new conversation](new-conversation.md) |

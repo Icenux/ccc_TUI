@@ -143,7 +143,7 @@ async def test_sidebar_buttons_are_only_the_views_own_actions(tmp_path):
         "s": ["Add prompt (+)", "Reload session list (r)"],
         "a": [],
         "h": [" f  Filter", " F2  Rename", "Subagents (b)"],  # Archive: nothing to start from there, only the filter
-        "c": [" f  Filter", " F2  Rename", "Subagents (b)", "New conversation (n)", "Archive (x)", "Delete (Del)", "Retry blocked queue (r)"],
+        "c": [" f  Filter", " F2  Rename", "Subagents (b)", "New conversation (N)", "Archive (x)", "Delete (Del)", "Retry blocked queue (r)"],
     }
     async with app.run_test() as pilot:
         await pilot.pause()
@@ -198,7 +198,7 @@ async def test_n_opens_new_conversation_and_lands_in_conversations(tmp_path):
     app = _app(tmp_path)
     async with app.run_test(size=(160, 50)) as pilot:
         await pilot.pause()
-        await pilot.press("n")
+        await pilot.press("N")
         await pilot.pause()
         assert isinstance(app.screen, NewConversationModal)
         app.screen.query_one("#launch-path").value = str(tmp_path)
@@ -317,7 +317,7 @@ async def test_windows_get_the_red_title_bar_and_the_status_bar_no_screen_name(t
         assert str(bar.render()).splitlines()[0].strip() == "DELETE CONVERSATION"
         assert not box.border_title
         await pilot.press("escape")
-        await pilot.press("n")
+        await pilot.press("N")
         await pilot.pause()
         title = str(app.screen.query_one(ModalTitle).render())
         assert "NEW CONVERSATION" in title and "cancel" not in title.lower()
@@ -338,6 +338,22 @@ async def test_menu_buttons_are_3d_with_a_thin_dark_edge(tmp_path):
         face, _light, dark = BEVEL_COLOURS["nav-dashboard"]
         assert any(f"{dark} on {face}" in str(span.style) for span in edge.spans)
         assert app.screen.query(BevelCap)
+
+
+@pytest.mark.asyncio
+async def test_every_menu_button_has_one_face_colour(tmp_path):
+    # The label row is the face of its edge row: Notes had the dark default under its label (#347).
+    from textual.color import Color
+
+    from ccc.tui.layout import BEVEL_COLOURS
+
+    app = _app(tmp_path)
+    async with app.run_test(size=(140, 50)) as pilot:
+        await pilot.pause()
+        buttons = list(app.screen.query(".nav-button"))
+        assert len(buttons) == len([c for c in BEVEL_COLOURS if c.startswith("nav-")])
+        for button in buttons:
+            assert button.styles.background == Color.parse(button.colours()[0]), button.id
 
 
 @pytest.mark.asyncio

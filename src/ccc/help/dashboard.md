@@ -10,7 +10,7 @@ doing right now. It's only for looking — you work with a conversation in
 
 The panel starts with the daemon's state (**● daemon running**, or the problem in red), under it
 **↻ restart needed — click** and the update note when there are any; on
-the right, `[n] new conversation` (a click or `n` opens it).
+the right, `[N] new conversation` (a click or `N` opens it).
 
 The row under it filters the table: **all** · **running** (Claude is
 working on them) · **pending** (tasks waiting in their queues) ·
@@ -102,4 +102,4 @@ What to do with the last two: [Usage limits & blocked queues](limits.md).
 ## An empty Dashboard
 
 Before your first conversation the Dashboard shows **Getting started**
-instead — three steps to begin. Press `n`.
+instead — three steps to begin. Press `N`.

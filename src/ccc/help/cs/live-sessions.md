@@ -21,7 +21,7 @@ pokračuje. Odpověď se objeví v tom terminálu, ne v ccc.
 Pozor na terminál, do kterého sám/sama píšeš: ccc pozná, že je nečinný
 *Claude*, ne že *ty* zrovna něco píšeš, takže by se texty mohly
 promíchat. Pro práci, kterou chceš předat ccc, je lepší konverzace
-založená přes `n`.
+založená přes `N`.
 
 Relace z terminálu se objeví na Přehledu a v Konverzacích ccc, jakmile
 jí takhle pošleš prompt.

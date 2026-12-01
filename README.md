@@ -86,7 +86,7 @@ phone via Remote Control.
   checks* conversations), with a diff viewer.
 - **Live sessions** — see every Claude Code session running on the machine
   and send a prompt into one of them once it's idle.
-- **Notes** (`N`) — your own Markdown notes, plain `.md` files in ccc's
+- **Notes** (`n`) — your own Markdown notes, plain `.md` files in ccc's
   folder: write them in your editor, search them, and read and edit them in
   the Android app too (a note changed on both sides is never overwritten).
 - **Subagents** (`b` in a conversation) — what Claude's subagents did: a
@@ -192,7 +192,7 @@ journalctl --user -u ccc -f        # daemon log
 1. **Open ccc:** `ccc` in any terminal, local or over SSH. There's only
    ever one ccc — every terminal shows the same screen; `Ctrl+Q` closes it
    there and it keeps running. The sidebar warns only if the daemon is *not running*.
-2. **Start a conversation:** press `n`, choose a project folder, tick the
+2. **Start a conversation:** press `N`, choose a project folder, tick the
    options you want, *Start*. Claude Code opens beside ccc's menu.
 3. **Queue more work:** press `t` and add tasks — they run one after
    another, also while ccc is closed.

@@ -86,6 +86,7 @@ def enqueue_prompt(storage: Storage, project_path: str, prompt_text: str, name: 
             name or Path(project_path).name or project_path,
             project_path,
             str(uuid.uuid4()),
+            profile=profiles.default_name(),
         )
     else:
         storage.ensure_not_archived(queue.id)
@@ -132,18 +133,19 @@ PULL_REQUEST_RE = re.compile(r"\d{1,9}|https?://[^\s]+")
 
 def start_conversation(
     storage, project_path, selection, *, name=None, session_id=None, pr=None, auto_continue=True,
-    remote_control=False, interactive=True, worktree=False, profile="",
+    remote_control=False, interactive=True, worktree=False, profile=None,
 ) -> Queue:
     """Create the queue behind a conversation started from the TUI's
     New conversation dialog (see launch_options for what selection
     holds): an interactive Claude Code CLI (shown in ccc, see
     tui.cli_pane), with --remote-control when asked; interactive=False
-    gives a headless `claude -p` queue. Raises ValueError with a message
-    fit to show the user."""
+    gives a headless `claude -p` queue. profile None = none chosen: the
+    default profile (ccc.profiles.default_name), "" = the inherited
+    account. Raises ValueError with a message fit to show the user."""
     if not Path(project_path).is_dir():
         raise ValueError(_("'{path}' is not an existing directory").format(path=project_path))
     mode = session_mode(selection)
-    profile = (profile or "").strip()
+    profile = profiles.for_new_conversation(profile)
     if profile and profiles.get(profile) is None:
         raise ValueError(_("No account '{name}'.").format(name=profile))
     if session_id and not SESSION_ID_RE.fullmatch(session_id):
@@ -877,6 +879,7 @@ class Orchestrator:
             name or project_path.rstrip("/").split("/")[-1],
             project_path,
             str(uuid.uuid4()),
+            profile=profiles.default_name(),
         )
         self._start_runtime(queue)
         return queue

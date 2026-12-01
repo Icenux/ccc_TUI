@@ -202,6 +202,10 @@ se nemění) a když je novější vydání, dá ti vědět:
   ([Android aplikace a API](android-api.md));
 - v Telegramu a Discordu, jednou pro každou novou verzi.
 
+Když se ccc aktualizuje jinak (`pacman -Syu`, `apt upgrade`, `git pull`),
+nabídka zmizí, jakmile nová verze běží, a daemon se po restartu podívá znovu
+hned, ne až po zbytku dne.
+
 *Aktualizovat teď* přepne ccc na to vydání a restartuje ho (Claude Code
 interaktivní konverzace běží dál; ccc a API jsou za chvíli zpátky). Vždy se
 zeptá a nikdy neběží samo. Jak se přepne, záleží na tom, jak je ccc

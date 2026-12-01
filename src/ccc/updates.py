@@ -85,19 +85,39 @@ class UpdateState:
 
 
 def load(storage) -> UpdateState:
+    """The last look; an update it found that is not newer than the ccc running now is no update any more
+    (#348): ccc was updated since — by pacman, apt, `git pull` — not through its own Update window."""
     try:
         stored = json.loads(storage.get_setting(STATE_KEY) or "{}")
         known = {f.name for f in fields(UpdateState)}
-        return UpdateState(**{k: v for k, v in stored.items() if k in known})
+        state = UpdateState(**{k: v for k, v in stored.items() if k in known})
     except (ValueError, TypeError, AttributeError):
         return UpdateState()
+    return _not_behind(state, running_version())
+
+
+def _not_behind(state: UpdateState, running: str) -> UpdateState:
+    """`state` without its update when that is `running` or older. A ccc that has no version (0.0.0-dev) can't
+    compare, and check() never finds an update for it anyway."""
+    if state.version and releases.parse_version(running) and not releases.is_newer(state.version, running):
+        state.version = state.tag = state.url = None
+        state.notes = ""
+    return state
+
+
+def _version_changed(state: UpdateState) -> bool:
+    """The last look was made by another version of ccc than the one running now: it was updated since."""
+    running = running_version()
+    return bool(state.installed and releases.parse_version(running) and state.installed != running)
 
 
 def seconds_until_next_check(storage, now: datetime | None = None) -> float:
     """How long until the daily look is due: CHECK_SECONDS after the last
-    one (also across daemon restarts), 0 when there was none."""
-    checked_at = load(storage).checked_at
-    if not checked_at:
+    one (also across daemon restarts), 0 when there was none or when another
+    version of ccc made it (ccc was updated since: look again, #348)."""
+    state = load(storage)
+    checked_at = state.checked_at
+    if not checked_at or _version_changed(state):
         return 0.0
     try:
         elapsed = ((now or datetime.now()) - datetime.fromisoformat(checked_at)).total_seconds()

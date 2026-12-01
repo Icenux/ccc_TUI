@@ -197,6 +197,10 @@ changed) and, when there is a newer release, tells you:
   ([Android app & API](android-api.md));
 - in Telegram and Discord, once for each new version.
 
+When ccc is updated another way (`pacman -Syu`, `apt upgrade`, `git pull`),
+the offer is gone as soon as the new version runs, and the daemon looks again
+right after its restart instead of waiting for the rest of the day.
+
 *Update now* moves ccc to that release and restarts it (an interactive
 conversation's Claude Code keeps running; ccc and the API are back in a
 moment). It asks first and never runs by itself. How it moves depends on how

@@ -163,6 +163,7 @@ def test_the_tree_puts_a_nested_run_under_its_parent_and_a_fold_hides_it():
     runs = [run("a1", ""), run("b2", "a1"), run("c3", "")]
     assert [(r.id, prefix) for r, prefix in view.tree_order(runs, set())] == [
         ("a1", ""), ("b2", "└─ "), ("c3", "")]  # the conversation's own runs are the roots
+    assert [prefix for _, prefix in view.tree_order(runs, set(), root=True)] == ["├─ ", "│  └─ ", "└─ "]
     assert [r.id for r, _ in view.tree_order(runs, {"a1"})] == ["a1", "c3"]
     assert view.duration(423000) == "7m03s" and view.tokens(186400) == "186k" and view.tokens(950) == "950"
 
@@ -172,6 +173,7 @@ async def test_the_panel_lists_the_runs_and_shows_the_selected_one(session):
     from textual.app import App
     from textual.widgets import DataTable
 
+    from ccc.tui import subagents as view
     from ccc.tui.subagents import SubagentsPanel
 
     session.main.write_text(tool_use("toolu_A", "Agent", "2026-11-01T10:00:00Z", description="Find usages",
@@ -190,8 +192,91 @@ async def test_the_panel_lists_the_runs_and_shows_the_selected_one(session):
         await pilot.pause()
         panel = pilot.app.query_one(SubagentsPanel)
         table = panel.query_one("#sa-table", DataTable)
-        assert table.row_count == 1 and panel.selected == "aaa"
+        # The conversation is the root row; the cursor starts on its first subagent.
+        assert table.row_count == 2 and panel.selected == "aaa"
+        assert table.coordinate_to_cell_key((0, 0)).row_key.value == view.MAIN
+        assert "Find usages" in str(table.get_cell("aaa", "name"))
         await pilot.press("tab")  # Prompt -> Steps
         await pilot.pause()
         steps = panel.query_one("#sa-steps", DataTable)
         assert panel.tab == "steps" and steps.row_count == 1
+
+
+# --- the time axis (#286: times over the timeline, not a row of dots) ---------------------------------------------
+
+
+@pytest.fixture
+def utc(monkeypatch):
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_the_axis_has_round_times_that_fit(utc):
+    from datetime import datetime, timezone
+
+    from ccc.tui import subagents as view
+
+    start = datetime(2026, 11, 1, 14, 26, 38, tzinfo=timezone.utc)
+    marks = view.ticks(start, 418_000, 48)  # 6m58s on 48 cells: a minute is too narrow for a label, so two
+    assert [label for _, label in marks] == ["14:28", "14:30", "14:32"]
+    assert view.ticks(start, 418_000, 100)[0][1] == "14:27"  # wider: every minute
+    assert all(b - a >= 8 for (a, _), (b, _) in zip(marks, marks[1:]))
+    header = view.axis_header(marks, 48).plain
+    assert len(header) == 48 and header.index("14:28") == marks[0][0] and header.split() == [label for _, label in marks]
+    short = view.ticks(start, 20_000, 48)  # 20 s: seconds are shown
+    assert short and all(len(label) == 8 and label.startswith("14:26:") or label.startswith("14:27:")
+                         for _, label in short)
+    assert view.ticks(start, 3 * 3_600_000, 30)[0][1] in ("15:00", "16:00")  # long: whole hours
+    assert view.axis_header([(0, "14:27"), (3, "14:28"), (45, "14:29")], 48).plain.split() == ["14:27"]
+
+
+def test_the_timeline_draws_the_bar_over_a_grid_not_dots():
+    from datetime import datetime, timezone
+
+    from ccc.tui import subagents as view
+
+    begin = datetime(2026, 11, 1, 10, 0, tzinfo=timezone.utc)
+    run = sr.Run(id="a", parent_id="", kind="Explore", description="", status=sr.DONE,
+                 started=begin.replace(minute=1), duration_ms=60_000)
+    line_ = view.timeline(run, begin, 240_000, width=40, grid=[0, 10, 20, 30])
+    assert "·" not in line_.plain and len(line_.plain) == 40
+    assert line_.plain[10:21] == "█" * 11 and line_.plain[0] == line_.plain[30] == "│"
+
+
+@pytest.mark.asyncio
+async def test_the_panel_shows_times_and_stretches_the_axis(session, utc):
+    from textual.app import App
+    from textual.widgets import DataTable
+
+    from ccc.tui import subagents as view
+    from ccc.tui.subagents import SubagentsPanel
+
+    session.main.write_text(tool_use("toolu_A", "Agent", "2026-11-01T10:00:00Z", description="Find usages",
+                                     prompt="Look for foo", subagent_type="Explore"), encoding="utf-8")
+    session.agent("aaa", "toolu_A", "Find usages", [
+        line(type="user", timestamp="2026-11-01T10:00:01Z", message={"role": "user", "content": "Look for foo"}),
+        tool_use("t1", "Bash", "2026-11-01T10:00:02Z", command="pytest"),
+        tool_result("t1", "2026-11-01T10:03:04Z", "ok"),
+    ])
+
+    class Host(App):
+        def compose(self):
+            yield SubagentsPanel(SESSION, "shop")
+
+    widths = []
+    for size in ((120, 40), (200, 40)):
+        async with Host().run_test(size=size) as pilot:
+            await pilot.pause()
+            panel = pilot.app.query_one(SubagentsPanel)
+            table = panel.query_one("#sa-table", DataTable)
+            axis = table.columns["axis"]
+            assert "10:01" in str(axis.label) and "·" not in str(table.get_cell("aaa", "axis"))
+            assert str(table.get_cell("aaa", "name")).startswith("└─ Explore · Find usages")
+            widths.append(axis.get_render_width(table))
+            await pilot.press("up", "left")  # fold the conversation: only its own row is left
+            await pilot.pause()
+            assert table.row_count == 1 and panel.selected == view.MAIN
+    assert widths[1] > widths[0] + 60  # a wider window, a longer axis

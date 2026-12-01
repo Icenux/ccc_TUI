@@ -3,7 +3,7 @@ over a timeline (runs that overlap ran at once), and under it the selected run �
 Claude Code's transcripts by ccc.subagent_runs, redrawn while it runs (the screen calls `refresh_runs`)."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from rich.text import Text
 from textual.app import ComposeResult
@@ -16,10 +16,18 @@ from ccc import subagent_runs
 from ccc.i18n import _
 from ccc.subagent_runs import Run
 
-BAR_WIDTH = 28
+BAR_WIDTH = 28  # the timeline until the panel knows its width
+MIN_BAR_WIDTH = 20
+NAME_WIDTH = 44  # at most; a longer name ends in "…"
+MIN_SPAN_MS = 10_000  # one short run still gets an axis with times
 STATUS_MARK = {subagent_runs.DONE: ("✓", "green"), subagent_runs.ERROR: ("✗", "red"),
                subagent_runs.STOPPED: ("✗", "red"), subagent_runs.RUNNING: ("●", "yellow")}
 TABS = ("prompt", "steps", "result")
+MAIN = "\0main"  # the row of the conversation itself, the root of the tree
+# The steps between the times on the axis, in seconds; the first that leaves room for its labels.
+TICK_STEPS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400)
+GRID = "grey27"
+EMPTY = "grey19"
 
 
 def duration(ms: int) -> str:
@@ -37,8 +45,9 @@ def tokens(count: int) -> str:
     return f"{count / 1000:.0f}k" if count >= 10000 else f"{count / 1000:.1f}k" if count >= 1000 else str(count)
 
 
-def tree_order(runs: list[Run], collapsed: set[str]) -> list[tuple[Run, str]]:
-    """The runs depth first, each with the lines that draw its place in the tree ("├─ ", "│  └─ ")."""
+def tree_order(runs: list[Run], collapsed: set[str], root: bool = False) -> list[tuple[Run, str]]:
+    """The runs depth first, each with the lines that draw its place in the tree ("├─ ", "│  └─ "). root: the
+    conversation's own runs hang from a row above them (the conversation), so they get the lines too."""
     children: dict[str, list[Run]] = {}
     known = {r.id for r in runs}
     for run in runs:
@@ -47,32 +56,85 @@ def tree_order(runs: list[Run], collapsed: set[str]) -> list[tuple[Run, str]]:
 
     def walk(parent: str, indent: str) -> None:
         siblings = children.get(parent, [])
+        drawn = bool(parent or indent or root)
         for number, run in enumerate(siblings):
             last = number == len(siblings) - 1
-            out.append((run, indent + ("└─ " if last else "├─ ") if parent or indent else ""))
+            out.append((run, indent + ("└─ " if last else "├─ ") if drawn else ""))
             if run.id not in collapsed:
-                walk(run.id, indent + ("   " if last else "│  ") if parent or indent else "")
+                walk(run.id, indent + ("   " if last else "│  ") if drawn else "")
 
     walk("", "")
     return out
 
 
-def timeline(run: Run, begin: datetime, span_ms: int, window_from_ms: int = 0, width: int = BAR_WIDTH) -> Text:
-    """The run's bar on a line of `width` cells that covers span_ms from `begin` (+ window_from_ms)."""
-    empty = Text("·" * width, style="grey37")
-    if run.started is None or span_ms <= 0:
-        return empty
-    start = (run.started - begin).total_seconds() * 1000 - window_from_ms
-    end = start + max(run.duration_ms, 1)
-    if end < 0 or start > span_ms:
-        return empty
-    first = max(int(start / span_ms * width), 0)
-    last = min(max(int(end / span_ms * width), first), width - 1)
-    colour = {"done": "green", "error": "red", "stopped": "red", "running": "yellow"}.get(run.status, "green")
-    bar = Text("·" * first, style="grey37")
-    bar.append("█" * (last - first + 1), style=colour)
-    bar.append("·" * (width - last - 1), style="grey37")
-    return bar
+def run_end(run: Run) -> datetime | None:
+    return run.started + timedelta(milliseconds=max(run.duration_ms, 0)) if run.started else None
+
+
+def tick_step(window_ms: int, width: int, label: int) -> int:
+    """Seconds between two times on the axis: the shortest step whose labels (`label` cells and a gap) fit."""
+    for step in TICK_STEPS:
+        if step * 1000 / max(window_ms, 1) * width >= label + 3:
+            return step
+    return TICK_STEPS[-1]
+
+
+def ticks(start: datetime, window_ms: int, width: int) -> list[tuple[int, str]]:
+    """The times on an axis of `width` cells from `start` over window_ms: (cell, "HH:MM" or "HH:MM:SS"), at
+    round local times (every 30 s, 5 min, 1 h…)."""
+    if width <= 0 or window_ms <= 0:
+        return []
+    seconds = tick_step(window_ms, width, 5)
+    if seconds < 60:
+        seconds = tick_step(window_ms, width, 8)
+    fmt = "%H:%M:%S" if seconds < 60 else "%H:%M"
+    local = start.astimezone()
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    since = (local - midnight).total_seconds()
+    at = midnight + timedelta(seconds=-(-since // seconds) * seconds)  # the first round time from the start on
+    out = []
+    while (offset := (at - local).total_seconds() * 1000) <= window_ms:
+        cell = int(offset / window_ms * width)
+        if cell < width:
+            out.append((cell, at.strftime(fmt)))
+        at += timedelta(seconds=seconds)
+    return out
+
+
+def axis_header(marks: list[tuple[int, str]], width: int) -> Text:
+    """The times over the axis, each starting at its cell; one that would run into the next or off the end is left
+    out."""
+    line = [" "] * width
+    free = 0
+    for cell, label in marks:
+        if cell < free or cell + len(label) > width:
+            continue
+        line[cell:cell + len(label)] = label
+        free = cell + len(label) + 1
+    return Text("".join(line), style="bold")
+
+
+def timeline(run: Run, begin: datetime, span_ms: int, window_from_ms: int = 0, width: int = BAR_WIDTH,
+             grid: list[int] = (), bar: str = "█", colour: str | None = None) -> Text:
+    """The run's bar on a line of `width` cells that covers span_ms from `begin` (+ window_from_ms), over the grid:
+    a thin line at each cell of `grid` (the times of the axis)."""
+    cells = [(" ", EMPTY)] * width
+    for cell in grid:
+        if 0 <= cell < width:
+            cells[cell] = ("│", GRID)
+    if run.started is not None and span_ms > 0:
+        start = (run.started - begin).total_seconds() * 1000 - window_from_ms
+        end = start + max(run.duration_ms, 1)
+        if end >= 0 and start <= span_ms:
+            first = max(int(start / span_ms * width), 0)
+            last = min(max(int(end / span_ms * width), first), width - 1)
+            colour = colour or {"done": "green", "error": "red", "stopped": "red", "running": "yellow"}.get(
+                run.status, "green")
+            cells[first:last + 1] = [(bar, colour)] * (last - first + 1)
+    line = Text()
+    for char, style in cells:
+        line.append(char, style=style)
+    return line
 
 
 class SubagentsPanel(Vertical):
@@ -118,8 +180,6 @@ class SubagentsPanel(Vertical):
     def on_mount(self) -> None:
         self.border_title = _("{name} · Subagents").format(name=self.conversation_name)
         table = self.query_one("#sa-table", DataTable)
-        for label in (_("SUBAGENT"), _("TIMELINE"), "", _("TIME"), _("TOKENS")):
-            table.add_column(label)
         steps = self.query_one("#sa-steps", DataTable)
         for label in ("#", _("AT"), _("TOOL"), _("ARGUMENT"), _("TOOK"), ""):
             steps.add_column(label)
@@ -140,13 +200,33 @@ class SubagentsPanel(Vertical):
             self._draw()
 
     def _span(self) -> tuple[datetime | None, int]:
+        """The start of the first run and how long until the last one ended (a running one: until now)."""
         starts = [r.started for r in self.runs if r.started]
         if not starts:
             return None, 0
         begin = min(starts)
-        ends = [r.ended for r in self.runs if r.ended]
-        finish = max(ends) if ends else begin
+        finish = max(run_end(r) for r in self.runs if r.started)
         return begin, max(int((finish - begin).total_seconds() * 1000), 1)
+
+    def on_resize(self, event) -> None:
+        if self.runs:
+            self._draw()
+
+    @staticmethod
+    def _run_name(run: Run, prefix: str, folded: bool) -> Text:
+        """The tree lines, then the kind of subagent (Explore, Plan…) and what it was asked to do."""
+        name = Text.assemble((prefix, "grey50"), "▸ " if folded else "", (run.kind or "?", "bold"))
+        if run.description:
+            name.append(" · " + run.description)
+        return name
+
+    def _bar_width(self, name_width: int) -> int:
+        """What the timeline gets of the panel: all that the other columns (each with a cell of padding on
+        either side, and the scrollbar) leave."""
+        width = self.content_size.width
+        if width <= 0:
+            return BAR_WIDTH
+        return max(width - (name_width + 2) - (1 + 2) - (6 + 2) - (6 + 2) - 2, MIN_BAR_WIDTH)
 
     def _draw(self) -> None:
         table = self.query_one("#sa-table", DataTable)
@@ -161,22 +241,42 @@ class SubagentsPanel(Vertical):
             _("{n} tokens").format(n=tokens(sum(r.tokens for r in self.runs if not r.parent_id))),
             *(["● " + _("live")] if running else [])])))
         keep = self.selected
-        self.rows = [run for run, _prefix in tree_order(self.runs, self.collapsed)]
-        prefixes = [prefix for _run, prefix in tree_order(self.runs, self.collapsed)]
-        table.clear()
-        window_from = span - span // self.zoom if self.zoom > 1 else 0
-        window = span // self.zoom if self.zoom > 1 else span
-        for run, prefix in zip(self.rows, prefixes):
+        ordered = tree_order(self.runs, self.collapsed, root=True) if MAIN not in self.collapsed else []
+        self.rows = [run for run, _prefix in ordered]
+        names = [Text(("▸ " if MAIN in self.collapsed else "") + _("main conversation"), style="bold grey70")]
+        names += [self._run_name(run, prefix, run.id in self.collapsed) for run, prefix in ordered]
+        name_width = min(max(n.cell_len for n in names), NAME_WIDTH)
+        for name in names:
+            name.truncate(name_width, overflow="ellipsis", pad=True)
+        width = self._bar_width(name_width)
+        axis = max(span, MIN_SPAN_MS)
+        window = axis // self.zoom if self.zoom > 1 else axis
+        window_from = span - window if self.zoom > 1 and span > window else 0
+        marks = ticks(begin + timedelta(milliseconds=window_from), window, width) if begin else []
+        grid = [cell for cell, _label in marks]
+        table.clear(columns=True)
+        table.add_column(_("SUBAGENT"), key="name")
+        table.add_column(axis_header(marks, width), key="axis")
+        table.add_column("", key="mark")
+        table.add_column(Text(_("TIME"), justify="right"), key="time", width=6)
+        table.add_column(Text(_("TOKENS"), justify="right"), key="tokens", width=6)
+        if begin:
+            main = Run(id=MAIN, parent_id="", kind="", description="", started=begin, duration_ms=span,
+                       status=subagent_runs.RUNNING if running else subagent_runs.DONE)
+            table.add_row(names[0], timeline(main, begin, window, window_from, width, grid, "━", "grey50"),
+                          Text("●", style="yellow") if running else "", Text(duration(span), justify="right"),
+                          Text("–", justify="right"), key=MAIN)
+        for run, name in zip(self.rows, names[1:]):
             mark, colour = STATUS_MARK.get(run.status, ("?", "white"))
-            folded = "▸ " if run.id in self.collapsed else ""
             table.add_row(
-                Text.assemble((prefix, "grey50"), folded, run.description or run.kind),
-                timeline(run, begin, window, window_from) if begin else "",
-                Text(mark, style=colour), duration(run.duration_ms), tokens(run.tokens), key=run.id)
-        if self.rows:
-            index = next((i for i, r in enumerate(self.rows) if r.id == keep), 0)
+                name, timeline(run, begin, window, window_from, width, grid) if begin else "",
+                Text(mark, style=colour), Text(duration(run.duration_ms), justify="right"),
+                Text(tokens(run.tokens), justify="right"), key=run.id)
+        if table.row_count:
+            keys = ([MAIN] if begin else []) + [r.id for r in self.rows]
+            index = keys.index(keep) if keep in keys else min(1, len(keys) - 1)  # the first subagent, not the root
             table.move_cursor(row=index)
-            self.selected = self.rows[index].id
+            self.selected = keys[index]
         self._draw_detail()
 
     def selected_run(self) -> Run | None:
@@ -186,9 +286,12 @@ class SubagentsPanel(Vertical):
         run = self.selected_run()
         head = self.query_one("#sa-detail-head", Static)
         if run is None:
-            head.update("")
+            head.update(Text(_("main conversation"), style="bold") if self.selected == MAIN else "")
             self.query_one("#sa-tabs", Static).update("")
-            self.query_one("#sa-body", Static).update("")
+            self.set_class(False, "-steps")
+            self.query_one("#sa-body", Static).update(
+                Text(_("Choose a subagent to see what it was asked, its steps and its result."), style="grey62")
+                if self.selected == MAIN else "")
             return
         mark, colour = STATUS_MARK.get(run.status, ("?", "white"))
         parent = next((r for r in self.runs if r.id == run.parent_id), None)
@@ -251,7 +354,7 @@ class SubagentsPanel(Vertical):
             getattr(self, action)()
 
     def action_fold(self) -> None:
-        if self.selected and any(r.parent_id == self.selected for r in self.runs):
+        if self.selected == MAIN or self.selected and any(r.parent_id == self.selected for r in self.runs):
             self.collapsed.add(self.selected)
             self._drawn = None
             self.refresh_runs()

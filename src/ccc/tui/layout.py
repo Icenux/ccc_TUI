@@ -1018,14 +1018,13 @@ class SidebarScreen(Screen):
         button.can_focus = False
         return button
 
-    # Rows of the window: below MEDIUM_WINDOW the menu's buttons lose their
-    # top edge (two rows each), below SHORT_WINDOW they are one row each.
-    MEDIUM_WINDOW = 46
+    # Rows of the window under which the 3D buttons (two rows each) are one row each: only where the menu and
+    # the buttons would not fit at all (a phone). A list longer than the room left scrolls (#352) — Conversations
+    # had 44, so in ccc's tmux (40 rows on a laptop) the buttons were flat over an empty list.
     SHORT_WINDOW = 34
 
     def on_resize(self, event) -> None:
         self.set_class(event.size.height < self.SHORT_WINDOW, "-short")
-        self.set_class(self.SHORT_WINDOW <= event.size.height < self.MEDIUM_WINDOW, "-medium")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if isinstance(event.button, NavButton):

@@ -366,6 +366,9 @@ def style_window(keys: dict[str, str] | None = None) -> None:
     if not (available() and _on_ccc_server()):
         return
     _tmux("source-file", tmux.config_path())  # ccc's own tmux.conf (#335 #336)
+    # No tmux status line ("[ccc] 0:bash*", #352): the server has one window, the key strip shows the keys, and
+    # the row belongs to ccc. The pane title row stays: it is the top line of ccc's frame.
+    _tmux("set-option", "-g", "status", "off")
     # Click a pane to switch to it; the wheel scrolls Claude.
     _tmux("set-option", "-t", _own_pane(), "mouse", "on")
     for name, value in BORDER_OPTIONS:

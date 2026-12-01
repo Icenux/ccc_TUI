@@ -30,7 +30,7 @@ says *daemon not running*, nothing gets done — see
 
 ## Your first conversation
 
-1. Press `n`. Pick the **project folder** Claude should work in, tick the
+1. Press `N`. Pick the **project folder** Claude should work in, tick the
    Claude Code options you want (model, permissions, …) and press
    **Start**. See [Starting a conversation](new-conversation.md).
 2. You're in **Conversations**: the real Claude Code opens to the right

@@ -9,7 +9,7 @@ jen k dívání — s konverzací pracuješ v [Konverzacích](conversations.md).
 
 Panel začíná stavem daemonu (**● daemon běží**, nebo problém červeně), pod ním
 **↻ je třeba restart — klikni** a upozornění na aktualizaci, když jsou; vpravo
-`[n] nová konverzace` (kliknutím nebo `n` ji otevřeš).
+`[N] nová konverzace` (kliknutím nebo `N` ji otevřeš).
 
 Řádek pod ním filtruje tabulku: **vše** · **běží** (Claude na nich
 pracuje) · **čeká** (úkoly čekající ve frontách) · **zablokováno**
@@ -98,4 +98,4 @@ Co s posledními dvěma: [Limity využití a zablokované fronty](limits.md).
 ## Prázdný Přehled
 
 Před první konverzací ukazuje Přehled místo tabulky **Začínáme** — tři
-kroky na začátek. Stiskni `n`.
+kroky na začátek. Stiskni `N`.

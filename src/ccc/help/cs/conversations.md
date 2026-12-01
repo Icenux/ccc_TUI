@@ -21,7 +21,7 @@ Každá konverzace má před názvem značku a za ním `·N`, když v její
 | `○` | nečinná a poslední odpověď jsi už viděl(a) |
 
 Když nemáš žádnou konverzaci, stojí vpravo **BEZ KONVERZACE** — stiskni
-`n` a nějakou založ.
+`N` a nějakou založ.
 
 ## Skupiny
 
@@ -76,7 +76,7 @@ funguje i v [Archivu](archive.md).
 
 ## Claude Code vedle ccc
 
-Konverzace založená přes `n` spouští **skutečné Claude Code** — totéž,
+Konverzace založená přes `N` spouští **skutečné Claude Code** — totéž,
 jako když v terminálu napíšeš `claude`, se vším všudy: lomítkové příkazy,
 schvalování nástrojů, `Shift+Tab`, `Esc Esc`, historie, obrázky. ccc ho
 ukazuje vpravo od svého menu:
@@ -188,4 +188,4 @@ psaní nezpomalí.
 | `f` | filtruje seznam podle názvu, složky a stavu (viz *Filtr seznamu*) |
 | `m` | dá konverzaci do skupiny / přejmenuje nebo smaže skupinu (viz *Skupiny*) |
 | `e` | exportuje konverzaci jako Markdown (do `conversations/` ve složce pro exporty, viz [Nastavení](settings.md)) |
-| `n` | [založí novou konverzaci](new-conversation.md) |
+| `N` | [založí novou konverzaci](new-conversation.md) |

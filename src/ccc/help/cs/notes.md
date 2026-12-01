@@ -1,12 +1,16 @@
 # Poznámky
 
 ccc ukládá **poznámky** jako obyčejné soubory Markdown, takže je můžeš psát
-kdekoli a nic jiného než ccc nepotřebuješ. Otevřeš je klávesou `N` (Shift+N):
+kdekoli a nic jiného než ccc nepotřebuješ. Otevřeš je klávesou `n`:
 nahoře seznam poznámek, pod ním vykreslená ta vybraná.
 
 Soubory leží v `~/.local/share/ccc/notes/` (vedle databáze ccc) — otevřeš je
 v jakémkoli editoru, zazálohuješ nebo dáš složku pod git. Název může začínat
 složkou: `napady/api` je soubor `napady/api.md`.
+
+Kolik poznámek si necháš, není omezené. Seznam ukáže 2000 naposledy
+změněných, hledání prochází všechny; jedna poznámka může mít nejvýš
+200 kB a složky jdou nejvýš 5 úrovní do hloubky.
 
 [Android aplikace](android-api.md) čte a zapisuje tytéž poznámky, takže co
 napíšeš v telefonu, je tady za okamžik, a naopak.

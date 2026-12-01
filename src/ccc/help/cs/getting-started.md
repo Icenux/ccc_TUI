@@ -30,7 +30,7 @@ tam stojí *daemon neběží*, nic se neděje — viz
 
 ## Tvoje první konverzace
 
-1. Stiskni `n`. Vyber **složku projektu**, ve které má Claude pracovat,
+1. Stiskni `N`. Vyber **složku projektu**, ve které má Claude pracovat,
    zaškrtni volby pro Claude Code (model, oprávnění, …) a stiskni
    **Spustit**. Viz [Zahájení konverzace](new-conversation.md).
 2. Jsi v **Konverzacích**: vpravo od menu ccc se otevře skutečné

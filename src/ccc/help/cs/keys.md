@@ -17,11 +17,11 @@ uvádějí výchozí klávesy.
 | `h` | Archiv (archivované konverzace) |
 | `s` | Živé relace |
 | `a` | Analytika |
-| `n` | Nová konverzace |
+| `N` | Nová konverzace |
 | `?` | Tato nápověda |
 | `A` | Agenti: pomocníci, které Claude Code umí zavolat |
 | `t` | Úkoly a routiny: všechny čekající úkoly, všechny routiny |
-| `N` | Poznámky: soubory Markdown sdílené s Androidem |
+| `n` | Poznámky: soubory Markdown sdílené s Androidem |
 | `T` | Editor úkolů vybrané konverzace (fronta, plán, pauza, automatické pokračování) |
 | `U` | Aktualizovat ccc — jen když je nová verze |
 | `Ctrl+P` | Nastavení (jazyk, Telegram, fronty, předvolby, zkratky, záloha) |

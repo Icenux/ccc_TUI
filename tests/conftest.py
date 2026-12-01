@@ -8,6 +8,13 @@ os.environ["CCC_LANG"] = "en"
 
 
 @pytest.fixture(autouse=True)
+def _running_ccc_has_no_version(monkeypatch):
+    # updates.running_version() of a checkout is its newest tag: the tests must not depend on which tags the
+    # developer's checkout has. "No version" keeps every update a test saves (ccc.updates.load, #348).
+    monkeypatch.setattr("ccc.updates.running_version", lambda: "0.0.0-dev")
+
+
+@pytest.fixture(autouse=True)
 def _no_live_usage_api(monkeypatch):
     # The daemon reads the account's usage (a live HTTPS request) before
     # starting items and after rate limits. Tests must never hit the

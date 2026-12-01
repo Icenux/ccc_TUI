@@ -268,7 +268,13 @@ class NewConversationModal(CccModal):
     NewConversationModal #preset-select {
         width: 1fr;
     }
-    NewConversationModal #preset-save, NewConversationModal #preset-default {
+    NewConversationModal #profile-row {
+        height: 3;
+    }
+    NewConversationModal #profile-select {
+        width: 1fr;
+    }
+    NewConversationModal #preset-save, NewConversationModal #preset-default, NewConversationModal #profile-default {
         margin-left: 1;
         min-width: 0;
         width: auto;
@@ -542,9 +548,11 @@ class NewConversationModal(CccModal):
         if profiles.list_profiles():
             profile_widgets = [
                 Static(_("Claude account"), classes="group-title"),
-                Select([(_("(default)"), "")] + [(f"{p.name} (API)" if p.is_command else p.name, p.name)
-                                                 for p in profiles.list_profiles()],
-                       allow_blank=False, value="", id="profile-select"),
+                Horizontal(Select(self._profile_options(), allow_blank=False, value=profiles.default_name(),
+                                  id="profile-select"),
+                           Button("★", id="profile-default",
+                                  tooltip=_("Use the shown account for new conversations (again: none)")),
+                           id="profile-row"),
             ]
             if any(p.is_command for p in profiles.list_profiles()):
                 profile_widgets.append(Static(_(profiles.API_LIMITS_NOTICE), classes="hint"))
@@ -935,9 +943,38 @@ class NewConversationModal(CccModal):
         self.query_one("#remote-control", Checkbox).value = choice.remote_control
         self._sync_session_widgets()
 
-    def _profile(self) -> str:
+    def _profile(self) -> str | None:
+        """The chosen account; None without the choice (no accounts were
+        added), which start_conversation reads as the default one."""
         found = self.query("#profile-select")
-        return str(found.first(Select).value) if found else ""
+        return str(found.first(Select).value) if found else None
+
+    @staticmethod
+    def _profile_options() -> list[tuple[str, str]]:
+        """The accounts; ★ marks the default one of new conversations.
+        With such a default, "" (the account ccc was started with) is no
+        longer “the default” and is named by its folder."""
+        default = profiles.default_name()
+        inherited = (_("(as ccc was started: {folder})").format(folder=profiles.default_config_dir())
+                     if default else _("(default)"))
+        return [(inherited, "")] + [
+            ((f"{p.name} (API)" if p.is_command else p.name) + (" ★" if p.name == default else ""), p.name)
+            for p in profiles.list_profiles()]
+
+    def _toggle_default_profile(self) -> None:
+        """★: the shown account is preselected (and used by `ccc add`, the
+        API…) for new conversations from now on; again, or on the account
+        ccc was started with: no default account."""
+        select = self.query_one("#profile-select", Select)
+        shown = str(select.value) if select.value is not Select.NULL else ""
+        try:
+            profiles.set_default("" if shown == profiles.default_name() else shown)
+        except profiles.ProfileError as exc:
+            self.query_one("#launch-error", Static).update(Content(str(exc)))
+            return
+        self.query_one("#launch-error", Static).update("")
+        select.set_options(self._profile_options())
+        select.value = shown
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id != "preset-select" or event.value is Select.NULL or event.value == self._preset_name:
@@ -981,6 +1018,9 @@ class NewConversationModal(CccModal):
             return
         if event.button.id == "preset-default":
             self._toggle_default_preset()
+            return
+        if event.button.id == "profile-default":
+            self._toggle_default_profile()
             return
         if event.button.id == "preset-save":
             self.app.push_screen(PresetNameModal(), self._save_preset)

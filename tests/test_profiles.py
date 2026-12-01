@@ -228,3 +228,132 @@ def test_execute_runs_the_command_profile(agent, tmp_path):
     missing = profiles.add_command("gone", run="no-such-agent-xyz {prompt}")
     result = asyncio.run(runner.execute(str(tmp_path), "s", "x", False, profile="gone"))
     assert result.status == RunStatus.ERROR
+
+
+# --- The default profile of new conversations ---
+
+def _project(tmp_path):
+    project = tmp_path / "p"
+    project.mkdir(exist_ok=True)
+    return str(project)
+
+
+def test_without_a_default_nothing_changes(storage, work, tmp_path):
+    from ccc.orchestrator import enqueue_prompt
+    assert profiles.default_name() == ""
+    assert "default" not in json.loads(profiles._registry_path().read_text())
+    assert start_conversation(storage, _project(tmp_path), DEFAULT_SELECTION, interactive=False).profile == ""
+    other = tmp_path / "q"
+    other.mkdir()
+    assert enqueue_prompt(storage, str(other), "hi").profile == ""
+
+
+def test_the_default_is_used_when_nothing_is_chosen(storage, work, tmp_path, monkeypatch):
+    from ccc.orchestrator import enqueue_prompt
+    before = start_conversation(storage, _project(tmp_path), DEFAULT_SELECTION, interactive=False)
+    profiles.set_default("work")
+    assert profiles.default_name() == "work"
+    assert json.loads(profiles._registry_path().read_text())["default"] == "work"
+    queue = start_conversation(storage, _project(tmp_path), DEFAULT_SELECTION, interactive=False)
+    assert storage.get_queue(queue.id).profile == "work"
+    # Chosen explicitly, the account ccc was started with stays possible.
+    assert start_conversation(storage, _project(tmp_path), DEFAULT_SELECTION, interactive=False, profile="").profile == ""
+    other = tmp_path / "q"
+    other.mkdir()
+    assert enqueue_prompt(storage, str(other), "hi").profile == "work"
+    # A conversation made before keeps its account.
+    assert storage.get_queue(before.id).profile == ""
+    # A named profile, so the overriding credentials are still dropped.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    env = profiles.env_for(queue.profile)
+    assert "ANTHROPIC_API_KEY" not in env and env["CLAUDE_CONFIG_DIR"] == str(work.config_dir)
+
+
+def test_adding_a_profile_keeps_the_default(work, tmp_path):
+    profiles.set_default("work")
+    profiles.add("home", str(tmp_path / "claude-home"))
+    assert profiles.default_name() == "work"
+    profiles.set_default("")
+    assert profiles.default_name() == ""
+    assert "default" not in json.loads(profiles._registry_path().read_text())
+
+
+def test_a_removed_default_falls_back_to_the_inherited_account(storage, work, tmp_path):
+    profiles.set_default("work")
+    queue = start_conversation(storage, _project(tmp_path), DEFAULT_SELECTION, interactive=False)
+    profiles.remove("work")
+    assert profiles.default_name() == ""
+    assert "default" not in json.loads(profiles._registry_path().read_text())
+    assert start_conversation(storage, _project(tmp_path), DEFAULT_SELECTION, interactive=False).profile == ""
+    # The conversation made with it runs as the inherited account, not fails.
+    assert profiles.env_for(storage.get_queue(queue.id).profile) is None
+
+
+def test_a_default_that_is_not_listed_counts_as_none(storage, tmp_path, monkeypatch):
+    path = tmp_path / "edited.json"
+    path.write_text(json.dumps({"profiles": {"acc": "/some/dir"}, "default": "gone"}))
+    monkeypatch.setenv("CCC_PROFILES_FILE", str(path))
+    assert profiles.default_name() == ""
+    assert start_conversation(storage, _project(tmp_path), DEFAULT_SELECTION, interactive=False).profile == ""
+
+
+@pytest.mark.parametrize("body", ["{not json", "[1, 2]", json.dumps({"profiles": {"acc": "/a"}, "default": 5}),
+                                  json.dumps({"profiles": {"acc": "/a"}, "default": "../acc"}), ""])
+def test_a_broken_registry_has_no_default(storage, tmp_path, monkeypatch, body):
+    path = tmp_path / "bad.json"
+    path.write_text(body)
+    monkeypatch.setenv("CCC_PROFILES_FILE", str(path))
+    assert profiles.default_name() == ""
+    assert profiles.for_new_conversation(None) == ""
+    assert start_conversation(storage, _project(tmp_path), DEFAULT_SELECTION, interactive=False).profile == ""
+
+
+def test_a_missing_registry_has_no_default(tmp_path, monkeypatch):
+    monkeypatch.setenv("CCC_PROFILES_FILE", str(tmp_path / "none" / "profiles.json"))
+    assert profiles.default_name() == ""
+    with pytest.raises(profiles.ProfileError):
+        profiles.set_default("work")
+
+
+def test_an_unknown_default_is_refused(work):
+    with pytest.raises(profiles.ProfileError):
+        profiles.set_default("nope")
+    assert profiles.default_name() == ""
+
+
+def test_a_fresh_routine_conversation_keeps_the_owners_account(storage, work, tmp_path):
+    from ccc import routines
+    from ccc.models import RoutineTarget
+    owner = start_conversation(storage, _project(tmp_path), DEFAULT_SELECTION, interactive=False, profile="work")
+    profiles.add("home", str(tmp_path / "claude-home"))
+    profiles.set_default("home")
+    routine = routines.add(storage, owner.id, "audit", "audit it", routines.DAILY, "18:00", RoutineTarget.FRESH)
+    routines.fire(storage, routine)
+    [spawned] = storage.routine_queues(routine.id)
+    assert spawned.profile == "work"
+
+
+def _cli(*argv):
+    import argparse
+    from ccc import profiles_cli
+    parser = argparse.ArgumentParser()
+    profiles_cli.add_parser(parser.add_subparsers(dest="command"))
+    return profiles_cli.run(parser.parse_args(["profile", *argv]))
+
+
+def test_cli_default(work, capsys):
+    assert _cli("default") == 0
+    assert str(profiles.default_config_dir()) in capsys.readouterr().out
+    assert _cli("default", "work") == 0
+    assert profiles.default_name() == "work"
+    assert "work" in capsys.readouterr().out
+    assert _cli("list") == 0
+    listed = [line for line in capsys.readouterr().out.splitlines() if line.startswith("work ")]
+    assert listed and listed[0].endswith("* new conversations")
+    assert _cli("default") == 0
+    assert "work" in capsys.readouterr().out
+    assert _cli("default", "nope") == 1
+    assert profiles.default_name() == "work"
+    assert _cli("default", "work", "--clear") == 1
+    assert _cli("default", "--clear") == 0
+    assert profiles.default_name() == ""

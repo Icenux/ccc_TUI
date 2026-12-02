@@ -357,6 +357,25 @@ async def test_every_menu_button_has_one_face_colour(tmp_path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("view", ["c", "h"])
+async def test_every_sidebar_button_has_one_face_colour(tmp_path, view):
+    # Subagents had a light label row over a darker edge row: a band across the button.
+    from textual.color import Color
+
+    from ccc.tui.layout import BevelButton
+
+    app = _app(tmp_path)
+    async with app.run_test(size=(140, 50)) as pilot:
+        await pilot.pause()
+        await pilot.press(view)
+        await pilot.pause()
+        buttons = [b for b in app.screen.query(BevelButton) if "sidebar-button" in b.classes]
+        assert "sidebar-subagents" in {b.id for b in buttons}
+        for button in buttons:
+            assert button.styles.background == Color.parse(button.colours()[0]), button.id
+
+
+@pytest.mark.asyncio
 async def test_status_bar_wraps_the_keys_that_do_not_fit(tmp_path):
     # #305: a narrow window shows every key, on more rows.
     from textual.widgets._footer import FooterKey

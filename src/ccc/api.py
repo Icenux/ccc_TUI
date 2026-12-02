@@ -79,7 +79,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from ccc import agents, goals, groups, i18n, launch_options, mcp_servers, overview, plugins, updates
+from ccc import agents, goals, groups, i18n, launch_options, mcp_servers, overview, plugins, profiles, updates
 from ccc.api_agents import AgentEndpoints
 from ccc.api_notes import NoteEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
@@ -363,6 +363,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             "live_busy": q.live_busy,
             "context": self._context_of(q),
             "model": self._model_of(q),
+            # The Claude account it runs under ("" = the one ccc was started with) and that account's
+            # colour (#rrggbb, null: none) — the app shows the name in it, as the TUI does (#362).
+            "account": q.profile,
+            "account_color": profiles.color_hex(q.profile) or None,
             "delivery_mode": q.delivery_mode.value,
             "archived": q.archived,
             "paused": q.paused,

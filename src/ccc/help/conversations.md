@@ -146,6 +146,12 @@ terminal. For these ccc shows the transcript itself:
 - The line above the box says what's going on: *Ready*, *Next task at
   23:00*, *Waiting for usage limit reset until 14:30*,
   *✖ Blocked: … — press r to retry*, …
+- A task that can't reach Claude's servers — no network yet after waking
+  from hibernation, Wi-Fi gone, the API briefly down — is not an error to
+  you: it goes back to its place and runs again by itself, in 30 seconds,
+  then less often (*Next task at …*); a task Claude had started on is
+  resumed, not repeated. Only when the connection stays down for about an
+  hour does it stop on the error (`r` to try again).
 - A headless run can't stop and ask you to approve a tool, so its
   permission mode is chosen up front — see
   [Approving tool calls](approvals.md).

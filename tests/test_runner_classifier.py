@@ -1,3 +1,5 @@
+import json
+
 from ccc.models import RunStatus
 from ccc.runner import classify_output
 
@@ -111,3 +113,28 @@ def test_classify_session_limit_wording_without_json():
     # same wording, but as if it only showed up on stderr with no JSON envelope
     result = classify_output("", "You've hit your session limit, resets 8:30pm", 1)
     assert result.status == RunStatus.RATE_LIMITED
+
+
+# --- a run that could not reach the API (e.g. right after waking from hibernation) is tried again by itself --------
+
+def test_a_connection_error_is_told_apart_from_other_errors():
+    envelope = json.dumps({"is_error": True, "result": "API Error: Connection error.", "session_id": "s"})
+    result = classify_output(envelope, "", 1)
+    assert result.status == RunStatus.ERROR and result.connection_error
+    assert classify_output("", "Error: read ECONNRESET", 1).connection_error
+    assert classify_output("", "Request timed out.", 1).connection_error
+
+
+def test_the_api_briefly_down_counts_as_a_connection_error():
+    for status in (500, 529):
+        envelope = json.dumps({"is_error": True, "api_error_status": status, "result": "API Error: Overloaded"})
+        assert classify_output(envelope, "", 1).connection_error
+
+
+def test_other_errors_limits_and_logins_are_no_connection_error():
+    assert not classify_output(json.dumps({"is_error": True, "result": "tool crashed"}), "", 1).connection_error
+    assert not classify_output("", "tool crashed", 1).connection_error
+    limited = classify_output(json.dumps({"is_error": True, "api_error_status": 429, "result": "usage limit"}), "", 1)
+    assert limited.status == RunStatus.RATE_LIMITED and not limited.connection_error
+    login = classify_output(json.dumps({"is_error": True, "api_error_status": 401, "result": "Login expired"}), "", 1)
+    assert login.login_expired and not login.connection_error

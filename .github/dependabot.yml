@@ -1,0 +1,13 @@
+# Keeps the GitHub Actions of the workflows current (e.g. off a Node.js version GitHub retires): one PR a week at
+# most, all actions in it together.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

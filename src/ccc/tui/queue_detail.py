@@ -21,6 +21,7 @@ from ccc.tui.layout import (
     SidebarScreen,
     panel,
     styled_status,
+    name_style,
 )
 from ccc.tui.overview_text import changes_lines, errors_lines, joined, now_lines, usage_lines
 
@@ -119,7 +120,7 @@ class QueueDetailScreen(SidebarScreen):
     def compose_main(self):
         queue = self.storage.get_queue(self.queue_id)
         yield panel(
-            Static(Content.assemble((queue.name, "bold"), "  ", (queue.project_path, "dim")), id="queue-detail-title"),
+            Static(Content.assemble((queue.name, name_style(queue, "bold")), "  ", (queue.project_path, "dim")), id="queue-detail-title"),
             Static(id="queue-detail-info"),
             title=_("Queue"),
         )

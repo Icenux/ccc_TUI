@@ -217,17 +217,19 @@ nainstalován:
   nainstalován. Odmítne — a řekne proč —, když checkout není na `main`, má
   neuložené nebo nepushnuté změny, vydání na něj nenavazuje převinutím, nebo
   běží úkol;
-- **systémový balíček** (`.deb`, `apt install ccc`): aktualizuje ho správce
-  balíčků — `sudo apt update && sudo apt upgrade` a potom
-  `systemctl --user restart ccc ccc-tui`. ccc jen oznámí, že je nové vydání;
-  *Aktualizovat teď* to vysvětlí a nic nezmění. Po `apt upgrade` služby ještě
-  běží ze starého kódu, dokud se nerestartují: ccc si toho všimne (soubory na
-  disku mají jinou verzi než běžící TUI, API nebo daemon) a pod *daemon běží*
-  ukáže **↻ je třeba restart — klikni** — klik restartuje `ccc`, `ccc-tui`
-  a `ccc-api`, ale jen když neběží žádný úkol (stejný řádek a tlačítko má
-  telefon). Konverzace běží dál. První upgrade *na* verzi s tímto řádkem ho
-  ještě ukázat neumí; jednou restartuj ručně:
-  `systemctl --user restart ccc ccc-tui ccc-api`;
+- **systémový balíček** (`.deb` nebo balíček pro Arch): aktualizuje ho
+  správce balíčků — `sudo apt update && sudo apt upgrade`, `sudo pacman -Syu`.
+  ccc jen oznámí, že je nové vydání; *Aktualizovat teď* to vysvětlí a nic
+  nezmění. Správce balíčků nic nerestartuje, takže to ccc udělá samo: do
+  minuty po upgradu se daemon a API restartují na nový kód (daemon, až neběží
+  žádný úkol) a TUI, jakmile ho minutu necháš být, nemáš otevřené okno a
+  nemáš rozepsaný a neodeslaný text. Konverzace běží dál. Do té doby
+  **↻ je třeba restart — klikni** pod *daemon běží* říká, že ještě běží starý
+  kód; klik restartuje služby hned (stejný řádek a tlačítko má telefon).
+  První upgrade *na* 0.2.3 nebo novější ještě potřebuje jeden ruční restart:
+  `systemctl --user restart ccc ccc-api` a v tmuxu ccc
+  `pkill -xf "/usr/lib/ccc/venv/bin/python -m ccc.cli tui"` (za sekundu je
+  zpátky);
 - **balíček** (pip / pipx): stáhne `ccc.tar.gz` z vydání a nainstaluje ho
   pomocí `pip install` do prostředí, odkud ccc běží.
 

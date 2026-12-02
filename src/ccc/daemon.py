@@ -31,6 +31,30 @@ async def heartbeat_loop(storage: Storage, interval: float = HEARTBEAT_SECONDS) 
         await asyncio.sleep(interval)
 
 
+UPGRADE_CHECK_SECONDS = 60.0
+
+
+async def upgrade_loop(storage: Storage, stop: asyncio.Event, interval: float = UPGRADE_CHECK_SECONDS) -> None:
+    """The package was upgraded under the daemon (pacman / apt restart nothing): stop, so that systemd starts it
+    again on the new code (main exits with updates.UPGRADED_EXIT). Only under systemd — nothing else would start
+    it again — and only while no task runs: stopping the daemon stops its headless tasks."""
+    from ccc import updates
+
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            if not (updates.under_systemd() and updates.upgraded_under_me()):
+                continue
+            if updates.running_task_reason(storage):
+                continue  # once the task is done
+        except Exception:
+            logger.exception("checking for an upgrade failed")
+            continue
+        logger.info("ccc was upgraded to %s — restarting the daemon", updates.version_on_disk())
+        stop.set()
+        return
+
+
 API_CHECK_SECONDS = 30.0
 
 
@@ -229,7 +253,8 @@ def update_tick(storage: Storage, notifier: Notifier, repo=None, latest=None) ->
     return text
 
 
-async def _run(db_path: str, run_fn: RunFn = execute) -> None:
+async def _run(db_path: str, run_fn: RunFn = execute) -> bool:
+    """Run until stopped; True when it stopped because ccc was upgraded under it (upgrade_loop)."""
     storage = Storage(db_path)
     i18n.load(storage)
     notifier = Notifier(storage)
@@ -253,7 +278,9 @@ async def _run(db_path: str, run_fn: RunFn = execute) -> None:
     updating = asyncio.create_task(update_loop(storage, notifier))
     watching = asyncio.create_task(watch_loop(storage, notifier, db_path))
     api_up = asyncio.create_task(api_loop())
+    upgrades = asyncio.create_task(upgrade_loop(storage, stop_event))
     await stop_event.wait()
+    upgraded = upgrades.done() and not upgrades.cancelled() and upgrades.exception() is None
     logger.info("ccc daemon shutting down")
     heartbeat.cancel()
     backups.cancel()
@@ -266,18 +293,25 @@ async def _run(db_path: str, run_fn: RunFn = execute) -> None:
     updating.cancel()
     watching.cancel()
     api_up.cancel()
+    upgrades.cancel()
     await orchestrator.stop_all()
+    return upgraded
 
 
-def run_daemon(db_path: str, run_fn: RunFn = execute) -> None:
-    asyncio.run(_run(db_path, run_fn))
+def run_daemon(db_path: str, run_fn: RunFn = execute) -> bool:
+    return asyncio.run(_run(db_path, run_fn))
 
 
 def main() -> None:
     from ccc.cli import default_db_path
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    run_daemon(str(default_db_path()))
+    if run_daemon(str(default_db_path())):
+        import sys
+
+        from ccc.updates import UPGRADED_EXIT
+
+        sys.exit(UPGRADED_EXIT)  # systemd starts it again, on the new code
 
 
 if __name__ == "__main__":

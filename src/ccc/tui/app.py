@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import os
+import time
 from datetime import datetime
 from pathlib import Path
 
+from textual import events
 from textual.app import App
-from textual.widgets import TextArea
+from textual.screen import ModalScreen
+from textual.widgets import Input, TextArea
 
 from ccc import keymap, tmux
 from ccc.export_paths import SCREENSHOTS, export_dir
@@ -19,6 +22,10 @@ from ccc.tui import scrollbar
 
 # How often the Claude Code pane's title bar learns what needs you.
 WAITING_SECONDS = 2.0
+# How often the TUI looks whether ccc was upgraded under it, and how long you must leave it alone before it
+# restarts onto the new code (restart_if_upgraded).
+UPGRADE_CHECK_SECONDS = 30.0
+UPGRADE_IDLE_SECONDS = 60.0
 
 
 class CCContinueApp(App):
@@ -67,6 +74,35 @@ class CCContinueApp(App):
     def get_theme_variable_defaults(self) -> dict[str, str]:
         return theme.VARIABLES
 
+    _last_input = 0.0
+
+    async def on_event(self, event: events.Event) -> None:
+        if isinstance(event, (events.Key, events.MouseDown, events.MouseScrollDown, events.MouseScrollUp,
+                              events.Paste)):
+            self._last_input = time.monotonic()
+        await super().on_event(event)
+
+    def busy_for_restart(self) -> bool:
+        """You are in the middle of something a restart would throw away: input in the last minute, a window
+        (modal) open, or text typed into a box and not sent."""
+        if time.monotonic() - self._last_input < UPGRADE_IDLE_SECONDS or isinstance(self.screen, ModalScreen):
+            return True
+        focused = self.focused
+        return bool((isinstance(focused, Input) and focused.value.strip())
+                    or (isinstance(focused, TextArea) and not focused.read_only and focused.text.strip()))
+
+    def restart_if_upgraded(self) -> bool:
+        """ccc was upgraded under the TUI (pacman / apt restart nothing, Ctrl+Q only detaches): quit, and the
+        loop of ccc's tmux starts it again a second later on the new code — else screens opened for the first
+        time would come from the new files and the rest stay old. Not while you are busy (busy_for_restart);
+        Claude Code keeps running, the daemon holds it. True when it quits."""
+        from ccc import updates
+
+        if not updates.upgraded_under_me() or self.busy_for_restart():
+            return False
+        self.exit()
+        return True
+
     async def on_mount(self) -> None:
         # The user's shortcuts (Settings → Keyboard shortcuts).
         self.set_keymap(keymap.load(self.storage))
@@ -89,6 +125,10 @@ class CCContinueApp(App):
             self.set_interval(0.3, self.publish_footer)
         if cli_pane.available() and cli_pane.on_ccc_server():
             self.set_interval(WAITING_SECONDS, self.publish_waiting)
+        from ccc import instance
+
+        if instance.inside_ccc_tmux():  # its loop starts the TUI again (instance.tui_loop); elsewhere quitting is yours
+            self.set_interval(UPGRADE_CHECK_SECONDS, self.restart_if_upgraded)
         for screen in self.initial_screens():
             await self.push_screen(screen)
 

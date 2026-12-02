@@ -1080,16 +1080,37 @@ def make_server(storage: Storage, host: str = DEFAULT_HOST, port: int = DEFAULT_
     return server
 
 
-def serve(db_path: str, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> None:
+UPGRADE_CHECK_SECONDS = 60.0
+
+
+def _stop_when_upgraded(server: ThreadingHTTPServer, upgraded: threading.Event,
+                        interval: float = UPGRADE_CHECK_SECONDS) -> None:
+    """The package was upgraded under the API (pacman / apt restart nothing): stop serving, so that systemd starts
+    it again on the new code — the phone would talk to the old one until a reboot otherwise. Only under systemd."""
+    while not upgraded.wait(interval):
+        try:
+            if updates.under_systemd() and updates.upgraded_under_me():
+                logger.info("ccc was upgraded to %s — restarting the API", updates.version_on_disk())
+                upgraded.set()
+                server.shutdown()
+        except Exception:
+            logger.exception("checking for an upgrade failed")
+
+
+def serve(db_path: str, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> bool:
+    """Serve until stopped; True when it stopped because ccc was upgraded under it."""
     storage = Storage(db_path)
     i18n.load(storage)
     server = make_server(storage, host, port)
     if not has_token(storage):
         logger.warning("no API token yet — every request is refused until you make one: ccc api token")
     logger.info("ccc API on http://%s:%s%s", host, port, PREFIX)
+    upgraded = threading.Event()
+    threading.Thread(target=_stop_when_upgraded, args=(server, upgraded), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+    return upgraded.is_set()

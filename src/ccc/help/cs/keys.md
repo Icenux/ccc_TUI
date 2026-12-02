@@ -85,6 +85,26 @@ uvádějí výchozí klávesy.
 | `Alt+8` | Přednastavený prompt 8 |
 | `Alt+9` | Přednastavený prompt 9 |
 
+## Board (B)
+
+| Klávesa | |
+|---|---|
+| `B` | Board: konverzace a shelly vedle sebe (v Konverzacích; na boardu: zpět) |
+| `Enter` | BOARDY: ukázat board · NA BOARDU: klávesnice do dlaždice |
+| `e` | Upravit board: název, konverzace a shelly na něm, rozložení |
+| `+` | Nový board |
+| `Del` | Sundat vybranou dlaždici z boardu (konverzace se vrátí do Konverzací) |
+| `x` | Zavřít záložku boardu (konverzace i shelly běží dál) |
+| `1` | Rozložení 1–5: jedna, 2 vedle sebe, 3 vedle sebe, 2 × 2, velká + 2 |
+| `2` | Rozložení 2 |
+| `3` | Rozložení 3 |
+| `4` | Rozložení 4 |
+| `5` | Rozložení 5 |
+| `Alt+0` | Přepnout mezi ccc a naposled použitou dlaždicí |
+| `Alt+B` | Režim rozložení: 1–9 skok, šipky fokus, Shift+šipky velikost, Ctrl+šipky prohodit, z zvětšit |
+| `Ctrl+PgDn` | Další otevřený board (i z dlaždice) |
+| `Ctrl+PgUp` | Předchozí otevřený board (i z dlaždice) |
+
 ## Archiv
 
 | Klávesa | |

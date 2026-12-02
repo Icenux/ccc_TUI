@@ -209,6 +209,41 @@ def stop(queue_id: int) -> None:
         _signal(pid, signal.SIGKILL)
 
 
+# --- shells on a board (#264) ------------------------------------------------
+# A board's shell tile is a session on this server too, so it survives ccc
+# restarting (the TUI is only a client of it): "sh<tile id>".
+
+def shell_target(tile_id: int) -> str:
+    return f"sh{tile_id}"
+
+
+def shell_exact(tile_id: int) -> str:
+    return f"={shell_target(tile_id)}:"
+
+
+def shell_running(tile_id: int) -> bool:
+    return _tmux("has-session", "-t", shell_exact(tile_id)).returncode == 0
+
+
+def ensure_shell(tile_id: int, folder: str) -> bool:
+    """The tile's shell (the user's $SHELL in `folder`, ~ if it's gone);
+    started when it isn't running. True when it runs."""
+    if shell_running(tile_id):
+        return True
+    folder = os.path.expanduser(folder or "~")
+    if not os.path.isdir(folder):
+        folder = os.path.expanduser("~")
+    _tmux("new-session", "-d", "-s", shell_target(tile_id), "-x", "200", "-y", "50", "-c", folder,
+          os.environ.get("SHELL") or "/bin/sh")
+    make_transparent()
+    return shell_running(tile_id)
+
+
+def end_shell(tile_id: int) -> None:
+    """The tile is gone: its shell ends too."""
+    _tmux("kill-session", "-t", shell_exact(tile_id))
+
+
 END_GRACE_SECONDS = 4.0
 
 

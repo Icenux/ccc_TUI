@@ -11,6 +11,8 @@ from pathlib import Path
 
 from ccc.i18n import _
 from ccc.models import (
+    Board,
+    BoardTile,
     Device,
     DeliveryMode,
     Goal,
@@ -275,6 +277,28 @@ CREATE TABLE IF NOT EXISTS api_audit (
 CREATE TABLE IF NOT EXISTS conversation_groups (
     queue_id INTEGER PRIMARY KEY REFERENCES queues(id),
     name TEXT NOT NULL
+);
+
+-- Boards (#264, ccc.boards): several conversations and shells side by side.
+-- A conversation is on one board at most (queue_id UNIQUE) and is then not
+-- listed in Conversations. AUTOINCREMENT: a tile id is never used again (a
+-- shell tile's tmux session is named after it).
+CREATE TABLE IF NOT EXISTS boards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    preset INTEGER NOT NULL DEFAULT 2,
+    shape TEXT,
+    is_open INTEGER NOT NULL DEFAULT 0,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS board_tiles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_id INTEGER NOT NULL REFERENCES boards(id),
+    position INTEGER NOT NULL,
+    queue_id INTEGER UNIQUE REFERENCES queues(id),
+    folder TEXT
 );
 """
 
@@ -757,6 +781,11 @@ class Storage:
 
     def set_queue_archived(self, queue_id: int, value: bool) -> None:
         self._set_queue_flag(queue_id, "archived", value)
+        if value:  # archived: off its board (#264) — restored, it is back in Conversations
+            with closing(self._connect()) as conn:
+                conn.execute("DELETE FROM board_tiles WHERE queue_id = ?", (queue_id,))
+                self._renumber_tiles(conn)
+                conn.commit()
 
     def set_claude_stopped(self, queue_id: int, value: bool) -> None:
         """The user ended the conversation's Claude Code (True): the daemon
@@ -817,6 +846,8 @@ class Storage:
             conn.execute("DELETE FROM permission_requests WHERE queue_id = ?", (queue_id,))
             conn.execute("DELETE FROM permission_allow WHERE queue_id = ?", (queue_id,))
             conn.execute("DELETE FROM conversation_groups WHERE queue_id = ?", (queue_id,))
+            conn.execute("DELETE FROM board_tiles WHERE queue_id = ?", (queue_id,))
+            self._renumber_tiles(conn)
             conn.execute("DELETE FROM queues WHERE id = ?", (queue_id,))
             conn.commit()
 
@@ -849,6 +880,129 @@ class Storage:
         with closing(self._connect()) as conn:
             conn.execute("DELETE FROM conversation_groups WHERE name = ?", (name,))
             conn.commit()
+
+    # --- boards (#264, ccc.boards) ---------------------------------------------
+
+    @staticmethod
+    def _row_to_board(row: sqlite3.Row) -> Board:
+        return Board(id=row["id"], name=row["name"], preset=row["preset"], shape=row["shape"],
+                     is_open=bool(row["is_open"]), position=row["position"])
+
+    @staticmethod
+    def _row_to_tile(row: sqlite3.Row) -> BoardTile:
+        return BoardTile(id=row["id"], board_id=row["board_id"], position=row["position"],
+                         queue_id=row["queue_id"], folder=row["folder"])
+
+    def list_boards(self) -> list[Board]:
+        with closing(self._connect()) as conn:
+            rows = conn.execute("SELECT * FROM boards ORDER BY position, id").fetchall()
+            return [self._row_to_board(r) for r in rows]
+
+    def find_board(self, board_id: int) -> Board | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT * FROM boards WHERE id = ?", (board_id,)).fetchone()
+            return self._row_to_board(row) if row else None
+
+    def create_board(self, name: str, preset: int) -> Board:
+        with closing(self._connect()) as conn:
+            position = conn.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM boards").fetchone()[0]
+            cur = conn.execute(
+                "INSERT INTO boards (name, preset, position, created_at) VALUES (?, ?, ?, ?)",
+                (name, preset, position, datetime.now().isoformat()),
+            )
+            conn.commit()
+            return self._row_to_board(conn.execute("SELECT * FROM boards WHERE id = ?", (cur.lastrowid,)).fetchone())
+
+    _BOARD_FIELDS = ("name", "preset", "shape", "is_open")
+
+    def update_board(self, board_id: int, **fields) -> None:
+        """Change name / preset / shape (None = the preset's) / is_open."""
+        unknown = set(fields) - set(self._BOARD_FIELDS)
+        if unknown:
+            raise ValueError(f"unknown board fields: {sorted(unknown)}")
+        if not fields:
+            return
+        values = [int(v) if isinstance(v, bool) else v for v in fields.values()]
+        with closing(self._connect()) as conn:
+            conn.execute(f"UPDATE boards SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ?",
+                         (*values, board_id))
+            conn.commit()
+
+    def delete_board(self, board_id: int) -> list[BoardTile]:
+        """Delete a board; its conversations are back in Conversations (nothing
+        else is deleted). Returns the tiles it had (to end their shells)."""
+        tiles = self.board_tiles(board_id)
+        with closing(self._connect()) as conn:
+            conn.execute("DELETE FROM board_tiles WHERE board_id = ?", (board_id,))
+            conn.execute("DELETE FROM boards WHERE id = ?", (board_id,))
+            conn.commit()
+        return tiles
+
+    @staticmethod
+    def _renumber_tiles(conn: sqlite3.Connection) -> None:
+        """Every board's tiles numbered 1…n again (one was taken off)."""
+        conn.execute(
+            "UPDATE board_tiles SET position = (SELECT COUNT(*) FROM board_tiles AS t WHERE t.board_id = "
+            "board_tiles.board_id AND (t.position < board_tiles.position OR "
+            "(t.position = board_tiles.position AND t.id <= board_tiles.id)))"
+        )
+
+    def board_tiles(self, board_id: int) -> list[BoardTile]:
+        with closing(self._connect()) as conn:
+            rows = conn.execute("SELECT * FROM board_tiles WHERE board_id = ? ORDER BY position, id",
+                                (board_id,)).fetchall()
+            return [self._row_to_tile(r) for r in rows]
+
+    def find_board_tile(self, tile_id: int) -> BoardTile | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT * FROM board_tiles WHERE id = ?", (tile_id,)).fetchone()
+            return self._row_to_tile(row) if row else None
+
+    def set_board_tiles(self, board_id: int, tiles: list[tuple[int | None, int | None, str | None]]) -> list[BoardTile]:
+        """The board's tiles, in order: (tile id to keep or None for a new one,
+        conversation id, shell folder) — a conversation XOR a folder. Tiles
+        not listed are removed; a conversation on another board moves here."""
+        with closing(self._connect()) as conn:
+            keep = [tile_id for tile_id, _queue, _folder in tiles if tile_id is not None]
+            marks = ",".join("?" * len(keep))
+            conn.execute(f"DELETE FROM board_tiles WHERE board_id = ?{f' AND id NOT IN ({marks})' if keep else ''}",
+                         (board_id, *keep))
+            for position, (tile_id, queue_id, folder) in enumerate(tiles, start=1):
+                if queue_id is not None:
+                    conn.execute("DELETE FROM board_tiles WHERE queue_id = ? AND id IS NOT ?", (queue_id, tile_id))
+                if tile_id is None:
+                    conn.execute("INSERT INTO board_tiles (board_id, position, queue_id, folder) VALUES (?, ?, ?, ?)",
+                                 (board_id, position, queue_id, None if queue_id is not None else folder))
+                else:
+                    conn.execute("UPDATE board_tiles SET position = ?, queue_id = ?, folder = ? WHERE id = ?",
+                                 (position, queue_id, None if queue_id is not None else folder, tile_id))
+            conn.commit()
+        return self.board_tiles(board_id)
+
+    def order_board_tiles(self, board_id: int, tile_ids: list[int]) -> None:
+        """The tiles' numbers as on screen now (moved in layout mode)."""
+        with closing(self._connect()) as conn:
+            for position, tile_id in enumerate(tile_ids, start=1):
+                conn.execute("UPDATE board_tiles SET position = ? WHERE id = ? AND board_id = ?",
+                             (position, tile_id, board_id))
+            conn.commit()
+
+    def remove_board_tile(self, tile_id: int) -> BoardTile | None:
+        """Take a tile off its board (its conversation is back in Conversations)."""
+        tile = self.find_board_tile(tile_id)
+        if tile is None:
+            return None
+        with closing(self._connect()) as conn:
+            conn.execute("DELETE FROM board_tiles WHERE id = ?", (tile_id,))
+            self._renumber_tiles(conn)
+            conn.commit()
+        return tile
+
+    def boarded_queues(self) -> dict[int, int]:
+        """{conversation id: board id} of every conversation on a board."""
+        with closing(self._connect()) as conn:
+            return {row["queue_id"]: row["board_id"] for row in
+                    conn.execute("SELECT queue_id, board_id FROM board_tiles WHERE queue_id IS NOT NULL").fetchall()}
 
     # --- routines (ccc.routines) -----------------------------------------------
 

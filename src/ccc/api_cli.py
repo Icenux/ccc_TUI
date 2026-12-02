@@ -43,7 +43,10 @@ def add_parser(subparsers) -> None:
 def run(storage, db_path: str, args: argparse.Namespace) -> int:
     if args.api_command == "serve":
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-        api.serve(db_path, args.host, args.port)
+        if api.serve(db_path, args.host, args.port):
+            from ccc.updates import UPGRADED_EXIT
+
+            return UPGRADED_EXIT  # systemd starts it again, on the new code
         return 0
     if args.api_command == "pair":
         return _pair(storage, args.server, getattr(args, "image", None))

@@ -66,6 +66,9 @@ BORDER_OPTIONS: tuple[tuple[str, str], ...] = (
 SIDEBAR_COLUMNS = 32
 # Narrower windows (phone): the pane takes the whole window when focused.
 NARROW_COLUMNS = 100
+# True (a format for if-shell -F) while the window isn't zoomed: any
+# resize-pane unzooms it, see fit_command().
+NOT_ZOOMED = "#{?window_zoomed_flag,,1}"
 # ccc's own tmux server (bin/ccc-tui-supervise.sh) — only there do we
 # change session options such as the mouse.
 CCC_SOCKET = instance.TMUX_SOCKET
@@ -188,13 +191,15 @@ def fit_command(main: str, bar: str | None, strip: str | None = None, sidebar: b
     Claude Code open), the bar and the key strip at their rows. tmux
     rescales panes proportionally when the window changes size (e.g.
     attaching from a phone, then a desktop), so this runs from the
-    window-resized hook too."""
+    window-resized hook too. Not while ccc is zoomed for a dialog
+    (zoom_ccc): any resize-pane unzooms the window and squeezes the dialog
+    back into the sidebar; unzoom_ccc() runs the hook afterwards."""
     commands = [f"resize-pane -t {main} -x {SIDEBAR_COLUMNS}"] if sidebar else []
     if bar is not None:
         commands.append(f"resize-pane -t {bar} -y {BAR_ROWS}")
     if strip is not None:
         commands.append(f"resize-pane -t {strip} -y 1")
-    return " ; ".join(commands)
+    return f"if-shell -F '{NOT_ZOOMED}' '{' ; '.join(commands)}'"
 
 
 def strip_command(main: str) -> str:
@@ -484,6 +489,9 @@ def unzoom_ccc(zoomed: bool) -> None:
     """Undo zoom_ccc() (only when it zoomed)."""
     if zoomed and _zoomed():
         _tmux("resize-pane", "-Z", "-t", _own_pane())
+        # The window may have changed size meanwhile: the sidebar, bar and
+        # strip back to their sizes (the hook skipped them while zoomed).
+        _tmux("set-hook", "-R", "-w", "-t", _own_pane(), "window-resized")
 
 
 def close() -> None:

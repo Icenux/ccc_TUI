@@ -136,6 +136,8 @@ def test_zoom_ccc_for_a_dialog_only_while_claude_is_open(tmux, monkeypatch):
     assert zoom["on"]
     cli_pane.unzoom_ccc(zoomed)
     assert not zoom["on"]
+    # The layout is fitted again (the hook skipped it while zoomed).
+    assert tmux.calls[-1] == ("set-hook", "-R", "-w", "-t", "%0", "window-resized")
 
 
 def test_close_kills_only_the_cli_pane(tmux):
@@ -176,7 +178,8 @@ def test_layout_is_restored_when_the_window_resizes(tmux):
     strip = cli_pane.find_strip()
     hook = [c for c in tmux.calls if c[0] == "set-hook"][-1]
     assert hook[1:5] == ("-w", "-t", "%0", "window-resized")
-    assert hook[5] == f"resize-pane -t %0 -x 32 ; resize-pane -t {bar} -y 1 ; resize-pane -t {strip} -y 1"
+    assert hook[5] == (f"if-shell -F '#{{?window_zoomed_flag,,1}}' "
+                       f"'resize-pane -t %0 -x 32 ; resize-pane -t {bar} -y 1 ; resize-pane -t {strip} -y 1'")
     assert ("resize-pane", "-t", bar, "-y", "1") in tmux.calls  # applied right away too
 
 
@@ -185,7 +188,8 @@ def test_close_removes_bar_and_keys(tmux):
     cli_pane.close()
     # Only the key strip is kept in shape now.
     strip = cli_pane.find_strip()
-    assert [c for c in tmux.calls if c[0] == "set-hook"][-1][5] == f"resize-pane -t {strip} -y 1"
+    assert [c for c in tmux.calls if c[0] == "set-hook"][-1][5] == \
+        f"if-shell -F '#{{?window_zoomed_flag,,1}}' 'resize-pane -t {strip} -y 1'"
     assert cli_pane.find() is None and cli_pane.find_bar() is None
     unbound = {c[2] for c in tmux.calls if c[:2] == ("unbind-key", "-n")}
     assert unbound == {"M-0", *[f"M-{n}" for n in range(1, 10)], "C-p", "M-s", "M-n"}

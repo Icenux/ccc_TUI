@@ -85,6 +85,26 @@ name the default keys.
 | `Alt+8` | Preset prompt 8 |
 | `Alt+9` | Preset prompt 9 |
 
+## Board (B)
+
+| Key | |
+|---|---|
+| `B` | Board: conversations and shells side by side (in Conversations; on the board: back) |
+| `Enter` | BOARDS: show the board · ON THE BOARD: the keyboard into the tile |
+| `e` | Edit the board: name, conversations and shells on it, layout |
+| `+` | New board |
+| `Del` | Take the selected tile off the board (its conversation is back in Conversations) |
+| `x` | Close the board's tab (its conversations and shells go on) |
+| `1` | Layout 1–5: one, 2 side by side, 3 side by side, 2 × 2, big + 2 |
+| `2` | Layout 2 |
+| `3` | Layout 3 |
+| `4` | Layout 4 |
+| `5` | Layout 5 |
+| `Alt+0` | Switch between ccc and the tile used last |
+| `Alt+B` | Layout mode: 1–9 jump, arrows focus, Shift+arrows size, Ctrl+arrows swap, z zoom |
+| `Ctrl+PgDn` | Next open board (also from a tile) |
+| `Ctrl+PgUp` | Previous open board (also from a tile) |
+
 ## Archive
 
 | Key | |

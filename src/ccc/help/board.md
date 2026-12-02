@@ -1,0 +1,95 @@
+# Board
+
+A board shows several conversations — and shells — side by side, each in
+its own tile. Every tile is the real thing: the conversation's Claude Code
+or a shell, exactly as in the pane beside [Conversations](conversations.md).
+Press `B` in Conversations (or the **● Board (B)** button); `B` or `Esc`
+goes back.
+
+A board needs ccc running in its own tmux (as usual: `ccc`, the ccc-tui
+service). Elsewhere you can only create and edit boards.
+
+## Boards and tabs
+
+You can have as many named boards as you like (`shop`, `release`,
+`night`…). A board remembers its tiles and their layout, also across a
+restart of ccc.
+
+Open boards are **tabs** above the tiles. An open board keeps running in
+the background while you look at another one — a tab shows `●N` when N
+of its conversations need you. Switch with `Ctrl+PgUp` / `Ctrl+PgDn` or a
+click on the tab; `×` closes the tab (nothing ends: the conversations and
+shells go on), `+ open a board` takes you to the list of boards.
+
+## A conversation belongs to one board
+
+Putting a conversation on a board **moves** it there: it is no longer
+listed in Conversations. Opening it from elsewhere (the Dashboard, `Alt+N`,
+search) brings up its board with the keyboard in its tile. `Del` on its
+tile (or unticking it in Edit board) puts it back into Conversations;
+deleting a board puts all its conversations back — nothing is deleted.
+Archiving a conversation takes it off its board.
+
+Only conversations that run Claude Code as an interactive CLI can go on a
+board (headless ones have nothing to show). In the Android app nothing
+changes: conversations on a board work there like any other.
+
+## ccc's menu on the board
+
+| | |
+|---|---|
+| **BOARDS** | every board — open or closed, its number of tiles; `Enter` shows it |
+| **ON THE BOARD** | the tiles of the board shown: number, state, name; `Enter` puts the keyboard into it, `Del` takes it off |
+| **LAYOUT** | the five layouts (`1`–`5` or a click) |
+
+The tiles: **1 One** (one under another), **2 side by side**, **3 side by
+side**, **2 × 2**, **Big + 2** (the first one big on the left). More tiles
+than a layout's picture shows go on into new rows. At most 9 tiles on a
+board; 4–6 are practical, depending on your terminal. Each tile's title row
+shows its number, state, name and folder; the one you type into is marked
+**⌨ typing here**.
+
+## Edit board
+
+`e` edits the board shown, `+` makes a new one: its name, what goes on it
+and its layout. Tick conversations (grouped as in Conversations) and
+shells: **CLI** in your home folder or in a conversation's folder. The
+order you tick them in is the tiles' numbers. A shell runs as a session of
+its own and survives ccc restarting; it ends when its tile is removed.
+
+When a tile would be smaller than Claude Code wants (80 × 20), the window
+warns you — saving still works.
+
+## Keys on the board
+
+They work in the tiles too (ccc binds them in its tmux):
+
+| Key | |
+|---|---|
+| `Alt+1` … `Alt+9` | a preset prompt into the active tile's Claude Code (the bar under the tiles shows which: `→ name`) |
+| `Alt+0` | ccc ↔ the board (the tile used last) |
+| `Alt+N` | the next conversation that needs you |
+| `Alt+B` | layout mode |
+| `Ctrl+PgUp` / `Ctrl+PgDn` | previous / next open board |
+
+In ccc's menu: `e` edit, `+` new board, `Del` take the tile off, `x`
+close the tab, `1`–`5` layout, `B` / `Esc` back to Conversations.
+
+### Layout mode (`Alt+B`)
+
+Outside it every key goes to Claude Code (or the shell). In it the board's
+frame turns yellow and:
+
+| Key | |
+|---|---|
+| `1`–`9` | the keyboard into tile N |
+| arrows | the keyboard to the neighbouring tile |
+| `Shift`+arrows | the tile's size |
+| `Ctrl`+arrows | swap the tile with its neighbour |
+| `z` | the tile alone over the whole window (again: back) |
+| `Esc` / `Alt+B` | end the layout mode |
+
+You can also drag a border between tiles with the mouse. The board keeps
+the sizes and the order you give it.
+
+All of these keys can be changed in Settings → Keyboard shortcuts.

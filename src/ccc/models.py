@@ -339,3 +339,28 @@ REVOKED_BY_INACTIVE = "inactive"  # not seen for INACTIVE_DAYS: the app was most
 # or a restart of the API looks the same, and a sign-out is for good (the phone must be paired again).
 INACTIVE_DAYS = 30
 REVOKED_BY_TOKEN = "token"  # `ccc api token --new`: every token before it stopped working
+
+
+@dataclass
+class Board:
+    """Several conversations and shells side by side (#264, ccc.boards)."""
+    id: int
+    name: str
+    preset: int  # board_layout.PRESETS
+    shape: str | None = None  # the tiles as the user arranged them (board_layout shape JSON); None = the preset
+    is_open: bool = False  # a tab (its tmux window) — reopened after a restart of tmux
+    position: int = 0
+
+
+@dataclass
+class BoardTile:
+    """One tile of a board: a conversation's Claude Code, or a shell in `folder`."""
+    id: int
+    board_id: int
+    position: int  # 1…9: its number on the board
+    queue_id: int | None = None
+    folder: str | None = None
+
+    @property
+    def is_shell(self) -> bool:
+        return self.queue_id is None

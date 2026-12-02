@@ -23,6 +23,7 @@ from ccc.prompt_presets import load_prompt_presets
 from ccc.storage import ArchivedConversationError, Storage
 from ccc.transcript import TranscriptEvent, find_transcript_path, parse_transcript_events
 from ccc.tui import cli_pane
+from ccc.tui.board import BOARD_BUTTON
 from ccc.tui.claude_pane import ClaudePane
 from ccc.tui.layout import (
     ARCHIVE_BUTTON,
@@ -137,6 +138,8 @@ class ConversationsScreen(SidebarScreen):
         keymap.binding("archive.delete", "delete_conversation", _("Delete"), show=False),
         # Its button is in the sidebar (SUBAGENTS_BUTTON); b or Esc in the view goes back (#286).
         keymap.binding("conversations.subagents", "subagents", _("Subagents"), show=False),
+        # Its button is in the sidebar (BOARD_BUTTON, #264).
+        keymap.binding("conversations.board", "board", _("Board"), show=False),
         keymap.binding("conversations.search", "search", _("Search")),
         # Its button is above the list (FILTER_BUTTON), not in the footer.
         keymap.binding("conversations.filter", "filter", _("Filter"), show=False),
@@ -355,7 +358,7 @@ class ConversationsScreen(SidebarScreen):
         self._subagents_panel: SubagentsPanel | None = None
 
     def sidebar_buttons(self):
-        return [SUBAGENTS_BUTTON, NEW_CONVERSATION_BUTTON, ARCHIVE_BUTTON, DELETE_BUTTON, RETRY_BUTTON]
+        return [BOARD_BUTTON, SUBAGENTS_BUTTON, NEW_CONVERSATION_BUTTON, ARCHIVE_BUTTON, DELETE_BUTTON, RETRY_BUTTON]
 
     def retry_target(self):
         return self.storage.find_queue(self._current_queue_id) if self._current_queue_id is not None else None
@@ -445,8 +448,10 @@ class ConversationsScreen(SidebarScreen):
         markers: dict[int, tuple[str, str]] = {}
         queues = []
         working = False
+        # Conversations on a board belong to it (#264): not listed here.
+        boarded = self.storage.boarded_queues()
         for q in self.storage.list_queues():
-            if q.archived != self.ARCHIVED:
+            if q.archived != self.ARCHIVED or q.id in boarded:
                 continue
             is_unseen = q.id in unseen and q.id != self._current_queue_id
             if not self._filter.matches(q, is_unseen, q.id in waiting) and q.id != self._filter_kept:
@@ -749,6 +754,8 @@ class ConversationsScreen(SidebarScreen):
                             "toggle_archive"}
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        if action == "board":
+            return not self.ARCHIVED
         if action in ("focus_claude", "close_claude"):
             return self.has_class("-cli-open")
         if action == "stop_claude":
@@ -1249,6 +1256,9 @@ class ConversationsScreen(SidebarScreen):
         self.notify(preset.name, title=_("Sent"))
 
     def open_conversation(self, queue_id: int) -> None:
+        if queue_id in self.storage.boarded_queues():
+            super().open_conversation(queue_id)  # its board (#264)
+            return
         if self.storage.get_queue(queue_id).archived != self.ARCHIVED:
             # Its list is the other view's (Conversations / Archive).
             view = "archive" if not self.ARCHIVED else "conversations"
@@ -1506,6 +1516,10 @@ class ConversationsScreen(SidebarScreen):
                 self._restore_cursor()
 
         self.app.push_screen(RenameModal(self.storage, queue_id), closed)
+
+    def action_board(self) -> None:
+        """B: the Board view (#264) — several conversations and shells side by side."""
+        self.action_goto("board")
 
     # --- list filter (f) -------------------------------------------------
 

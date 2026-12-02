@@ -1,0 +1,92 @@
+# Board
+
+Board ukazuje víc konverzací — a shellů — vedle sebe, každou ve vlastní
+dlaždici. Každá dlaždice je to skutečné: Claude Code konverzace nebo shell,
+přesně jako panel vedle [Konverzací](conversations.md). V Konverzacích
+stiskni `B` (nebo tlačítko **● Board (B)**); `B` nebo `Esc` jde zpět.
+
+Board potřebuje ccc spuštěné ve vlastním tmuxu (jako obvykle: `ccc`, služba
+ccc-tui). Jinde boardy jde jen vytvářet a upravovat.
+
+## Boardy a záložky
+
+Pojmenovaných boardů můžeš mít kolik chceš (`shop`, `release`, `noc`…).
+Board si pamatuje své dlaždice i jejich rozložení, i přes restart ccc.
+
+Otevřené boardy jsou **záložky** nad dlaždicemi. Otevřený board běží dál na
+pozadí, i když se díváš na jiný — záložka ukazuje `●N`, když na tebe čeká
+N jeho konverzací. Přepínání `Ctrl+PgUp` / `Ctrl+PgDn` nebo klikem na
+záložku; `×` záložku zavře (nic neskončí: konverzace i shelly běží dál),
+`+ otevřít board` tě vezme do seznamu boardů.
+
+## Konverzace patří jednomu boardu
+
+Dát konverzaci do boardu ji tam **přesune**: v Konverzacích už není. Když ji
+otevřeš odjinud (Přehled, `Alt+N`, hledání), ukáže se její board
+s klávesnicí v její dlaždici. `Del` na dlaždici (nebo odškrtnutí v okně
+Upravit board) ji vrátí do Konverzací; smazání boardu vrátí všechny jeho
+konverzace — nic se nemaže. Archivovaná konverzace z boardu zmizí.
+
+Do boardu jdou jen konverzace, které běží jako interaktivní Claude Code
+(konverzace na pozadí nemají co ukázat). V Android aplikaci se nic nemění:
+konverzace na boardu tam fungují jako každá jiná.
+
+## Menu ccc na boardu
+
+| | |
+|---|---|
+| **BOARDY** | všechny boardy — otevřené i zavřené, počet dlaždic; `Enter` ho ukáže |
+| **NA BOARDU** | dlaždice ukázaného boardu: číslo, stav, název; `Enter` do ní dá klávesnici, `Del` ji sundá |
+| **ROZLOŽENÍ** | pět rozložení (`1`–`5` nebo klik) |
+
+Dlaždice: **1 Jedna** (pod sebou), **2 vedle sebe**, **3 vedle sebe**,
+**2 × 2**, **Velká + 2** (první velká vlevo). Víc dlaždic, než ukazuje
+obrázek rozložení, pokračuje do dalších řádků. Na boardu je nejvýš 9
+dlaždic; prakticky 4–6 podle velikosti terminálu. Řádek s názvem každé
+dlaždice ukazuje číslo, stav, název a složku; ta, do které píšeš, má
+značku **⌨ píšeš sem**.
+
+## Upravit board
+
+`e` upraví ukázaný board, `+` založí nový: název, co na něm je a rozložení.
+Zaškrtni konverzace (seskupené jako v Konverzacích) a shelly: **CLI**
+v domovské složce nebo ve složce konverzace. Pořadí zaškrtnutí jsou čísla
+dlaždic. Shell běží jako vlastní relace a přežije restart ccc; skončí, když
+jeho dlaždici odebereš.
+
+Když by dlaždice vyšla menší, než Claude Code chce (80 × 20), okno varuje —
+uložit jde i tak.
+
+## Klávesy na boardu
+
+Fungují i v dlaždicích (ccc je váže ve svém tmuxu):
+
+| Klávesa | |
+|---|---|
+| `Alt+1` … `Alt+9` | přednastavený prompt do Claude Code aktivní dlaždice (lišta pod dlaždicemi ukazuje kam: `→ název`) |
+| `Alt+0` | ccc ↔ board (naposled použitá dlaždice) |
+| `Alt+N` | další konverzace, která na tebe čeká |
+| `Alt+B` | režim rozložení |
+| `Ctrl+PgUp` / `Ctrl+PgDn` | předchozí / další otevřený board |
+
+V menu ccc: `e` upravit, `+` nový board, `Del` sundat dlaždici, `x`
+zavřít záložku, `1`–`5` rozložení, `B` / `Esc` zpět do Konverzací.
+
+### Režim rozložení (`Alt+B`)
+
+Mimo něj jdou všechny klávesy do Claude Code (nebo do shellu). V něm
+zežloutne rámeček boardu a:
+
+| Klávesa | |
+|---|---|
+| `1`–`9` | klávesnice do dlaždice N |
+| šipky | klávesnice do sousední dlaždice |
+| `Shift`+šipky | velikost dlaždice |
+| `Ctrl`+šipky | prohodit dlaždici se sousedem |
+| `z` | dlaždice sama přes celé okno (znovu: zpět) |
+| `Esc` / `Alt+B` | konec režimu rozložení |
+
+Hranici mezi dlaždicemi jde táhnout i myší. Board si pamatuje velikosti
+a pořadí, které mu dáš.
+
+Všechny tyhle klávesy jde změnit v Nastavení → Klávesové zkratky.

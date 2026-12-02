@@ -212,17 +212,20 @@ ccc is installed:
   installed with. It refuses — and says why — when the checkout is not on
   `main`, has uncommitted or unpushed changes, the release isn't a
   fast-forward of it, or a task is running;
-- **the system package** (`.deb`, `apt install ccc`): the package manager
-  updates it — `sudo apt update && sudo apt upgrade`, then
-  `systemctl --user restart ccc ccc-tui`. ccc only tells you there is a
-  newer release; *Update now* explains this and changes nothing. After
-  `apt upgrade` the services still run the old code until they restart: ccc
-  notices (the files on disk are a different version than the running TUI, API
-  or daemon) and shows **↻ restart needed — click** under *daemon running* —
-  a click restarts `ccc`, `ccc-tui` and `ccc-api`, but only while no task runs
-  (the phone has the same line and button). The conversations keep running.
-  The first upgrade *to* a version that has this line cannot show it yet;
-  restart by hand once: `systemctl --user restart ccc ccc-tui ccc-api`;
+- **the system package** (`.deb` or the Arch package): the package manager
+  updates it — `sudo apt update && sudo apt upgrade`, `sudo pacman -Syu`.
+  ccc only tells you there is a newer release; *Update now* explains this and
+  changes nothing. The package manager restarts nothing, so ccc does it
+  itself: within a minute of the upgrade the daemon and the API restart onto
+  the new code (the daemon once no task runs), and the TUI as soon as you
+  have left it alone for a minute with no window open and no text typed and
+  not sent. The conversations keep running. Until then **↻ restart needed —
+  click** under *daemon running* says the old code still runs; a click
+  restarts the services at once (the phone has the same line and button).
+  The first upgrade *to* 0.2.3 or newer still needs one restart by hand:
+  `systemctl --user restart ccc ccc-api` and, in ccc's tmux,
+  `pkill -xf "/usr/lib/ccc/venv/bin/python -m ccc.cli tui"` (it is back a
+  second later);
 - **a package** (pip / pipx): it downloads the release's `ccc.tar.gz` and
   `pip install`s it into the environment ccc runs from.
 

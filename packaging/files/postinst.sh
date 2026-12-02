@@ -33,7 +33,7 @@ ccc is installed. As your user (not root), just run:
     ccc
 It starts the daemon (systemctl --user enable --now ccc) and enables lingering by itself.
 To start the TUI service as well, once: systemctl --user enable --now ccc-tui
-(After an upgrade: systemctl --user restart ccc ccc-tui)
+(After an upgrade ccc restarts onto the new version by itself, within a minute.)
 
 MSG
 exit 0

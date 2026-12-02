@@ -236,6 +236,25 @@ def version_on_disk() -> str | None:
     return found.group(1) if found else None
 
 
+# The exit code of a ccc service that quits because it was upgraded under itself: not 0, so systemd's
+# Restart=on-failure starts it again — on the new code (EX_TEMPFAIL).
+UPGRADED_EXIT = 75
+
+
+def upgraded_under_me(loaded: str | None = None, disk: str | None = None) -> bool:
+    """The package was upgraded under this running process: the files on disk are another release than
+    the code it loaded, so it must restart to run the new one (an upgrade by pacman / apt restarts
+    nothing by itself). A checkout or a build by hand (0.0.0-dev) never."""
+    loaded = loaded or __version__
+    disk = disk or version_on_disk()
+    return bool(disk and releases.parse_version(disk) and releases.parse_version(loaded) and disk != loaded)
+
+
+def under_systemd() -> bool:
+    """Run by systemd (it sets INVOCATION_ID): a service that quits with UPGRADED_EXIT comes back."""
+    return bool(os.environ.get("INVOCATION_ID"))
+
+
 def restart_needed(storage) -> bool:
     """ccc was upgraded under its own running processes: the installed files are a different version
     than the TUI / API running here or the daemon (it stamps its version with every heartbeat).

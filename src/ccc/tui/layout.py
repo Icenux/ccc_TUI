@@ -23,7 +23,7 @@ from textual.content import Content
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Footer, Static
 
-from ccc import keymap
+from ccc import keymap, profiles
 from ccc.i18n import _
 from ccc.models import Queue, QueueStatus
 from ccc.tui import theme
@@ -369,10 +369,18 @@ def queue_marker(queue: Queue, unseen: bool, needs_approval: bool = False) -> tu
     return "○", "dim"
 
 
+def name_style(queue: Queue, style: str = "") -> str:
+    """`style` plus the colour of the account the conversation runs under
+    (Settings → Accounts); just `style` when the account has none."""
+    color = profiles.color_hex(queue.profile)
+    return f"{style} {color}".strip() if color else style
+
+
 def queue_label(queue: Queue, unseen: bool, pending: int = 0, needs_approval: bool = False) -> Text:
-    """List label: marker, name (dim when archived, bold with a new reply), pending count."""
+    """List label: marker, name (in its account's colour, dim when archived,
+    bold with a new reply), pending count."""
     icon, style = queue_marker(queue, unseen, needs_approval)
-    label = Text.assemble((icon, style), " ", (queue.name, "dim" if queue.archived else "bold" if unseen else ""))
+    label = Text.assemble((icon, style), " ", (queue.name, name_style(queue, "dim" if queue.archived else "bold" if unseen else "")))
     if pending:
         label.append(f" ·{pending}", style="dim")
     return label

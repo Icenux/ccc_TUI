@@ -529,9 +529,10 @@ Button.settings-danger, Button.review-danger, Button.goal-danger,
 Button.routines-danger, Button.workflow-danger, Button.sidebar-button-red {
     background: $ccc-button-danger;
 }
+/* The face of its 3D edge row (BEVEL_COLOURS): the lighter $ccc-warning made the label row one colour and the
+   row under it another — a dark band across the Subagents button. */
 Button.sidebar-button-warning {
-    background: $ccc-warning;
-    color: black;
+    background: #af8700;
 }
 /* The 3D buttons of the menu and the sidebar (#102, #250): BevelButton draws the edges itself —
    the label row, then a row split in half: its dark bottom edge over the light top edge of the

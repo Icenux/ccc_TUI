@@ -278,6 +278,12 @@ def _inside_git_repo(path: str) -> bool:
     return False
 
 
+# How long a headless task that could not reach the API waits before each new try (runner.RunResult.
+# connection_error): soon at first — after waking from hibernation the network is back in seconds — then less
+# often; about an hour in all, then it stops on the error and waits for you (r).
+CONNECTION_RETRY_SECONDS = (30, 60, 120, 300, 600, 1200, 1800)
+
+
 class QueueRuntime:
     def __init__(self, storage: Storage, queue: Queue, run_fn: RunFn = execute, notifier=None):
         self.storage = storage
@@ -286,6 +292,8 @@ class QueueRuntime:
         self._wake = asyncio.Event()
         self._task: asyncio.Task | None = None
         self._backoff_seconds: int | None = None
+        # Headless runs in a row that could not reach the API (connection_error) — see CONNECTION_RETRY_SECONDS.
+        self._connection_retries = 0
         # Anything with .notify(text) (Telegram in the daemon); None = silent.
         self.notifier = notifier
         # Remote-control conversations: last maintenance time and whether the
@@ -574,6 +582,7 @@ class QueueRuntime:
         if result.status == RunStatus.SUCCESS:
             self.storage.set_item_status(item.id, ItemStatus.DONE)
             self._backoff_seconds = None
+            self._connection_retries = 0
             if self.storage.next_pending_item(queue.id) is None:
                 reply = (result.result_text or "").strip()
                 self._notify(_("✅ {name}: queue finished.").format(name=queue.name) + (f"\n\n{reply[:300]}" if reply else ""),
@@ -598,7 +607,27 @@ class QueueRuntime:
             self._hold_for_limit(queue, retry_at)
             return
 
+        if result.connection_error and self._connection_retries < len(CONNECTION_RETRY_SECONDS):
+            await self._retry_after_connection_error(queue, item, text)
+            return
+        self._connection_retries = 0
         self._fail_item(queue, item, result.error_text)
+
+    async def _retry_after_connection_error(self, queue: Queue, item: QueueItem, text: str) -> None:
+        """Claude Code could not reach the API (no network yet after waking from hibernation, Wi-Fi gone, the API
+        briefly down): the task goes back to its place and runs again in a while by itself — resumed, not repeated,
+        when Claude had started on it. After CONNECTION_RETRY_SECONDS it stops on the error as any other."""
+        delay = CONNECTION_RETRY_SECONDS[self._connection_retries]
+        self._connection_retries += 1
+        self.storage.set_item_status(item.id, ItemStatus.PENDING)
+        reached = await asyncio.to_thread(last_human_text, queue.session_id)
+        if reached is not None and reached.strip() == text.strip():
+            self.storage.set_item_continue_on_retry(item.id, True)
+        when = datetime.now() + timedelta(seconds=delay)
+        self.storage.update_item_schedule(item.id, when)
+        if self._connection_retries == 1:
+            self._notify(_("↻ {name}: Claude could not reach the API — trying again at {time}.").format(
+                name=queue.name, time=f"{when:%H:%M}"), CAT_QUEUE)
 
     async def _process_live_terminal_item(self, queue: Queue, item: QueueItem) -> None:
         """Deliver a prompt directly into a live interactive session's tmux

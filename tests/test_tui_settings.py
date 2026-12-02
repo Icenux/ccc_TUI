@@ -665,3 +665,21 @@ async def test_phone_access_folders_skip_permissions_and_sign_out_all(tmp_path, 
         await _wait_for(pilot, lambda: isinstance(app.screen, DoctorModal)
                         and "funnel" in str(app.screen.query_one("#doctor-result").render()))
         assert "✗ funnel is on" in str(app.screen.query_one("#doctor-result").render())
+
+
+@pytest.mark.asyncio
+async def test_a_poll_read_before_a_sign_out_does_not_bring_the_device_back(tmp_path):
+    from textual.widgets import DataTable
+
+    from ccc import api
+    from ccc.tui.devices import DevicesPanel
+
+    app = _app(tmp_path)
+    api.add_device(app.storage, "Pixel")
+    async with app.run_test(size=(130, 50)) as pilot:
+        settings = await _open_connection_tab(pilot, app)
+        panel = settings.query_one(DevicesPanel)
+        stale = (panel._history, panel._shown, app.storage.list_devices())  # what a poll thread read
+        panel._revoke()
+        panel._polled(*stale)  # …and delivers after the sign-out
+        assert panel.query_one("#devices-table", DataTable).row_count == 0

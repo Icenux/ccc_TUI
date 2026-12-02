@@ -227,6 +227,7 @@ class DevicesPanel(Vertical):
         super().__init__()
         self.storage = storage
         self._history = False  # showing the signed-out devices (read only) instead of the active ones
+        self._shown = 0  # bumped by every reload: a poll read before one is stale
 
     def compose(self):
         yield DataTable(id="devices-table", cursor_type="row", zebra_stripes=True)
@@ -263,15 +264,17 @@ class DevicesPanel(Vertical):
     @work(thread=True, exclusive=True, group="devices-poll")
     def _poll(self) -> None:
         """The periodic reload reads in a thread: a database locked by the daemon must not freeze the TUI."""
-        history = self._history
+        history, shown = self._history, self._shown
         try:
             devices = self._read()
         except sqlite3.OperationalError:
             return  # locked right now: next time
-        self.app.call_from_thread(self._polled, history, devices)
+        self.app.call_from_thread(self._polled, history, shown, devices)
 
-    def _polled(self, history: bool, devices: list) -> None:
-        if history == self._history:  # not switched meanwhile
+    def _polled(self, history: bool, shown: int, devices: list) -> None:
+        # Not switched meanwhile, and no reload since it read: a device signed out
+        # here must not come back from a poll that read the list just before.
+        if history == self._history and shown == self._shown:
             self._show(devices)
 
     def refresh_list(self, select: int | None = None) -> None:
@@ -279,6 +282,7 @@ class DevicesPanel(Vertical):
         self._show(self._read(), select)
 
     def _show(self, devices: list, select: int | None = None) -> None:
+        self._shown += 1
         table = self.query_one("#devices-table", DataTable)
         if select is None and table.row_count:
             select = int(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value)

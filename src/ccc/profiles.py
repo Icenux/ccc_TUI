@@ -51,6 +51,23 @@ API_LIMITS_NOTICE = N_(
 )
 
 
+# The colours an account can have (#239): the name of a conversation is
+# shown in its account's colour, so it's seen which account it runs under.
+# Basic colours only, no shades of one; xterm 256-colour cube colours (see
+# tui.theme), readable on ccc's black page.
+COLORS: tuple[tuple[str, str, str], ...] = (
+    ("red", N_("Red"), "#ff5f5f"),
+    ("orange", N_("Orange"), "#ff8700"),
+    ("yellow", N_("Yellow"), "#ffd700"),
+    ("green", N_("Green"), "#5fd75f"),
+    ("cyan", N_("Cyan"), "#00d7d7"),
+    ("blue", N_("Blue"), "#5f87ff"),
+    ("purple", N_("Purple"), "#af5fff"),
+    ("pink", N_("Pink"), "#ff5fd7"),
+)
+_COLOR_HEX = {key: hex_ for key, _label, hex_ in COLORS}
+
+
 class ProfileError(ValueError):
     """The user's input is not a usable profile (message is shown as is)."""
 
@@ -141,25 +158,17 @@ def _profile(name: str, entry: dict) -> Profile:
 
 def _write(profiles: dict[str, dict], default: str | None = None) -> None:
     """Save the profiles; `default` None keeps the stored default profile.
-    A default that is not among `profiles` is dropped."""
+    A default that is not among `profiles` is dropped. The colour of the
+    account ccc was started with is kept."""
     if default is None:
         default = _stored_default()
     body: dict = {"profiles": profiles}
     if default and default in profiles:
         body["default"] = default
-    path = _registry_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".profiles-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(body, fh, indent=2, sort_keys=True)
-        os.replace(tmp, path)  # atomic: a crash never leaves half a file
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    default_color = _load().get("default_color")
+    if default_color in _COLOR_HEX:
+        body["default_color"] = default_color
+    _write_raw(body)
 
 
 def list_profiles() -> list[Profile]:
@@ -392,6 +401,82 @@ def found_folders() -> list[tuple[str, Path]]:
         name = suggested_name(folder)
         found.append((name if name not in profiles else "", folder))
     return found
+
+
+def color(name: str | None) -> str:
+    """The colour key (COLORS) of an account — "" (the account ccc was
+    started with) included; "" when it has none or is no longer listed."""
+    data = _load()
+    if not name:
+        value = data.get("default_color")
+    else:
+        listed = data.get("profiles")
+        entry = listed.get(name) if isinstance(listed, dict) else None
+        value = entry.get("color") if isinstance(entry, dict) else None
+    return value if value in _COLOR_HEX else ""
+
+
+def set_color(name: str | None, key: str) -> None:
+    """Give an account a colour of COLORS; "" takes it away."""
+    if key and key not in _COLOR_HEX:
+        raise ProfileError(_("Unknown colour '{color}'.").format(color=key))
+    profiles = _read()
+    if name:
+        if name not in profiles:
+            raise ProfileError(_("No account '{name}'.").format(name=name))
+        if key:
+            profiles[name]["color"] = key
+        else:
+            profiles[name].pop("color", None)
+        _write(profiles)
+        return
+    data = _load()
+    if key:
+        data["default_color"] = key
+    else:
+        data.pop("default_color", None)
+    data["profiles"] = profiles
+    _write_raw(data)
+
+
+def _write_raw(body: dict) -> None:
+    """Save the whole file; atomic: a crash never leaves half a file."""
+    path = _registry_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".profiles-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(body, fh, indent=2, sort_keys=True)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+_colors_cache: tuple[tuple[int, int] | None, dict[str, str]] = (None, {})
+
+
+def color_hex(name: str | None) -> str:
+    """The colour (#rrggbb) a conversation of this account is shown in; ""
+    for none. Read again only when the file changed: lists call it for
+    every row on every refresh."""
+    global _colors_cache
+    try:
+        stat = _registry_path().stat()
+        stamp = (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        stamp = None
+    if stamp != _colors_cache[0]:
+        data = _load()
+        listed = data.get("profiles")
+        colors = {"": data.get("default_color")}
+        if isinstance(listed, dict):
+            colors.update({n: e.get("color") for n, e in listed.items() if isinstance(e, dict)})
+        _colors_cache = (stamp, {n: _COLOR_HEX[c] for n, c in colors.items() if c in _COLOR_HEX})
+    return _colors_cache[1].get(name or "", "")
 
 
 def has_credentials_file(name: str | None) -> bool | None:

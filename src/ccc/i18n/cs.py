@@ -1880,4 +1880,17 @@ CS: dict[str, str] = {
     "nothing more found": "nic dalšího nenalezeno",
     "Account '{name}' added — choose it in the New conversation window.":
         "Účet „{name}“ přidán — vyber ho v okně Nová konverzace.",
+    "Colour": "Barva",
+    "no colour": "bez barvy",
+    "The names of the account's conversations are shown in this colour, so you see which account each one runs under.":
+        "Názvy konverzací tohoto účtu jsou v této barvě, aby bylo vidět, pod kterým účtem která běží.",
+    "Red": "Červená",
+    "Orange": "Oranžová",
+    "Yellow": "Žlutá",
+    "Green": "Zelená",
+    "Cyan": "Tyrkysová",
+    "Blue": "Modrá",
+    "Purple": "Fialová",
+    "Pink": "Růžová",
+    "Unknown colour '{color}'.": "Neznámá barva „{color}“.",
 }

@@ -108,6 +108,13 @@ class CCContinueApp(App):
         self.set_keymap(keymap.load(self.storage))
         from ccc.tui import cli_pane
 
+        if cli_pane.available() and cli_pane.on_ccc_server():
+            # A board (#264) shown by the previous ccc process: ccc's pane back
+            # into its own window first — ccc starts on the Dashboard.
+            from ccc import board_tmux
+
+            board_tmux.set_main_pane(os.environ["TMUX_PANE"])
+            board_tmux.hide(self.storage)
         # Same frame in every view (see cli_pane.style_window); there the
         # key list is the strip under the window (footer_strip).
         cli_pane.style_window(keymap.current(self.storage))

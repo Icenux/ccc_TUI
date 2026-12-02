@@ -804,7 +804,8 @@ CS: dict[str, str] = {
         "Znovu spustit zablokovanou frontu / obnovit frontu pozastavenou na limitu",
     "Archive / restore the conversation": "Archivovat / obnovit konverzaci",
     "Approve a tool call": "Schválit volání nástroje",
-    "Switch between ccc and Claude Code": "Přepnout mezi ccc a Claude Code",
+    "Switch between ccc and Claude Code (on a board: ccc and the tiles)":
+        "Přepnout mezi ccc a Claude Code (na boardu: mezi ccc a dlaždicemi)",
     "Close Claude Code beside ccc": "Zavřít Claude Code vedle ccc",
     "Delete the conversation (asks first)": "Smazat konverzaci (nejdřív se zeptá)",
     "Delete ({key})": "Smazat ({key})",
@@ -1980,4 +1981,83 @@ CS: dict[str, str] = {
     "You already have a template called “{name}” — replace it (--replace) or pick another name (--name).":
         "Šablonu „{name}“ už máš — nahraď ji (--replace), nebo zvol jiný název (--name).",
     "replace your template of the same name": "nahradit tvou šablonu se stejným názvem",
+    # --- boards (#264) --------------------------------------------------------
+    "2 × 2": "2 × 2",
+    "2 side by side": "2 vedle sebe",
+    "3 side by side": "3 vedle sebe",
+    "One": "Jedna",
+    "Big + 2": "Velká + 2",
+    "A board has at most {n} tiles.": "Board má nejvýš {n} dlaždic.",
+    "A board shows its tiles in ccc's own tmux — run ccc as usual (`ccc`, the ccc-tui service). Here you can only create and edit boards.":
+        "Board ukazuje dlaždice ve vlastním tmuxu ccc — spusť ccc jako obvykle (`ccc`, služba ccc-tui). Tady můžeš boardy jen vytvářet a upravovat.",
+    "Back to Conversations": "Vrátit do Konverzací",
+    "Board": "Board",
+    "Board: conversations and shells side by side (B again: back)":
+        "Board: konverzace a shelly vedle sebe (znovu B: zpět)",
+    "● Board ({key})": "● Board ({key})",
+    "BOARDS": "BOARDY",
+    "ccc ↔ board": "ccc ↔ board",
+    "closed": "zavřený",
+    "open": "otevřený",
+    "Close tab": "Zavřít záložku",
+    "Close tab ({key})": "Zavřít záložku ({key})",
+    "Close the board's tab (its conversations go on)": "Zavřít záložku boardu (konverzace běží dál)",
+    "Delete board": "Smazat board",
+    "Delete board (conversations → back)": "Smazat board (konverzace → zpět)",
+    "Delete the board '{name}'? Its conversations go back to Conversations (nothing else is deleted); its shells end.":
+        "Smazat board '{name}'? Jeho konverzace se vrátí do Konverzací (nic jiného se nemaže); jeho shelly skončí.",
+    "Edit board": "Upravit board",
+    "Edit board ({key})": "Upravit board ({key})",
+    "Edit the board (name, tiles, layout)": "Upravit board (název, dlaždice, rozložení)",
+    "e.g. shop": "např. shop",
+    "gone from Conversations · at most {n} tiles": "z Konverzací zmizí · max {n} dlaždic",
+    "home folder": "domovská složka",
+    "{key} layout mode: 1–9 · arrows · Shift/Ctrl+arrows": "{key} režim rozložení: 1–9 · šipky · Shift/Ctrl+šipky",
+    "{key} mode": "{key} režim",
+    "Layout": "Rozložení",
+    "LAYOUT": "ROZLOŽENÍ",
+    "Layout mode": "Režim rozložení",
+    "LAYOUT MODE": "REŽIM ROZLOŽENÍ",
+    "Layout mode: move, resize and swap the tiles": "Režim rozložení: přesun, velikost a prohození dlaždic",
+    "Layout {n}": "Rozložení {n}",
+    "Move to the board": "Přesunout do boardu",
+    "needs approval": "čeká na schválení",
+    "New board": "Nový board",
+    "New board ({key})": "Nový board ({key})",
+    "Next board": "Další board",
+    "Next open board": "Další otevřený board",
+    "Previous board": "Předchozí board",
+    "Previous open board": "Předchozí otevřený board",
+    "No interactive conversation to move here.": "Žádná interaktivní konverzace, kterou by šlo přesunout sem.",
+    "ON THE BOARD": "NA BOARDU",
+    "+ open a board": "+ otevřít board",
+    "Preset prompts go into Claude Code — this tile is a shell.":
+        "Přednastavené prompty jdou do Claude Code — tahle dlaždice je shell.",
+    "{prev}/{next} switch": "{prev}/{next} přepnout",
+    "shell": "shell",
+    "Take the tile off the board (back to Conversations)": "Sundat dlaždici z boardu (zpět do Konverzací)",
+    "The board needs a name.": "Board potřebuje název.",
+    "The terminal is {w} × {h} now: with this layout the smallest tile would be {tw} × {th} (Claude Code wants at least {mw} × {mh}). Saving works, the tiles will just be cramped: make the terminal bigger, use z, another layout or another board.":
+        "Terminál má teď {w} × {h} znaků: s tímhle rozložením by nejmenší dlaždice měla {tw} × {th} (Claude Code chce aspoň {mw} × {mh}). Uložit jde, jen budou stísněné: zvětši terminál, použij z, jiné rozložení nebo další board.",
+    "Tile order = the numbers on the left. A ticked conversation moves here and is gone from Conversations; unticked (or Del on the board) it goes back. Fine-tuning: Alt+B layout mode.":
+        "Pořadí dlaždic = čísla vlevo. Zaškrtnutá konverzace se přesune sem a z Konverzací zmizí; odškrtnutá (nebo Del na boardu) se vrátí zpět. Doladění: Alt+B režim rozložení.",
+    "Can't start the shell.": "Shell nejde spustit.",
+    "Board (B)": "Board (B)",
+    "Board: conversations and shells side by side (in Conversations; on the board: back)":
+        "Board: konverzace a shelly vedle sebe (v Konverzacích; na boardu: zpět)",
+    "BOARDS: show the board · ON THE BOARD: the keyboard into the tile":
+        "BOARDY: ukázat board · NA BOARDU: klávesnice do dlaždice",
+    "Close the board's tab (its conversations and shells go on)": "Zavřít záložku boardu (konverzace i shelly běží dál)",
+    "Edit the board: name, conversations and shells on it, layout": "Upravit board: název, konverzace a shelly na něm, rozložení",
+    "Layout 1–5: one, 2 side by side, 3 side by side, 2 × 2, big + 2":
+        "Rozložení 1–5: jedna, 2 vedle sebe, 3 vedle sebe, 2 × 2, velká + 2",
+    "Layout mode: 1–9 jump, arrows focus, Shift+arrows size, Ctrl+arrows swap, z zoom":
+        "Režim rozložení: 1–9 skok, šipky fokus, Shift+šipky velikost, Ctrl+šipky prohodit, z zvětšit",
+    "Next open board (also from a tile)": "Další otevřený board (i z dlaždice)",
+    "Previous open board (also from a tile)": "Předchozí otevřený board (i z dlaždice)",
+    "Switch between ccc and the tile used last": "Přepnout mezi ccc a naposled použitou dlaždicí",
+    "Take the selected tile off the board (its conversation is back in Conversations)":
+        "Sundat vybranou dlaždici z boardu (konverzace se vrátí do Konverzací)",
+    "No board is shown. Enter in BOARDS opens one, + makes a new one.":
+        "Žádný board není ukázaný. Enter v BOARDY ho otevře, + založí nový.",
 }

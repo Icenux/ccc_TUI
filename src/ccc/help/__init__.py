@@ -14,6 +14,7 @@ TOPICS: list[tuple[str, str]] = [
     ("getting-started", N_("Getting started")),
     ("dashboard", N_("Dashboard")),
     ("conversations", N_("Conversations")),
+    ("board", N_("Board")),
     ("new-conversation", N_("Starting a conversation")),
     ("tasks", N_("Task queue")),
     ("notes", N_("Notes")),

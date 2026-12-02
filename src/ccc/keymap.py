@@ -34,16 +34,18 @@ FORMAT = "ccc-keys"
 # Where a key works. The sidebar views; the windows on top of them (a
 # window's keys work only while it's open); "claude": the Claude Code
 # pane beside ccc (only the keys ccc binds in tmux reach ccc from there).
-VIEWS = ("dashboard", "conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "queue_detail")
+VIEWS = ("dashboard", "conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "queue_detail", "board")
 WINDOWS = ("help", "confirm", "approval", "tasks", "task_edit", "preset_edit", "settings", "keys",
            "new_conversation", "preset_name", "add_prompt", "search", "attach", "routine_edit", "agents", "agent_new", "agent_edit",
-           "review", "goal", "workflow", "group", "rename", "note_name", "update")
+           "review", "goal", "workflow", "group", "rename", "note_name", "update", "board_edit")
 CLAUDE = "claude"
 EVERYWHERE = (*VIEWS, *WINDOWS, CLAUDE)
 _CONVERSATIONS = ("conversations", "archive")
-_BACK = ("conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "queue_detail")
+_BACK = ("conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "queue_detail", "board")
 _EDITORS = ("task_edit", "preset_edit", "settings", "keys", "routine_edit", "review", "goal", "workflow", "agent_new", "agent_edit",
-            "new_conversation")
+            "new_conversation", "board_edit")
+# The Claude Code pane beside Conversations and a board's tiles: ccc's keys bound in tmux work in both.
+_CLAUDE_PANES = (*_CONVERSATIONS, "board", CLAUDE)
 
 
 @dataclass(frozen=True)
@@ -107,16 +109,28 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("conversations.next_group", "ctrl+down", N_("Next group in the list"), _CONVERSATIONS),
     KeyAction("conversations.prev_group", "ctrl+up", N_("Previous group in the list"), _CONVERSATIONS),
     KeyAction("conversations.export", "e", N_("Export the conversation as Markdown"), _CONVERSATIONS),
-    KeyAction("conversations.focus_claude", "alt+0", N_("Switch between ccc and Claude Code"),
-              (*_CONVERSATIONS, CLAUDE), tmux=True),
+    KeyAction("conversations.focus_claude", "alt+0", N_("Switch between ccc and Claude Code (on a board: ccc and the tiles)"),
+              _CLAUDE_PANES, tmux=True),
     KeyAction("conversations.close_claude", "ctrl+right_square_bracket", N_("Close Claude Code beside ccc"),
               (*_CONVERSATIONS, CLAUDE), tmux=True),
     # Not in tmux: Ctrl+X is Claude Code's own key (Ctrl+X Ctrl+E / Ctrl+K), so it works
     # while ccc has the keyboard (Alt+0 from Claude Code's pane).
     KeyAction("conversations.stop_claude", "ctrl+x", N_("End Claude Code of the conversation (asks first)"),
               ("conversations",)),
-    *[KeyAction(f"conversations.preset{n}", f"alt+{n}", N_("Preset prompt {n}"), (*_CONVERSATIONS, CLAUDE), tmux=True)
+    *[KeyAction(f"conversations.preset{n}", f"alt+{n}", N_("Preset prompt {n}"), _CLAUDE_PANES, tmux=True)
       for n in range(1, 10)],
+    # Boards (#264): several conversations and shells side by side.
+    KeyAction("conversations.board", "B", N_("Board: conversations and shells side by side (B again: back)"),
+              ("conversations", "board")),
+    KeyAction("board.edit", "e", N_("Edit the board (name, tiles, layout)"), ("board",)),
+    KeyAction("board.add", "plus", N_("New board"), ("board",)),
+    KeyAction("board.remove", "delete", N_("Take the tile off the board (back to Conversations)"), ("board",)),
+    KeyAction("board.close", "x", N_("Close the board's tab (its conversations go on)"), ("board",)),
+    *[KeyAction(f"board.preset{n}", str(n), N_("Layout {n}"), ("board",)) for n in range(1, 6)],
+    KeyAction("board.layout_mode", "alt+b", N_("Layout mode: move, resize and swap the tiles"),
+              ("board", CLAUDE), tmux=True),
+    KeyAction("board.next", "ctrl+pagedown", N_("Next open board"), ("board", CLAUDE), tmux=True),
+    KeyAction("board.prev", "ctrl+pageup", N_("Previous open board"), ("board", CLAUDE), tmux=True),
     KeyAction("archive.delete", "delete", N_("Delete the conversation (asks first)"), _CONVERSATIONS),
     KeyAction("tasks.add", "a", N_("Add a task"), ("tasks",)),
     KeyAction("tasks.edit", "e", N_("Edit the task"), ("tasks",)),
@@ -345,7 +359,10 @@ def problems(action_id: str, key: str, keys: dict[str, str]) -> list[str]:
 
 
 def _preset_n(action: KeyAction) -> str:
-    return action.id.removeprefix("conversations.preset") if action.id.startswith("conversations.preset") else ""
+    for prefix in ("conversations.preset", "board.preset"):
+        if action.id.startswith(prefix):
+            return action.id.removeprefix(prefix)
+    return ""
 
 
 def label(action: KeyAction) -> str:

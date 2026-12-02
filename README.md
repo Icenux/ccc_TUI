@@ -113,6 +113,10 @@ phone via Remote Control.
 - **Workflows** (`w`) — a chain of agents on one task: planner, your
   approval, the build, a check, reviewers in parallel and an arbiter, with
   bounded rounds back to the build; your own templates as JSON.
+- **Board** (`B` in Conversations) — several conversations and shells side
+  by side, each the real Claude Code / shell in its own tile; named boards
+  as tabs that keep running in the background, five layouts and a layout
+  mode (`Alt+B`) to resize and swap tiles.
 - **Your own keyboard shortcuts** — every key can be changed (Settings or
   `ccc keys`), each new one is checked for collisions with ccc, Claude
   Code and the terminal first; export / import them as `ccc-keys.json`.
@@ -208,6 +212,7 @@ Language):
 - [Getting started](src/ccc/help/getting-started.md)
 - [Dashboard](src/ccc/help/dashboard.md)
 - [Conversations](src/ccc/help/conversations.md)
+- [Board](src/ccc/help/board.md) — several conversations and shells side by side
 - [Starting a conversation](src/ccc/help/new-conversation.md)
 - [Task queue](src/ccc/help/tasks.md)
 - [Notes](src/ccc/help/notes.md)

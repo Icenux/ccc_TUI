@@ -109,6 +109,7 @@ BEVEL_COLOURS: dict[str, tuple[str, str, str]] = {
     "sidebar-button-green": ("#00af5f", "#5fd787", "#005f5f"),
     "sidebar-button-red": ("#af5f5f", "#d78787", "#5f0000"),
     "sidebar-button-warning": ("#af8700", "#d7af5f", "#875f00"),
+    "sidebar-button-blue": ("#5fafd7", "#87d7ff", "#005f87"),
     "sidebar-button": ("#3a3a3a", "#626262", "#1c1c1c"),
 }
 
@@ -541,6 +542,9 @@ Button.routines-danger, Button.workflow-danger, Button.sidebar-button-red {
    row under it another — a dark band across the Subagents button. */
 Button.sidebar-button-warning {
     background: #af8700;
+}
+Button.sidebar-button-blue {
+    background: #5fafd7;
 }
 /* The 3D buttons of the menu and the sidebar (#102, #250): BevelButton draws the edges itself —
    the label row, then a row split in half: its dark bottom edge over the light top edge of the
@@ -1030,7 +1034,7 @@ class SidebarScreen(Screen):
     # Rows of the window under which the 3D buttons (two rows each) are one row each: only where the menu and
     # the buttons would not fit at all (a phone). A list longer than the room left scrolls (#352) — Conversations
     # had 44, so in ccc's tmux (40 rows on a laptop) the buttons were flat over an empty list.
-    SHORT_WINDOW = 34
+    SHORT_WINDOW = 36  # 36 since the Board button (#264): two rows more under the list
 
     def on_resize(self, event) -> None:
         self.set_class(event.size.height < self.SHORT_WINDOW, "-short")
@@ -1077,6 +1081,10 @@ class SidebarScreen(Screen):
             from ccc.tui.notes_page import NotesScreen
 
             return NotesScreen(self.storage)
+        if view == "board":
+            from ccc.tui.board import BoardScreen
+
+            return BoardScreen(self.storage, **kwargs)
         raise ValueError(f"unknown view: {view}")
 
     def action_goto(self, view: str) -> None:
@@ -1122,6 +1130,10 @@ class SidebarScreen(Screen):
         self.app.push_screen(NewConversationModal(self.storage), opened)
 
     def open_conversation(self, queue_id: int) -> None:
+        board_id = self.storage.boarded_queues().get(queue_id)
+        if board_id is not None:  # it belongs to a board (#264): there, not in Conversations
+            self._navigate("board", self._make_view("board", board_id=board_id, queue_id=queue_id))
+            return
         self._navigate("conversations", self._make_view("conversations", select_queue_id=queue_id))
 
     def selected_queue_id(self) -> int | None:

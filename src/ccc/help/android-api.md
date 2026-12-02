@@ -112,6 +112,8 @@ not the phone — decides where and how freely the app may start one:
   `ccc api skip-permissions on` (`off` takes it back). Meanwhile the app's
   default is *Manual*: you approve in the app.
 
+Both are also in *Settings → Connection and updates → What the phone may do*.
+
 ## Log and alarms
 
 If a token is ever misused you should be able to see it and hear of it.
@@ -128,7 +130,7 @@ device asking for what is not allowed — each kind at most once in
 
 ## Securing the connection
 
-`ccc api doctor` checks the lot at once and says what to do: the API
+`ccc api doctor` (or *Security check* in Settings) checks the lot at once and says what to do: the API
 listens on this computer only (the tailnet reaches it through
 `tailscale serve`), nothing is on the public internet (`tailscale funnel`),
 the database is private (mode 600 in a 700 folder — ccc sets it itself), how

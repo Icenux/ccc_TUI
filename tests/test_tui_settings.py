@@ -606,3 +606,62 @@ async def test_the_messages_window_fits_a_small_terminal(tmp_path):
         app.screen.query_one("#notify-save").press()
         await pilot.pause()
         assert isinstance(app.screen, SettingsModal)
+
+
+@pytest.mark.asyncio
+async def test_phone_access_folders_skip_permissions_and_sign_out_all(tmp_path, monkeypatch):
+    from textual.widgets import Button, DataTable
+
+    from ccc import api, api_doctor, api_scope
+    from ccc.tui.devices import ApiAccessPanel, DoctorModal
+    from ccc.tui.layout import ConfirmModal
+
+    project = tmp_path / "proj"
+    project.mkdir()
+    app = _app(tmp_path)
+    api.add_device(app.storage, "Pixel")
+    api.add_device(app.storage, "Tablet")
+    monkeypatch.setattr(api_doctor, "run_checks", lambda storage, db: [
+        api_doctor.Check(api_doctor.OK, "listens on 127.0.0.1"), api_doctor.Check(api_doctor.FAIL, "funnel is on")])
+    async with app.run_test(size=(130, 50)) as pilot:
+        settings = await _open_connection_tab(pilot, app)
+        panel = settings.query_one(ApiAccessPanel)
+        panel.query_one("#api-root-input", Input).value = str(tmp_path / "missing")
+        panel._add_root()
+        assert "not an existing directory" in str(panel.query_one("#api-access-info").render())
+        panel.query_one("#api-root-input", Input).value = str(project)
+        panel._add_root()
+        await pilot.pause()
+        assert api_scope.roots(app.storage) == [project]
+        assert panel.query_one("#api-roots", DataTable).row_count == 1
+        panel._remove_root()
+        await pilot.pause()
+        assert api_scope.roots(app.storage) == []
+        # Skipping permission checks asks first; "no" leaves it off.
+        skip = panel.query_one("#api-skip", Select)
+        skip.value = "on"
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmModal)
+        await pilot.press("n")
+        await pilot.pause()
+        assert not api_scope.skip_allowed(app.storage) and skip.value == "off"
+        skip.value = "on"
+        await pilot.pause()
+        await pilot.press("y")
+        await pilot.pause()
+        assert api_scope.skip_allowed(app.storage)
+        skip.value = "off"
+        await pilot.pause()
+        assert not api_scope.skip_allowed(app.storage)
+        # Sign out every device at once.
+        settings.query_one("#devices-revoke-all", Button).press()
+        await pilot.pause()
+        await pilot.press("y")
+        await pilot.pause()
+        assert app.storage.list_devices() == []
+        assert settings.query_one("#devices-revoke-all", Button).disabled
+        # The security check in a window.
+        panel.query_one("#api-doctor", Button).press()
+        await _wait_for(pilot, lambda: isinstance(app.screen, DoctorModal)
+                        and "funnel" in str(app.screen.query_one("#doctor-result").render()))
+        assert "✗ funnel is on" in str(app.screen.query_one("#doctor-result").render())

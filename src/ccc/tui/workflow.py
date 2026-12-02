@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from rich.text import Text
-from textual.containers import Container, Horizontal, VerticalScroll
+from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, DataTable, Input, Select, Static, TextArea
 
 from ccc import keymap, workflows
@@ -268,3 +268,163 @@ class WorkflowModal(CccModal):
 
     def action_close(self) -> None:
         self.dismiss()
+
+
+class WorkflowTemplatesPanel(Vertical):
+    """Settings → Presets: the workflow templates — export one to a folder,
+    import one from a file (shown in full first: a template tells the agents
+    what to do and its check command runs in the project) or delete one of
+    yours (`ccc workflow import | export | delete`). Changes apply at once."""
+
+    DEFAULT_CSS = """
+    WorkflowTemplatesPanel {
+        height: auto;
+    }
+    WorkflowTemplatesPanel #workflow-templates-preview {
+        height: auto;
+        color: $text-muted;
+        padding-left: 18;
+        margin-bottom: 1;
+    }
+    WorkflowTemplatesPanel #workflow-templates-info {
+        height: auto;
+        margin-bottom: 1;
+    }
+    WorkflowTemplatesPanel .workflow-templates-buttons {
+        height: 3;
+        margin-bottom: 1;
+    }
+    WorkflowTemplatesPanel .workflow-templates-buttons Button {
+        margin-right: 1;
+    }
+    """
+
+    def __init__(self, storage):
+        super().__init__()
+        self.storage = storage
+
+    def compose(self):
+        from ccc.export_paths import export_folder, home_short
+
+        options = self._options()
+        yield Horizontal(Static(_("Template"), classes="settings-label"),
+                         Select(options, value=options[0][1], allow_blank=False, id="workflow-templates"),
+                         classes="settings-row")
+        yield Static("", id="workflow-templates-preview")
+        yield Horizontal(Static(_("File or folder"), classes="settings-label"),
+                         Input(home_short(export_folder(self.storage)), id="workflow-templates-path"),
+                         classes="settings-row")
+        yield Static(_("Export writes NAME.ccc-workflow.json into the folder; Import reads a template file "
+                       "and shows everything it would do before saving it."), classes="settings-hint")
+        yield Horizontal(
+            Button(_("Export"), id="workflow-templates-export"),
+            Button(_("Import…"), id="workflow-templates-import"),
+            Button(_("Delete"), id="workflow-templates-delete", classes="settings-danger"),
+            classes="workflow-templates-buttons",
+        )
+        yield Static(id="workflow-templates-info")
+
+    def on_mount(self) -> None:
+        self.refresh_templates()
+
+    def _options(self) -> list[tuple[str, str]]:
+        return [(workflows.title(name, d) + ("" if name in workflows.BUILT_IN else f"  ({name})"), name)
+                for name, d in workflows.templates(self.storage).items()]
+
+    def refresh_templates(self, select: str | None = None) -> None:
+        box = self.query_one("#workflow-templates", Select)
+        current = select or (box.value if isinstance(box.value, str) else None)
+        options = self._options()
+        box.set_options(options)
+        names = [name for _label, name in options]
+        box.value = current if current in names else names[0]
+        self._show_preview()
+
+    def _selected(self) -> str:
+        value = self.query_one("#workflow-templates", Select).value
+        return value if isinstance(value, str) else ""
+
+    def _show_preview(self) -> None:
+        name = self._selected()
+        definition = workflows.templates(self.storage).get(name)
+        preview = workflows.describe(workflows.validate(definition)) if definition else ""
+        self.query_one("#workflow-templates-preview", Static).update(Text(preview))
+        self.query_one("#workflow-templates-delete", Button).disabled = name in workflows.BUILT_IN
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "workflow-templates":
+            event.stop()
+            self._show_preview()
+
+    def _info(self, text: Text | str) -> None:
+        self.query_one("#workflow-templates-info", Static).update(text)
+
+    def _path(self) -> str:
+        return self.query_one("#workflow-templates-path", Input).value.strip()
+
+    def _export(self) -> None:
+        if not self._path():
+            self._info(Text(_("Fill in a folder first."), style="yellow"))
+            return
+        try:
+            path = workflows.export_template(self.storage, self._selected(), self._path())
+        except (ValueError, OSError) as exc:
+            self._info(Text(_("Export failed: {error}").format(error=getattr(exc, "strerror", None) or exc), style="red"))
+            return
+        self._info(Text(_("Exported to {path}").format(path=path), style="green"))
+
+    def _import(self) -> None:
+        from pathlib import Path
+
+        from ccc.tui.layout import ConfirmModal
+
+        raw = self._path()
+        if not raw:
+            self._info(Text(_("Fill in the template file first."), style="yellow"))
+            return
+        path = Path(raw).expanduser()
+        if path.is_dir():
+            found = sorted(path.glob(f"*{workflows.EXPORT_SUFFIX}"))
+            if len(found) != 1:
+                self._info(Text(_("Name the template file — the folder has {count} of them.").format(count=len(found)),
+                                style="yellow"))
+                return
+            path = found[0]
+        try:
+            data, definition = workflows.read_template(path)
+        except (ValueError, OSError) as exc:
+            self._info(Text(str(getattr(exc, "strerror", None) or exc), style="red"))
+            return
+
+        def answered(yes: bool | None) -> None:
+            if not yes:
+                self._info(Text(_("Not imported."), style="dim"))
+                return
+            try:
+                name = workflows.import_template(self.storage, path, None, data)
+            except ValueError as exc:
+                self._info(Text(str(exc), style="red"))
+                return
+            self.refresh_templates(select=name)
+            self._info(Text(_("Template “{name}” saved.").format(name=name), style="green"))
+
+        self.app.push_screen(ConfirmModal(
+            _("Import a workflow template"),
+            "\n".join([workflows.describe(definition), workflows.details(definition), "",
+                       _("A template tells the agents what to do (and a check command runs in the project). "
+                         "Save it?")])), answered)
+
+    def _delete(self) -> None:
+        name = self._selected()
+        if not name or name in workflows.BUILT_IN:
+            return
+        self.storage.delete_workflow_template(name)
+        self.refresh_templates()
+        self._info(Text(_("Template “{name}” deleted.").format(name=name), style="green"))
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        handler = {"workflow-templates-export": self._export, "workflow-templates-import": self._import,
+                   "workflow-templates-delete": self._delete}.get(event.button.id or "")
+        if handler:
+            event.stop()
+            handler()

@@ -128,3 +128,97 @@ async def test_colour_is_chosen_for_the_selected_account(home, tmp_path):
         table.move_cursor(row=1)
         await pilot.pause()
         assert color.value == "green"
+
+
+async def _accounts_panel(pilot, app):
+    await pilot.pause()
+    await pilot.press("ctrl+p")
+    await pilot.pause()
+    app.screen.query_one("#settings-tabs", TabbedContent).active = "settings-tab-accounts"
+    await pilot.pause()
+    return app.screen.query_one(AccountsPanel)
+
+
+@pytest.mark.asyncio
+async def test_sign_in_runs_claude_auth_login_for_the_account(home, tmp_path, monkeypatch):
+    import contextlib
+    import subprocess
+
+    profiles.add("work", str(home / ".claude-work"))
+    calls = []
+
+    def fake_run(argv, env=None):
+        calls.append((argv, env["CLAUDE_CONFIG_DIR"]))
+        (home / ".claude-work" / ".credentials.json").write_text("{}")
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr("ccc.tui.accounts.subprocess.run", fake_run)
+    app = CCContinueApp(str(tmp_path / "history.db"))
+    monkeypatch.setattr(app, "suspend", contextlib.nullcontext)
+    async with app.run_test(size=(140, 50)) as pilot:
+        panel = await _accounts_panel(pilot, app)
+        table = panel.query_one("#accounts-table", DataTable)
+        table.move_cursor(row=1)
+        await pilot.pause()
+        assert "✗" in str(table.get_row_at(1)[3])
+        panel._login()
+        await pilot.pause()
+        assert calls == [(["claude", "auth", "login"], str(home / ".claude-work"))]
+        assert str(table.get_row_at(1)[3]) == "✓"
+        assert "signed in" in str(panel.query_one("#accounts-info").render())
+
+
+@pytest.mark.asyncio
+async def test_status_line_is_connected_and_disconnected_per_account(home, tmp_path):
+    import json
+
+    from textual.widgets import Button
+
+    (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command", "command": "mine.sh"}}))
+    app = CCContinueApp(str(tmp_path / "history.db"))
+    async with app.run_test(size=(140, 50)) as pilot:
+        panel = await _accounts_panel(pilot, app)
+        table = panel.query_one("#accounts-table", DataTable)
+        button = panel.query_one("#accounts-statusline", Button)
+        assert str(table.get_row_at(0)[4]) == "—" and "Connect" in str(button.label)
+        panel._toggle_statusline()
+        await pilot.pause()
+        command = json.loads((home / ".claude" / "settings.json").read_text())["statusLine"]["command"]
+        assert command.endswith("statusline --then mine.sh")
+        assert str(table.get_row_at(0)[4]) == "✓" and "Disconnect" in str(button.label)
+        panel._toggle_statusline()
+        await pilot.pause()
+        assert json.loads((home / ".claude" / "settings.json").read_text())["statusLine"]["command"] == "mine.sh"
+
+
+@pytest.mark.asyncio
+async def test_add_an_agent_api_from_settings(home, tmp_path, monkeypatch):
+    from textual.widgets import Button, TextArea
+
+    from ccc.tui.accounts import AgentApiModal
+
+    monkeypatch.setenv("CCC_PROFILES_FILE", str(tmp_path / "profiles.json"))
+    app = CCContinueApp(str(tmp_path / "history.db"))
+    async with app.run_test(size=(140, 50)) as pilot:
+        panel = await _accounts_panel(pilot, app)
+        panel.query_one("#accounts-add-api", Button).press()
+        await pilot.pause()
+        modal = app.screen
+        assert isinstance(modal, AgentApiModal)
+        modal.query_one("#api-name", Input).value = "local"
+        modal.query_one("#api-run", Input).value = "agent -p {prompt}"
+        modal.query_one("#api-env", TextArea).text = "OPENAI_API_KEY={key}\nnot-a-pair"
+        modal.query_one("#api-key", Input).value = "sk-123"
+        modal.action_save()
+        await pilot.pause()
+        assert app.screen is modal and "NAME=VALUE" in str(modal.query_one("#api-error").render())
+        modal.query_one("#api-env", TextArea).text = "OPENAI_API_KEY={key}"
+        modal.action_save()
+        await pilot.pause()
+        assert app.screen is not modal
+        agent = profiles.get("local")
+        assert agent.is_command and agent.run == "agent -p {prompt}" and agent.key == "sk-123"
+        assert profiles.command_env(agent) == {"OPENAI_API_KEY": "sk-123"}
+        table = panel.query_one("#accounts-table", DataTable)
+        assert table.get_row_at(table.cursor_row)[0].plain == "local"
+        assert panel.query_one("#accounts-login", Button).disabled

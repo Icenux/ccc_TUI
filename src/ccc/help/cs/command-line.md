@@ -57,7 +57,8 @@ ccc-tui`); změněné v Nastavení platí hned.
 
 `ccc statusline` způsobí, že Claude Code řekne ccc, jak je zaplněné kontextové
 okno interaktivní konverzace — skutečná hodnota, ne odhad. [Appka](android-api.md)
-ji ukáže u konverzace. Dej ho do `~/.claude/settings.json`:
+ji ukáže u konverzace. Nejjednodušeji: *Nastavení → Účty → Napojit stavový řádek*
+(pro každý účet zvlášť). Nebo ho dej do `~/.claude/settings.json` sám:
 
 ```json
 "statusLine": {"type": "command", "command": "ccc statusline"}

@@ -1,6 +1,8 @@
 """Settings window (Ctrl+P on any screen): look of the app, Telegram and Discord
 notifications, how queues continue, launch presets and the database backup —
-everything `ccc config` can change, without leaving the TUI."""
+everything `ccc config` can change, without leaving the TUI — and what
+`ccc profile`, `ccc api` and `ccc workflow` set up: accounts (sign-in,
+status line, agents / APIs), what the phone may do, workflow templates."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -30,9 +32,10 @@ from ccc.orchestrator import DEFAULT_CONTINUE_TEXT, RESERVE_CHOICES, RESERVE_KEY
 from ccc.presets import delete_preset, list_presets
 from ccc.prompt_presets import MAX_PRESETS, load_prompt_presets, save_prompt_presets
 from ccc.tui.accounts import AccountsPanel
-from ccc.tui.devices import DevicesPanel
+from ccc.tui.devices import ApiAccessPanel, DevicesPanel
 from ccc.tui.layout import CccModal, MODAL_CSS
 from ccc.tui.prompt_presets import PromptPresetModal, mode_label, preset_key
+from ccc.tui.workflow import WorkflowTemplatesPanel
 
 TEST_MESSAGE = N_("✅ ccc: Telegram notifications work.")
 DISCORD_TEST_MESSAGE = N_("✅ ccc: Discord notifications work.")
@@ -334,6 +337,13 @@ class SettingsModal(CccModal):
             Horizontal(Button(_("Pair a new device"), id="devices-pair", classes="modal-submit"), classes="settings-actions"),
         )
         devices_box = _section(_("Devices"), DevicesPanel(self.storage))
+        api_access_box = _section(
+            _("What the phone may do"),
+            Static(_("Where the Android app may start conversations and whether it may skip permission checks. "
+                     "Changes here apply at once."), classes="settings-hint"),
+            ApiAccessPanel(self.storage),
+        )
+        workflow_box = _section(_("Workflow templates"), WorkflowTemplatesPanel(self.storage))
         accounts_box = _section(
             _("Claude accounts"),
             Static(_("Each account is a folder of Claude Code with its own login; a conversation runs under the "
@@ -356,9 +366,9 @@ class SettingsModal(CccModal):
                     ("accounts", N_("Accounts"), (accounts_box,)),
                     ("queues", N_("Queues"), (queues,)),
                     ("notifications", N_("Notifications"), (telegram, discord)),
-                    ("presets", N_("Presets"), (prompt_box, preset_box)),
+                    ("presets", N_("Presets"), (prompt_box, preset_box, workflow_box)),
                     ("data", N_("Data"), (exports, archive_box, data)),
-                    ("connection", N_("Connection and updates"), (pair_box, devices_box, update_box)),
+                    ("connection", N_("Connection and updates"), (pair_box, devices_box, api_access_box, update_box)),
                 ):
                     with TabPane(_(title), id=f"settings-tab-{key}"):
                         yield VerticalScroll(*sections, classes="settings-scroll")

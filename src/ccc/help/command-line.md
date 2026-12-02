@@ -57,8 +57,8 @@ ccc-tui`); changed in Settings they work right away.
 
 `ccc statusline` makes Claude Code tell ccc how full the context window of an
 interactive conversation is — the real figure, not an estimate. The
-[app](android-api.md) shows it on the conversation. Put it in
-`~/.claude/settings.json`:
+[app](android-api.md) shows it on the conversation. The easiest way: *Settings → Accounts →
+Connect status line* (per account). Or put it in `~/.claude/settings.json` yourself:
 
 ```json
 "statusLine": {"type": "command", "command": "ccc statusline"}

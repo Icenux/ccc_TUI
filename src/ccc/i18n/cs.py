@@ -1856,4 +1856,28 @@ CS: dict[str, str] = {
     "the conversation": "konverzace",
     "by {who} · started {at} · took {took} · {model} · {tools} tools · {tokens} tokens":
         "vyvolal {who} · start {at} · trval {took} · {model} · {tools} nástrojů · {tokens} tokenů",
+    # Settings → Accounts
+    "Accounts": "Účty",
+    "Claude accounts": "Účty Claude",
+    "Each account is a folder of Claude Code with its own login; a conversation runs under the account chosen in the New conversation window. Changes here apply at once.":
+        "Každý účet je složka Claude Code s vlastním přihlášením; konverzace běží pod účtem vybraným v okně Nová konverzace. Změny tady platí hned.",
+    "Default for new conversations ★": "Výchozí pro nové konverzace ★",
+    "Forget": "Zapomenout",
+    "Add an account": "Přidat účet",
+    "Found": "Nalezené",
+    "Claude Code folders already on this computer (~/.claude-NAME) — signed in there, they work right away.":
+        "Složky Claude Code, které už na počítači jsou (~/.claude-NAZEV) — přihlášené tam fungují hned.",
+    "e.g. work": "např. prace",
+    "empty = ~/.claude-NAME": "prázdné = ~/.claude-NAZEV",
+    "A new folder has no login yet: sign in with ccc profile login NAME.":
+        "Nová složka ještě přihlášení nemá: přihlas se příkazem ccc profile login NAZEV.",
+    "Add account": "Přidat účet",
+    "Account": "Účet",
+    "Signed in": "Přihlášen",
+    "(as ccc was started)": "(jak bylo ccc spuštěno)",
+    "agent / API": "agent / API",
+    "✗ not signed in": "✗ nepřihlášen",
+    "nothing more found": "nic dalšího nenalezeno",
+    "Account '{name}' added — choose it in the New conversation window.":
+        "Účet „{name}“ přidán — vyber ho v okně Nová konverzace.",
 }

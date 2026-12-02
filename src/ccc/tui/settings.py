@@ -29,6 +29,7 @@ from ccc.export_paths import (
 from ccc.orchestrator import DEFAULT_CONTINUE_TEXT, RESERVE_CHOICES, RESERVE_KEY, usage_reserve
 from ccc.presets import delete_preset, list_presets
 from ccc.prompt_presets import MAX_PRESETS, load_prompt_presets, save_prompt_presets
+from ccc.tui.accounts import AccountsPanel
 from ccc.tui.devices import DevicesPanel
 from ccc.tui.layout import CccModal, MODAL_CSS
 from ccc.tui.prompt_presets import PromptPresetModal, mode_label, preset_key
@@ -333,6 +334,13 @@ class SettingsModal(CccModal):
             Horizontal(Button(_("Pair a new device"), id="devices-pair", classes="modal-submit"), classes="settings-actions"),
         )
         devices_box = _section(_("Devices"), DevicesPanel(self.storage))
+        accounts_box = _section(
+            _("Claude accounts"),
+            Static(_("Each account is a folder of Claude Code with its own login; a conversation runs under the "
+                     "account chosen in the New conversation window. Changes here apply at once."),
+                   classes="settings-hint"),
+            AccountsPanel(),
+        )
         data = _section(
             _("Data"),
             Static(id="data-info", classes="settings-status"),
@@ -345,6 +353,7 @@ class SettingsModal(CccModal):
             with TabbedContent(id="settings-tabs"):
                 for key, title, sections in (
                     ("general", N_("General"), (appearance, editor_box, dashboard, shortcuts)),
+                    ("accounts", N_("Accounts"), (accounts_box,)),
                     ("queues", N_("Queues"), (queues,)),
                     ("notifications", N_("Notifications"), (telegram, discord)),
                     ("presets", N_("Presets"), (prompt_box, preset_box)),

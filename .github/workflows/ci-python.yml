@@ -1,26 +1,54 @@
-# Tests of ccc (the TUI, daemon, API) and a build of the .deb tree on every pull request that
-# touches them. Not a required check (protect-main has none), so a filtered-out run never blocks.
+# Tests of ccc (the TUI, daemon, API) and a build of the .deb tree: on every pull request, on every push to main
+# (what was merged, together with what was merged before it) and by hand.
+#
+# protect-main requires the check "CI result" (job ci-ok). It runs on every pull request — also one that changes
+# only docs, where the tests are skipped — so a required check never waits for a run that never comes.
 name: CI (ccc)
 
 on:
   pull_request:
-    paths:
-      - "src/**"
-      - "tests/**"
-      - "pyproject.toml"
-      - "bin/**"
-      - "packaging/**"
-      - ".github/workflows/ci-python.yml"
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-python-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: diff
+        name: Does it touch the code?
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # A push to main and a run by hand always test; a pull request only when it touches the code.
+          if [ "$EVENT" != pull_request ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(git diff --name-only "$BASE...$HEAD")
+          printf '%s\n' "$files"
+          if printf '%s\n' "$files" | grep -qE '^(src/|tests/|pyproject\.toml$|bin/|packaging/|\.github/workflows/)'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -33,9 +61,25 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Test
         run: |
           pip install -e ".[dev]"
           python -m pytest -q
       - name: The package tree builds
         run: packaging/build.sh 0.0.1
+
+  ci-ok:
+    # The one required check: green when the tests passed or did not have to run.
+    name: CI result
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "changes: $CHANGES, test: $TEST"
+          [ "$CHANGES" = success ] && { [ "$TEST" = success ] || [ "$TEST" = skipped ]; }

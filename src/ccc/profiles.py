@@ -357,6 +357,43 @@ def remove(name: str) -> bool:
     return True
 
 
+# What makes a folder Claude Code's configuration (one of them is enough).
+_CONFIG_MARKERS = (".credentials.json", ".claude.json", "settings.json", "projects")
+
+
+def suggested_name(folder: Path) -> str:
+    """An account name from a folder such as ~/.claude-work ("work"); ""
+    when nothing usable is left."""
+    stem = folder.name.lower()
+    for prefix in (".claude-", ".claude_", "claude-", "claude_"):
+        if stem.startswith(prefix):
+            stem = stem[len(prefix):]
+            break
+    stem = re.sub(r"[^a-z0-9_-]+", "-", stem).strip("-_")[:32]
+    return stem if NAME_RE.match(stem) else ""
+
+
+def found_folders() -> list[tuple[str, Path]]:
+    """Claude Code folders already on this computer that are no account of
+    ccc yet: ~/.claude-NAME (the way Claude Code's docs sign in to several
+    accounts) with a login or Claude Code's own files in it. (suggested
+    name, folder), the name "" when the folder gives none or it is taken."""
+    home = Path.home()
+    try:
+        candidates = sorted(p for p in home.iterdir() if p.name.startswith((".claude-", ".claude_")) and p.is_dir())
+    except OSError:
+        return []
+    profiles = _read()
+    taken = {Path(os.path.normpath(e["dir"])) for e in profiles.values()} | {Path(os.path.normpath(default_config_dir()))}
+    found = []
+    for folder in candidates:
+        if Path(os.path.normpath(folder)) in taken or not any((folder / m).exists() for m in _CONFIG_MARKERS):
+            continue
+        name = suggested_name(folder)
+        found.append((name if name not in profiles else "", folder))
+    return found
+
+
 def has_credentials_file(name: str | None) -> bool | None:
     """Is a login saved in the profile's folder? None when it cannot be told
     (macOS keeps it in the Keychain, not in a file)."""

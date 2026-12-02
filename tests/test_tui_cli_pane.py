@@ -73,6 +73,8 @@ def test_open_splits_next_to_ccc_keeping_the_sidebar(tmux):
     assert ("set-option", "-t", "%0", "mouse", "on") in tmux.calls
     # You can see which pane you type in, and what each one is.
     assert ("set-option", "-w", "-t", "%0", "pane-border-status", "top") in tmux.calls
+    # No tmux status line under it all (#352): that row is ccc's.
+    assert ("set-option", "-g", "status", "off") in tmux.calls
     # No title over ccc itself (#250: no bar at the top).
     assert ("set-option", "-pu", "-t", "%0", "@ccc-title") in tmux.calls
 
@@ -211,6 +213,8 @@ def test_title_bars_from_the_start_on_the_ccc_server(tmux):
     # later shifted all of ccc down a row (and stayed after switching views).
     cli_pane.style_window()
     assert ("set-option", "-w", "-t", "%0", "pane-border-status", "top") in tmux.calls
+    # No tmux status line under it all (#352): that row is ccc's.
+    assert ("set-option", "-g", "status", "off") in tmux.calls
     # The only split then: the key strip across the window.
     assert [c[1:6] for c in tmux.calls if c[0] == "split-window"] == [("-v", "-f", "-d", "-l", "1")]
 

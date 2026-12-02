@@ -392,6 +392,35 @@ async def test_a_short_window_keeps_only_the_label_rows_of_the_menu(tmp_path):
         assert all(not cap.display or cap.region.height == 0 for cap in app.screen.query(BevelCap))
 
 
+@pytest.mark.parametrize("rows, conversations", [(40, 1), (34, 30)])
+@pytest.mark.asyncio
+async def test_conversations_keep_3d_buttons_and_scroll_the_list(tmp_path, rows, conversations):
+    # #352: in ccc's tmux a laptop window leaves 40 rows; Conversations went flat under 44 over an empty list.
+    # The buttons stay 3D down to the common SHORT_WINDOW; what doesn't fit of the list scrolls.
+    from ccc.tui.conversations import ConversationsScreen
+
+    storage = Storage(tmp_path / "history.db")
+    for n in range(conversations):
+        storage.create_queue(f"proj-{n:02d}", f"/tmp/proj-{n:02d}", f"sess-{n:02d}")
+    app = CCContinueApp(str(tmp_path / "history.db"))
+    async with app.run_test(size=(160, rows)) as pilot:
+        await pilot.pause()
+        await pilot.press("c")
+        await pilot.pause()
+        screen = app.screen
+        assert isinstance(screen, ConversationsScreen) and not screen.has_class("-short")
+        assert {b.region.height for b in screen.query(".nav-button")} == {2}
+        from ccc.tui.layout import BevelButton
+
+        buttons = [b for b in screen.query("#sidebar Button.sidebar-button")
+                   if isinstance(b, BevelButton) and b.display and b.region.height]  # not the one-row Filter strip
+        assert buttons and {b.region.height for b in buttons} == {2}
+        assert all(b.region.bottom <= rows for b in buttons)  # every button on screen
+        listing = screen.query_one("#conversation-queue-list")
+        if conversations > 10:
+            assert listing.region.height >= 3 and listing.virtual_size.height > listing.region.height
+
+
 @pytest.mark.asyncio
 async def test_the_title_bar_finds_the_window_box_after_textuals_own_layers(tmp_path):
     # In a real terminal a screen's first children are Textual's ToastRack and Tooltip:

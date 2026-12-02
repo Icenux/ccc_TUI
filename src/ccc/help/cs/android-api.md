@@ -95,7 +95,8 @@ Konverzace je Claude Code běžící jako ty v nějaké složce, proto o tom, kd
 a jak volně ji smí appka založit, rozhoduje počítač — ne telefon:
 
 - **Složky:** `ccc api roots --add ~/DEV` povolí složku a vše v ní
-  (`--remove` zruší, bez volby vypíše). Dokud žádnou nenastavíš, smí appka
+  (`--remove` zruší, bez volby vypíše). `~`, `/` a složky nad domovskou
+  se odmítnou: to by byl celý účet. Dokud žádnou nenastavíš, smí appka
   jen složky, ve kterých už ccc konverzace má — nedojde do `~` ani `/` (konverzace kdysi založená v `~` nic dalšího neotevře).
   Kontrola sleduje symlinky. Týká se zakládání konverzace, prompt do živé relace, `GET /sessions`
   a `GET /mcp-servers`; složka mimo dostane `403`.

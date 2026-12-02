@@ -5,12 +5,17 @@ Change what you need, then `Ctrl+S` (*Save*). `Esc` (*Cancel*) throws the
 changes away. Buttons like *Send test message*, *Turn off* or *Back up
 now* act right away.
 
+The tabs **Accounts**, **Presets** and **Connection and updates** save each
+change **at once** — they have just *Close* and say so at the bottom
+(*Changes on this tab are saved right away*). *Save* / *Cancel* show up
+there only while another tab has changes not saved yet.
+
 ![Settings](../../../docs/screenshots/settings.png)
 
 ## Sections
 
 The window has a tab for each kind of setting (`←` `→` or a click switch
-between them); *Save* applies every tab at once:
+between them); *Save* applies every tab that doesn't save at once:
 
 | Tab | Sections |
 |---|---|
@@ -56,7 +61,7 @@ fails", "review this file: " — saved once, used in any conversation with
 
 - **Set up:** *Preset prompts* → *Add* / *Edit*: a **name** (shown in the
   bar), the **prompt** and **the “sent to the conversation” checkbox**. *Up* /
-  *Down* set the order — the first is `Alt+1`. Up to 9.
+  *Down* set the order — the first is `Alt+1`. Up to 9. Saved at once.
 - **Use:** press the key or click the preset in the bar.
   - `⏎` presets are **sent** at once.
   - `✎` presets are **put into the message box** (or Claude's input) for

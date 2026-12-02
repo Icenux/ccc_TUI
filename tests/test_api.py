@@ -321,6 +321,23 @@ def test_model_is_in_the_list_and_detail_and_is_a_change(storage, tmp_path):
     assert endpoint.conversation(q.id)["model"] == "Opus 4.7"
 
 
+def test_account_and_its_colour_are_in_the_list_and_detail(storage, tmp_path, monkeypatch):
+    from ccc import profiles
+
+    monkeypatch.setenv("CCC_PROFILES_FILE", str(tmp_path / "profiles.json"))
+    q = _queue(storage, tmp_path)
+    endpoint = api.Api(storage)
+    assert endpoint.conversation(q.id)["account"] == ""
+    assert endpoint.conversation(q.id)["account_color"] is None
+
+    profiles.set_color("", "blue")  # the account ccc was started with
+
+    hex_ = profiles.color_hex("")
+    assert hex_.startswith("#")
+    assert endpoint.conversations()[0]["account_color"] == hex_
+    assert endpoint.conversation(q.id)["account_color"] == hex_
+
+
 def test_rename_changes_the_name_and_needs_one(storage, tmp_path):
     q = _queue(storage, tmp_path)
     endpoint = api.Api(storage)

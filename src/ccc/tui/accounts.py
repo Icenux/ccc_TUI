@@ -53,6 +53,11 @@ class AccountsPanel(Vertical):
 
     def compose(self):
         yield DataTable(id="accounts-table", cursor_type="row", zebra_stripes=True)
+        yield Horizontal(Static(_("Colour"), classes="settings-label"),
+                         Select(self._color_options(), prompt=_("no colour"), id="accounts-color"),
+                         classes="settings-row")
+        yield Static(_("The names of the account's conversations are shown in this colour, so you see "
+                       "which account each one runs under."), classes="settings-hint")
         yield Horizontal(
             Button(_("Default for new conversations ★"), id="accounts-default"),
             Button(_("Forget"), id="accounts-remove", classes="settings-danger"),
@@ -75,7 +80,7 @@ class AccountsPanel(Vertical):
 
     def on_mount(self) -> None:
         table = self.query_one("#accounts-table", DataTable)
-        table.add_columns(_("Account"), _("Folder"), _("Signed in"), _("Default"))
+        table.add_columns(_("Account"), _("Colour"), _("Folder"), _("Signed in"), _("Default"))
         self.refresh_list()
 
     # --- the list ---------------------------------------------------------
@@ -87,19 +92,56 @@ class AccountsPanel(Vertical):
         table.clear()
         default = profiles.default_name()
         keys = [DEFAULT_KEY]
-        table.add_row(_("(as ccc was started)"), _home_short(profiles.default_config_dir()), "",
-                      "" if default else "★", key=DEFAULT_KEY)
+        table.add_row(self._name_cell(_("(as ccc was started)"), ""), self._color_cell(""),
+                      _home_short(profiles.default_config_dir()), "", "" if default else "★", key=DEFAULT_KEY)
         for profile in profiles.list_profiles():
             if profile.is_command:
                 signed = _("agent / API")
             else:
                 signed = {True: "✓", False: _("✗ not signed in"), None: "?"}[profiles.has_credentials_file(profile.name)]
-            table.add_row(profile.name, _home_short(profile.config_dir), signed,
+            table.add_row(self._name_cell(profile.name, profile.name), self._color_cell(profile.name),
+                          _home_short(profile.config_dir), signed,
                           "★" if profile.name == default else "", key=profile.name)
             keys.append(profile.name)
         if select in keys:
             table.move_cursor(row=keys.index(select))
+        self._show_color()
         self._refresh_found()
+
+    # --- colours ----------------------------------------------------------
+
+    @staticmethod
+    def _color_options() -> list[tuple[Text, str]]:
+        return [(Text.assemble(("■ ", hex_), _(label)), key) for key, label, hex_ in profiles.COLORS]
+
+    @staticmethod
+    def _name_cell(text: str, name: str) -> Text:
+        return Text(text, style=profiles.color_hex(name))
+
+    @staticmethod
+    def _color_cell(name: str) -> Text:
+        key = profiles.color(name)
+        labels = {k: (label, hex_) for k, label, hex_ in profiles.COLORS}
+        if not key:
+            return Text("—", style="dim")
+        label, hex_ = labels[key]
+        return Text.assemble(("■ ", hex_), _(label))
+
+    def _show_color(self) -> None:
+        """The colour select shows the selected account's colour."""
+        select = self.query_one("#accounts-color", Select)
+        key = profiles.color(self._selected())
+        wanted = key or Select.NULL
+        if select.value != wanted:
+            select.value = wanted  # its Changed finds the colour already set (_set_color)
+
+    def _set_color(self, value) -> None:
+        name = self._selected()
+        key = value if isinstance(value, str) else ""
+        if profiles.color(name) == key:
+            return
+        profiles.set_color(name, key)
+        self.refresh_list()
 
     def _selected(self) -> str:
         """The selected account's name; "" for the one ccc was started with."""
@@ -112,6 +154,7 @@ class AccountsPanel(Vertical):
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         if event.data_table.id == "accounts-table":
             self.query_one("#accounts-remove", Button).disabled = not self._selected()
+            self._show_color()
 
     def _info(self, text: Text | str) -> None:
         self.query_one("#accounts-info", Static).update(text)
@@ -141,6 +184,11 @@ class AccountsPanel(Vertical):
         select.prompt = _("choose…") if found else _("nothing more found")
 
     def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "accounts-color":
+            event.stop()
+            if event.value == event.select.value:  # not one shown for a row passed by meanwhile
+                self._set_color(event.value)
+            return
         if event.select.id != "accounts-found" or not isinstance(event.value, str):
             return
         event.stop()

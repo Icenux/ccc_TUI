@@ -178,3 +178,13 @@ def test_resuming_a_session_of_a_conversation_in_another_folder_is_refused(close
     with pytest.raises(api.ApiError) as error:
         _create(closed, allowed, session_id="abc-123", options=["session_resume"])
     assert error.value.status == 400
+
+
+def test_home_root_and_above_are_refused_as_too_wide(closed, tmp_path, monkeypatch):
+    home = tmp_path / "home" / "me"
+    (home / "DEV").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    for wide in (str(home), "~", str(home.parent), "/"):
+        with pytest.raises(ValueError, match="too wide"):
+            api_scope.add_root(closed, wide)
+    assert api_scope.add_root(closed, "~/DEV") == home / "DEV"

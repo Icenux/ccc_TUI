@@ -44,6 +44,9 @@ DISCORD_PLACEHOLDER = "https://discord.com/api/webhooks/…"
 # and ends in "…" when it doesn't fit — the full text is in Edit.
 PRESET_COLUMNS = ((N_("Key"), 9), (N_("Mode"), 8), (N_("Name"), 16))
 MIN_PROMPT_WIDTH = 10
+# Tabs whose every change is saved at once: they need no Save / Cancel,
+# only to say so (the footer does). The other tabs are saved by Save.
+AUTO_SAVE_TABS = ("settings-tab-accounts", "settings-tab-presets", "settings-tab-connection")
 
 
 def _section(title: str, *children) -> Vertical:
@@ -57,7 +60,8 @@ def _row(label: str, widget) -> Horizontal:
 
 
 class SettingsModal(CccModal):
-    """Changes are kept in the form until Save; the theme previews live and
+    """Changes are kept in the form until Save — except on AUTO_SAVE_TABS,
+    where each change is saved at once (the footer says which); the theme previews live and
     is put back on Cancel. Test message and backup act immediately."""
 
     DEFAULT_CSS = MODAL_CSS.format(cls="SettingsModal") + """
@@ -373,7 +377,8 @@ class SettingsModal(CccModal):
                     with TabPane(_(title), id=f"settings-tab-{key}"):
                         yield VerticalScroll(*sections, classes="settings-scroll")
             yield Horizontal(
-                Static(_("Ctrl+S save  ·  Esc cancel"), classes="modal-hint"),
+                Static(_("Ctrl+S save  ·  Esc cancel"), id="settings-footer-hint", classes="modal-hint"),
+                Button(_("Close"), id="settings-close", classes="modal-cancel"),
                 Button(_("Cancel"), id="settings-cancel", classes="modal-cancel"),
                 Button(_("Save"), id="settings-save", classes="modal-submit"),
                 classes="modal-buttons",
@@ -391,7 +396,37 @@ class SettingsModal(CccModal):
         self._refresh_telegram_state()
         self._refresh_discord_state()
         self._refresh_data_info()
+        self._saved_form = self._form()
+        self._update_footer()
         self.query_one("#settings-language", Select).focus()
+
+    # --- what is saved by Save, and what at once ---------------------------
+
+    def _form(self) -> tuple:
+        """The values Save would store (the tabs not in AUTO_SAVE_TABS)."""
+        values = [self.query_one(f"#{widget_id}").value for widget_id in (
+            "settings-language", "settings-editor", "settings-groups", "settings-telegram-token",
+            "settings-telegram-chat", "settings-discord-webhook", "settings-continue-text", "settings-reserve",
+            "settings-review-model", "settings-export-folder", "settings-export-send", "settings-archive-folder")]
+        values.append(tuple(self.query_one("#settings-dashboard-columns", SelectionList).selected))
+        return tuple(values)
+
+    def _update_footer(self) -> None:
+        """A tab that saves at once has just Close — unless another tab has changes Save hasn't stored yet."""
+        active = self.query_one("#settings-tabs", TabbedContent).active
+        auto = active in AUTO_SAVE_TABS
+        unsaved = self._form() != self._saved_form
+        hint = self.query_one("#settings-footer-hint", Static)
+        if not auto:
+            hint.update(_("Ctrl+S save  ·  Esc cancel"))
+        elif unsaved:
+            hint.update(Text(_("This tab saves each change at once; other tabs have unsaved changes: "
+                               "Ctrl+S save  ·  Esc cancel"), style="yellow"))
+        else:
+            hint.update(Text(_("Changes on this tab are saved right away  ·  Esc close"), style="green"))
+        self.query_one("#settings-close", Button).display = auto and not unsaved
+        self.query_one("#settings-cancel", Button).display = not auto or unsaved
+        self.query_one("#settings-save", Button).display = not auto or unsaved
 
     def _refresh_telegram_state(self) -> None:
         on = bool(self.storage.get_setting(TELEGRAM_TOKEN_KEY)) and bool(self.storage.get_setting(TELEGRAM_CHAT_KEY))
@@ -413,6 +448,7 @@ class SettingsModal(CccModal):
         handler = {
             "settings-save": self.action_save,
             "settings-cancel": self.action_cancel,
+            "settings-close": self.action_cancel,
             "settings-telegram-test": self._send_test,
             "settings-telegram-off": self._telegram_off,
             "settings-discord-test": self._send_discord_test,
@@ -453,7 +489,11 @@ class SettingsModal(CccModal):
 
         self.app.push_screen(KeysModal(self.storage), done)
 
-    # --- preset prompts (kept in the form until Save) ---------------------
+    # --- preset prompts (saved at once, like the rest of their tab) --------
+
+    def _save_prompt_presets(self, cursor: int) -> None:
+        save_prompt_presets(self.storage, self._prompt_presets)
+        self._refresh_prompt_presets(cursor=cursor)
 
     def _refresh_prompt_presets(self, cursor: int | None = None) -> None:
         table = self.query_one("#settings-prompt-presets", DataTable)
@@ -495,8 +535,13 @@ class SettingsModal(CccModal):
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         # The table of the Presets tab has no width while its tab is hidden: size it once it's shown.
         event.stop()
+        self._update_footer()
         if event.pane.id == "settings-tab-presets":
             self.call_after_refresh(self._refresh_prompt_presets)
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "settings-update-check":  # its tab saves at once
+            self.storage.set_setting(updates.CHECK_KEY, "" if event.value == "on" else "off")
 
     def _selected_prompt_index(self) -> int | None:
         row = self.query_one("#settings-prompt-presets", DataTable).cursor_row
@@ -509,7 +554,7 @@ class SettingsModal(CccModal):
         def added(preset) -> None:
             if preset is not None:
                 self._prompt_presets.append(preset)
-                self._refresh_prompt_presets(cursor=len(self._prompt_presets) - 1)
+                self._save_prompt_presets(len(self._prompt_presets) - 1)
 
         self.app.push_screen(PromptPresetModal(), added)
 
@@ -521,7 +566,7 @@ class SettingsModal(CccModal):
         def edited(preset) -> None:
             if preset is not None:
                 self._prompt_presets[index] = preset
-                self._refresh_prompt_presets(cursor=index)
+                self._save_prompt_presets(index)
 
         self.app.push_screen(PromptPresetModal(self._prompt_presets[index], _("Preset prompt Alt+{n}").format(n=index + 1)), edited)
 
@@ -529,7 +574,7 @@ class SettingsModal(CccModal):
         index = self._selected_prompt_index()
         if index is not None:
             del self._prompt_presets[index]
-            self._refresh_prompt_presets(cursor=index)
+            self._save_prompt_presets(index)
 
     def _move_prompt_preset(self, step: int) -> None:
         index = self._selected_prompt_index()
@@ -537,7 +582,7 @@ class SettingsModal(CccModal):
             return
         p = self._prompt_presets
         p[index], p[index + step] = p[index + step], p[index]
-        self._refresh_prompt_presets(cursor=index + step)
+        self._save_prompt_presets(index + step)
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
         if event.data_table.id == "settings-prompt-presets":
@@ -699,12 +744,10 @@ class SettingsModal(CccModal):
         review_model = self.query_one("#settings-review-model", Select).value
         s.set_setting(REVIEW_MODEL_KEY, "" if review_model == "same" else str(review_model))
         dashboard_columns.save(s, list(self.query_one("#settings-dashboard-columns", SelectionList).selected))
-        save_prompt_presets(s, self._prompt_presets)
         s.set_setting(EXPORT_FOLDER_KEY, self._export_folder_value())
         send = self.query_one("#settings-export-send", Select).value
         s.set_setting(EXPORT_SEND_KEY, "" if send == "folder" else str(send))
         s.set_setting(ARCHIVE_FOLDER_KEY, self._archive_folder_value())
-        s.set_setting(updates.CHECK_KEY, "" if self.query_one("#settings-update-check", Select).value == "on" else "off")
         language = str(self.query_one("#settings-language", Select).value)
         old_language = i18n.language()
         s.set_setting(i18n.LANGUAGE_KEY, "" if language == "auto" else language)

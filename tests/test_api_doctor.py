@@ -74,7 +74,7 @@ def test_limits_are_reported(storage, tmp_path):
         return _texts(run_checks(storage, tmp_path / "ccc.db", ss_output=SS_LOOPBACK, tailscale_json="{}"), WARN)
 
     assert "No folder is set" in warned()
-    api_scope.add_root(storage, "/")
+    storage.set_setting(api_scope.ROOTS_KEY, "/")  # set before `ccc api roots` refused it
     assert "whole account" in warned()
     api_scope.set_skip_allowed(storage, True)
     assert "skip every permission check" in warned()

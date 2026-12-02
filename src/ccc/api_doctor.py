@@ -101,7 +101,7 @@ def _devices(storage, now: datetime) -> list[Check]:
 def _limits(storage) -> list[Check]:
     checks = []
     roots = api_scope.roots(storage)
-    if any(r == Path(os.path.realpath("/")) or r == Path.home() for r in roots):
+    if any(api_scope.too_wide(r) for r in roots):  # set before `ccc api roots` refused them
         checks.append(Check(WARN, _("An allowed folder is / or your home folder — that is the whole account. "
                                     "Allow project folders instead: ccc api roots")))
     elif roots:

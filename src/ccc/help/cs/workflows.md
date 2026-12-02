@@ -52,7 +52,8 @@ Vestavěné:
 Vlastní jsou soubory JSON, importuješ je přes `ccc workflow import
 SOUBOR` (jako výchozí bod si nějakou vyexportuj přes `ccc workflow
 export NÁZEV SLOŽKA`). Import nejdřív vypíše všechno, co šablona
-agentům říká, i příkaz, který spouští, a uloží ji až s `--yes` — cizí
+agentům říká, i příkaz, který spouští, a uloží ji až s `--yes` (tvou
+šablonu se stejným názvem jen s `--replace`) — cizí
 šablona řídí Clauda v tvém projektu, tak si ji přečti. Kontrolní příkaz
 zadaný při spuštění má přednost před příkazem ze šablony. Totéž umí
 *Nastavení → Předvolby → Šablony workflow* (import, export, smazání).

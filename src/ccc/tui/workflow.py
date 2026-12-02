@@ -401,16 +401,19 @@ class WorkflowTemplatesPanel(Vertical):
                 self._info(Text(_("Not imported."), style="dim"))
                 return
             try:
-                name = workflows.import_template(self.storage, path, None, data)
+                name = workflows.import_template(self.storage, path, None, data, replace=True)
             except ValueError as exc:
                 self._info(Text(str(exc), style="red"))
                 return
             self.refresh_templates(select=name)
             self._info(Text(_("Template “{name}” saved.").format(name=name), style="green"))
 
+        name = workflows.import_name(path, None, data)
+        replaces = name in self.storage.workflow_templates()
         self.app.push_screen(ConfirmModal(
             _("Import a workflow template"),
             "\n".join([workflows.describe(definition), workflows.details(definition), "",
+                       *([_("It replaces your template “{name}”.").format(name=name)] if replaces else []),
                        _("A template tells the agents what to do (and a check command runs in the project). "
                          "Save it?")])), answered)
 

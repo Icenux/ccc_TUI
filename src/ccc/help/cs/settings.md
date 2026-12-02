@@ -15,11 +15,12 @@ klikem); *Uložit* použije všechny záložky najednou:
 | Záložka | Sekce |
 |---|---|
 | Obecné | Vzhled, Externí editor, Přehled, Klávesové zkratky |
+| Účty | Účty Claude |
 | Fronty | Fronty |
 | Notifikace | Telegram, Discord |
-| Předvolby | Přednastavené prompty, Předvolby nové konverzace |
+| Předvolby | Přednastavené prompty, Předvolby nové konverzace, Šablony workflow |
 | Data | Exporty, Měsíční archiv analytiky, Data |
-| Připojení a aktualizace | Spárovat nové zařízení, Zařízení, Aktualizace |
+| Připojení a aktualizace | Spárovat nové zařízení, Zařízení, Co smí telefon, Aktualizace |
 
 *Nastavení ccc* v aplikaci pro Android má stejné druhy záložek (a navíc
 *Připojení*, které otevře vlastní obrazovku aplikace s přihlášením a
@@ -35,11 +36,14 @@ zařízeními).
 | Přednastavené prompty | tvé prompty na `Alt+1` … `Alt+9` — viz níže |
 | Předvolby nové konverzace | smaže předvolby uložené v okně [Nová konverzace](new-conversation.md) |
 | Klávesové zkratky | změna libovolné klávesy, export / import — viz níže |
+| Účty Claude | účty, pod kterými konverzace běží: přidání (složka `~/.claude-NAZEV` nalezená na počítači, nebo nová), *Přihlásit* (přihlášení Claude Code; ccc mezitím ustoupí stranou), výchozí účet pro nové konverzace, barva, *Zapomenout*; *Napojit stavový řádek* nastaví [`ccc statusline`](command-line.md#stavový-řádek) v `settings.json` účtu (tvůj vlastní stavový řádek zůstane, předá se přes `--then`); *Přidat agenta / API…* přidá jiného agenta spouštěného příkazovou řádkou — vše hned, bez Uložit |
+| Šablony workflow | šablony [workflow](workflows.md): *Exportovat* do složky, *Importovat…* ze souboru (nejdřív ukáže všechno, co by dělala, uloží se až po potvrzení), *Smazat* vlastní |
 | Exporty | složka pro exportované konverzace (`e`) a snímky obrazovky (`Alt+S`); volitelně posílat každý export na Telegram / Discord |
 | Měsíční archiv analytiky | viz [Analytika](analytics.md) |
 | Aktualizace | hledání nových verzí ccc, zapnuto / vypnuto — viz níže |
 | Spárovat nové zařízení | QR kód pro aplikaci pro Android — viz [Aplikace pro Android a API](android-api.md) |
-| Zařízení | seznam telefonů přihlášených k API pro aplikaci pro Android přímo na záložce: odhlášení jednoho, historie, aktivita — viz [Aplikace pro Android a API](android-api.md) |
+| Zařízení | seznam telefonů přihlášených k API pro aplikaci pro Android přímo na záložce: odhlášení jednoho (nebo *Odhlásit všechna*), historie, aktivita — viz [Aplikace pro Android a API](android-api.md) |
+| Co smí telefon | složky, ve kterých smí appka zakládat konverzace, jestli smí přeskočit kontrolu oprávnění (nejdřív se zeptá), a *Bezpečnostní kontrola* (`ccc api doctor`) — viz [Aplikace pro Android a API](android-api.md) |
 | Data | kde je databáze a její denní zálohy, *Zálohovat hned* |
 
 Stejné hodnoty se dají nastavit i z příkazové řádky, viz

@@ -1869,8 +1869,8 @@ CS: dict[str, str] = {
         "Složky Claude Code, které už na počítači jsou (~/.claude-NAZEV) — přihlášené tam fungují hned.",
     "e.g. work": "např. prace",
     "empty = ~/.claude-NAME": "prázdné = ~/.claude-NAZEV",
-    "A new folder has no login yet: sign in with ccc profile login NAME.":
-        "Nová složka ještě přihlášení nemá: přihlas se příkazem ccc profile login NAZEV.",
+    "A new folder has no login yet: select it in the list and press Sign in.":
+        "Nová složka ještě přihlášení nemá: vyber ji v seznamu a stiskni Přihlásit.",
     "Add account": "Přidat účet",
     "Account": "Účet",
     "Signed in": "Přihlášen",
@@ -1893,4 +1893,81 @@ CS: dict[str, str] = {
     "Purple": "Fialová",
     "Pink": "Růžová",
     "Unknown colour '{color}'.": "Neznámá barva „{color}“.",
+    # --- Settings: sign-in, status line, agent / API, phone access, workflow templates ---
+    "Sign in": "Přihlásit",
+    "Connect status line": "Napojit stavový řádek",
+    "Disconnect status line": "Odpojit stavový řádek",
+    "Status line": "Stavový řádek",
+    "? unreadable": "? nečitelné",
+    "Sign in runs Claude Code's sign-in for the account (ccc steps aside until it's done). The status line tells ccc how full a conversation's context is; a status line of your own stays, ccc hands it over.":
+        "Přihlásit spustí přihlášení Claude Code pro účet (ccc mezitím ustoupí stranou). Stavový řádek říká ccc, jak je zaplněný kontext konverzace; tvůj vlastní stavový řádek zůstane, ccc mu ho předá.",
+    "Add agent / API…": "Přidat agenta / API…",
+    "Add agent / API": "Přidat agenta / API",
+    "Signing in to account '{name}' — ccc comes back when it's done.":
+        "Přihlašování k účtu „{name}“ — až skončí, ccc se vrátí.",
+    "Account '{name}' signed in.": "Účet „{name}“ přihlášen.",
+    "Signing in didn't finish (exit code {code}).": "Přihlášení nedoběhlo (návratový kód {code}).",
+    "Can't sign in here ({error}) — run: ccc profile login {name}":
+        "Tady se přihlásit nedá ({error}) — spusť: ccc profile login {name}",
+    "Status line disconnected.": "Stavový řádek odpojen.",
+    "Status line disconnected; yours is back: {command}": "Stavový řádek odpojen; tvůj je zpět: {command}",
+    "Status line connected. It takes effect in Claude Code sessions started from now on.":
+        "Stavový řádek napojen. Platí pro relace Claude Code spuštěné od teď.",
+    "Status line connected — yours still shows: {command}": "Stavový řádek napojen — tvůj se dál zobrazuje: {command}",
+    "settings.json can't be changed: {error}": "settings.json nejde změnit: {error}",
+    "Account '{name}' added ({folder}) — press Sign in.": "Účet „{name}“ přidán ({folder}) — stiskni Přihlásit.",
+    "e.g. local-llm": "např. local-llm",
+    "Run": "Spuštění",
+    "Command line of one run (required). Placeholders: {prompt} {model} {url} {session_id} {project}":
+        "Příkazová řádka jednoho spuštění (povinná). Zástupné znaky: {prompt} {model} {url} {session_id} {project}",
+    "Interactive": "Interaktivně",
+    "Resume": "Pokračování",
+    "empty = Run": "prázdné = Spuštění",
+    "Command lines of the interactive session and of a conversation that continues.":
+        "Příkazové řádky interaktivní relace a konverzace, která pokračuje.",
+    "API address": "Adresa API",
+    "Environment": "Prostředí",
+    "One NAME=VALUE per line; VALUE may use {url} {key} {model}.":
+        "Na každý řádek jedno NAZEV=HODNOTA; HODNOTA smí použít {url} {key} {model}.",
+    "API key": "Klíč API",
+    "Only for {key} in the environment; kept in a file only you can read.":
+        "Jen pro {key} v prostředí; uloží se do souboru, který čteš jen ty.",
+    "The API key is used only through {key} in the environment — add it there.":
+        "Klíč API se použije jen přes {key} v prostředí — doplň ho tam.",
+    "Sign out all": "Odhlásit všechna",
+    "Sign out all {count} devices? Each phone has to be paired again.":
+        "Odhlásit všechna zařízení ({count})? Každý telefon bude potřeba spárovat znovu.",
+    "Every device signed out — pair a phone again to use the app.":
+        "Všechna zařízení odhlášena — pro použití appky telefon znovu spáruj.",
+    "What the phone may do": "Co smí telefon",
+    "Where the Android app may start conversations and whether it may skip permission checks. Changes here apply at once.":
+        "Kde smí appka pro Android zakládat konverzace a jestli smí přeskočit kontrolu oprávnění. Změny tady platí hned.",
+    "e.g. ~/projekty — this folder and everything inside it": "např. ~/projekty — tahle složka a všechno v ní",
+    "Allow": "Povolit",
+    "Stop allowing": "Přestat povolovat",
+    "No longer allowed: {path}": "Už nepovoleno: {path}",
+    "none yet — allow a folder below": "zatím žádná — povol složku níže",
+    "Skip permissions": "Bez oprávnění",
+    "No — the phone asks for approvals": "Ne — telefon žádá o schválení",
+    "Yes — the phone may skip every check": "Ano — telefon smí přeskočit každou kontrolu",
+    "Whether the app may start conversations that skip every permission check (Claude then runs any command without asking).":
+        "Jestli smí appka zakládat konverzace bez jakékoli kontroly oprávnění (Claude pak spustí jakýkoli příkaz bez ptaní).",
+    "Let the phone start conversations that skip every permission check? Whoever holds a signed-in phone can then have Claude run any command on this computer without asking.":
+        "Dovolit telefonu zakládat konverzace bez kontroly oprávnění? Kdokoli s přihlášeným telefonem pak může nechat Clauda spustit na tomhle počítači jakýkoli příkaz bez ptaní.",
+    "Security check": "Bezpečnostní kontrola",
+    "Security check of the API": "Bezpečnostní kontrola API",
+    "Checking…": "Kontroluji…",
+    "The check failed: {error}": "Kontrola selhala: {error}",
+    "Workflow templates": "Šablony workflow",
+    "Template": "Šablona",
+    "File or folder": "Soubor nebo složka",
+    "Export writes NAME.ccc-workflow.json into the folder; Import reads a template file and shows everything it would do before saving it.":
+        "Exportovat zapíše NAZEV.ccc-workflow.json do složky; Importovat přečte soubor šablony a před uložením ukáže všechno, co by dělala.",
+    "Import…": "Importovat…",
+    "Fill in the template file first.": "Nejdřív vyplň soubor šablony.",
+    "Name the template file — the folder has {count} of them.": "Uveď soubor šablony — ve složce jich je {count}.",
+    "Not imported.": "Neimportováno.",
+    "Import a workflow template": "Import šablony workflow",
+    "A template tells the agents what to do (and a check command runs in the project). Save it?":
+        "Šablona říká agentům, co mají dělat (a kontrolní příkaz se spustí v projektu). Uložit ji?",
 }

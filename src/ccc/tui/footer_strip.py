@@ -86,6 +86,14 @@ def _tmux(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(tmux.own(*args), capture_output=True, text=True, timeout=5)
 
 
+def _zoomed(pane: str) -> bool:
+    """ccc has the whole window for a dialog (cli_pane.zoom_ccc): resizing
+    this pane now would unzoom it and squeeze the dialog into the sidebar
+    (refresh_items fits the strip once it's back)."""
+    result = _tmux("display-message", "-p", "-t", pane, "#{window_zoomed_flag}")
+    return result.stdout.strip() == "1"
+
+
 def item_text(shown: str, description: str, hover: bool = False) -> Text:
     """One key: black on a box in the accent colour (lighter under the
     pointer), then what it does."""
@@ -171,7 +179,8 @@ class FooterStrip(App):
         # tmux sets the strip back to 1 row (window resized, Claude Code
         # opened): as tall again as the rows the keys wrap into (#305).
         pane = os.environ.get("TMUX_PANE")
-        if pane and self._rows_needed and self.size.height and self.size.height != self._rows_needed:
+        if (pane and self._rows_needed and self.size.height and self.size.height != self._rows_needed
+                and not _zoomed(pane)):
             _tmux("resize-pane", "-t", pane, "-y", str(self._rows_needed))
 
     async def on_resize(self, event) -> None:
@@ -198,7 +207,7 @@ class FooterStrip(App):
         # back to 1 row when the window is resized, which resizes this app).
         self._rows_needed = len(rows)
         pane = os.environ.get("TMUX_PANE")
-        if pane and len(rows) != height:
+        if pane and len(rows) != height and not _zoomed(pane):
             _tmux("resize-pane", "-t", pane, "-y", str(len(rows)))
 
     def on_click(self, event) -> None:

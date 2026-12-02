@@ -131,3 +131,22 @@ async def test_strip_shows_only_the_keys_not_the_screens_name(monkeypatch):
     async with app.run_test(size=(100, 1)) as pilot:
         await pilot.pause()
         assert [str(w.render()) for w in app.query(".strip-row Static")] == [" ?  help"]
+
+
+def test_strip_keeps_its_size_while_ccc_is_zoomed_for_a_dialog(monkeypatch):
+    """Any resize-pane unzooms the window: the New conversation dialog
+    would be squeezed back into the sidebar."""
+    import subprocess
+
+    calls = []
+    zoomed = {"flag": "1"}
+
+    def fake(*args):
+        calls.append(args)
+        out = zoomed["flag"] if args[-1] == "#{window_zoomed_flag}" else ""
+        return subprocess.CompletedProcess(args, 0, out + "\n", "")
+
+    monkeypatch.setattr(footer_strip, "_tmux", fake)
+    assert footer_strip._zoomed("%3")
+    zoomed["flag"] = "0"
+    assert not footer_strip._zoomed("%3")

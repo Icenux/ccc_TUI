@@ -41,6 +41,7 @@ from ccc.tui.layout import (
     ERROR_STYLE,
     WORKING_FRAMES,
     WORKING_STYLE,
+    name_style,
 )
 from ccc.tui.message_box import MessageBox
 from ccc.tui.pixel_text import PixelBanner
@@ -1035,7 +1036,7 @@ class ConversationsScreen(SidebarScreen):
 
     def _update_header(self, queue: Queue) -> None:
         parts = [
-            (queue.name, "bold"), "  ", (queue.project_path, "dim"), "  ·  ", describe_flags(queue.launch_flags),
+            (queue.name, name_style(queue, "bold")), "  ", (queue.project_path, "dim"), "  ·  ", describe_flags(queue.launch_flags),
             "  ·  ", (_("auto-continue on"), "green") if queue.auto_continue else (_("auto-continue off"), "yellow"),
         ]
         status = self._git_status.get(queue.id)

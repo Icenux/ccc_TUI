@@ -71,3 +71,60 @@ async def test_add_a_found_account_and_make_it_the_default(home, tmp_path):
         panel._remove()
         assert profiles.get("work") is None and (home / ".claude-work").is_dir()
 
+
+
+def test_account_colours_are_stored_and_kept(home):
+    profiles.add("work", str(home / ".claude-work"))
+    profiles.set_color("work", "blue")
+    profiles.set_color("", "orange")  # the account ccc was started with
+    profiles.add("other", str(home / ".claude-other"))  # rewriting the file keeps both
+    profiles.set_default("work")
+    assert profiles.color("work") == "blue" and profiles.color("") == "orange"
+    assert profiles.color_hex("work") == "#5f87ff" and profiles.color_hex(None) == "#ff8700"
+    assert profiles.color_hex("other") == "" and profiles.color_hex("gone") == ""
+    profiles.set_color("work", "")
+    assert profiles.color_hex("work") == ""
+    with pytest.raises(profiles.ProfileError):
+        profiles.set_color("work", "beige")
+    with pytest.raises(profiles.ProfileError):
+        profiles.set_color("gone", "red")
+
+
+def test_conversation_name_has_its_accounts_colour(home):
+    from ccc.models import Queue
+    from ccc.tui.layout import queue_label
+
+    profiles.add("work", str(home / ".claude-work"))
+    profiles.set_color("work", "purple")
+    queue = Queue(id=1, name="Proj", project_path="/p", session_id="s1", profile="work")
+    name = queue_label(queue, unseen=True)
+    span = [s for s in name.spans if name.plain[s.start:s.end] == "Proj"][0]
+    assert "#af5fff" in str(span.style) and "bold" in str(span.style)
+    plain = queue_label(Queue(id=2, name="Jiná", project_path="/p", session_id="s2"), unseen=False)
+    assert all("#" not in str(s.style) for s in plain.spans if plain.plain[s.start:s.end] == "Jiná")
+
+
+@pytest.mark.asyncio
+async def test_colour_is_chosen_for_the_selected_account(home, tmp_path):
+    profiles.add("work", str(home / ".claude-work"))
+    app = CCContinueApp(str(tmp_path / "history.db"))
+    async with app.run_test(size=(140, 50)) as pilot:
+        await pilot.pause()
+        await pilot.press("ctrl+p")
+        await pilot.pause()
+        app.screen.query_one("#settings-tabs", TabbedContent).active = "settings-tab-accounts"
+        await pilot.pause()
+        panel = app.screen.query_one(AccountsPanel)
+        table = panel.query_one("#accounts-table", DataTable)
+        color = panel.query_one("#accounts-color", Select)
+        table.move_cursor(row=1)
+        await pilot.pause()
+        color.value = "green"
+        await pilot.pause()
+        assert profiles.color("work") == "green" and profiles.color("") == ""
+        table.move_cursor(row=0)
+        await pilot.pause()
+        assert color.value == Select.NULL and profiles.color("work") == "green"
+        table.move_cursor(row=1)
+        await pilot.pause()
+        assert color.value == "green"

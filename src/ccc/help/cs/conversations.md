@@ -147,6 +147,12 @@ bez terminálu. U nich ukazuje přepis sám ccc:
 - Řádek nad polem říká, co se děje: *Připraveno*, *Další úkol v 23:00*,
   *Čeká na obnovení limitu do 14:30*,
   *✖ Zablokováno: … — stiskni r pro nový pokus*, …
+- Úkol, který se nedostane k serverům Claude — po probuzení z hibernace
+  ještě není síť, vypadla Wi-Fi, API je chvíli nedostupné — pro tebe není
+  chyba: vrátí se na své místo a spustí se znovu sám, za 30 sekund, pak
+  méně často (*Další úkol v …*); úkol, na kterém už Claude začal, se
+  navazuje, neopakuje. Na chybě se zastaví, až když spojení nejde zhruba
+  hodinu (`r` zkusí znovu).
 - Běh na pozadí se nemůže zastavit a zeptat se tě na schválení nástroje,
   proto se jeho režim oprávnění volí předem — viz
   [Schvalování nástrojů](approvals.md).

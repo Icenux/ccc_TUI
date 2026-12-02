@@ -117,6 +117,54 @@ async def test_hard_error_blocks_queue(storage, project_dir):
     assert run.status == RunStatus.ERROR
 
 
+async def test_a_connection_error_is_tried_again_by_itself(storage, project_dir, monkeypatch):
+    # Woken from hibernation before the network was back: the task runs again, it does not block the queue.
+    monkeypatch.setattr("ccc.orchestrator.CONNECTION_RETRY_SECONDS", (0, 0))
+    calls = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        calls.append(prompt)
+        if len(calls) == 1:
+            return RunResult(status=RunStatus.ERROR, error_text="API Error: Connection error.", connection_error=True)
+        return RunResult(status=RunStatus.SUCCESS)
+
+    orch = Orchestrator(storage, run_fn=fake_run)
+    await orch.start_all()
+    orch.add_prompt(project_dir, "keep going")
+    for _ in range(200):
+        await asyncio.sleep(0.01)
+        if len(calls) >= 2 and storage.get_queue_by_path(project_dir).status == QueueStatus.IDLE:
+            break
+    await orch.stop_all()
+
+    queue = storage.get_queue_by_path(project_dir)
+    assert calls == ["keep going", "keep going"]
+    assert queue.status == QueueStatus.IDLE
+    assert storage.count_pending_items(queue.id) == 0
+
+
+async def test_a_connection_that_stays_down_stops_on_the_error(storage, project_dir, monkeypatch):
+    monkeypatch.setattr("ccc.orchestrator.CONNECTION_RETRY_SECONDS", (0, 0))
+    calls = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        calls.append(prompt)
+        return RunResult(status=RunStatus.ERROR, error_text="API Error: Connection error.", connection_error=True)
+
+    orch = Orchestrator(storage, run_fn=fake_run)
+    await orch.start_all()
+    orch.add_prompt(project_dir, "no network")
+    for _ in range(200):
+        await asyncio.sleep(0.01)
+        if storage.get_queue_by_path(project_dir).status == QueueStatus.BLOCKED_ERROR:
+            break
+    await orch.stop_all()
+
+    queue = storage.get_queue_by_path(project_dir)
+    assert len(calls) == 3  # the first try and two more
+    assert queue.status == QueueStatus.BLOCKED_ERROR and queue.last_error == "API Error: Connection error."
+
+
 async def test_rate_limited_reschedules_with_short_backoff(storage, project_dir, monkeypatch):
     monkeypatch.setattr("ccc.orchestrator.next_backoff_seconds", lambda prev: 0)
     call_count = {"n": 0}

@@ -44,6 +44,9 @@ class RunResult:
     model_usage: dict[str, dict[str, int]] = field(default_factory=dict)
     # The run failed because the account must sign in again (not a limit, not a bug).
     login_expired: bool = False
+    # The run failed because Claude Code could not reach the API (no network, e.g. right after waking from
+    # hibernation, or the API briefly unavailable): worth trying again by itself, not a bug in the task.
+    connection_error: bool = False
 
 
 # Claude Code's wording when the saved login no longer works ("Login expired
@@ -70,6 +73,32 @@ def login_expired_message(profile: str = "") -> str:
     if profile:
         return _("The login of account '{profile}' expired. Sign in again: ccc profile login {profile}").format(profile=profile)
     return _("The Claude login expired. Sign in again: run claude and type /login")
+
+
+# Claude Code's wording when it can't reach the API (after its own retries): "API Error: Connection error.",
+# "Request timed out.", and Node's socket errors.
+CONNECTION_ERROR_PATTERNS = (
+    "connection error",
+    "request timed out",
+    "fetch failed",
+    "socket hang up",
+    "econnreset",
+    "econnrefused",
+    "etimedout",
+    "enotfound",
+    "eai_again",
+    "enetunreach",
+    "network is unreachable",
+)
+# The API itself briefly down or overloaded: as passing as a lost connection.
+TRANSIENT_API_ERROR_STATUSES = frozenset({500, 502, 503, 504, 529})
+
+
+def is_connection_error(text: str | None, data: dict | None = None) -> bool:
+    if data is not None and data.get("api_error_status") in TRANSIENT_API_ERROR_STATUSES:
+        return True
+    lowered = (text or "").lower()
+    return any(p in lowered for p in CONNECTION_ERROR_PATTERNS)
 
 
 def _is_rate_limited(data: dict | None, combined_lower: str) -> bool:
@@ -103,6 +132,7 @@ def classify_output(stdout: str, stderr: str, exit_code: int) -> RunResult:
                 status=status,
                 error_text=data.get("result") or stderr,
                 session_id=data.get("session_id"),
+                connection_error=status == RunStatus.ERROR and is_connection_error(combined, data),
             )
 
         usage = data.get("usage", {})
@@ -142,6 +172,7 @@ def classify_output(stdout: str, stderr: str, exit_code: int) -> RunResult:
     return RunResult(
         status=RunStatus.ERROR,
         error_text=stderr.strip() or stdout.strip() or f"exit code {exit_code}",
+        connection_error=is_connection_error(combined),
     )
 
 

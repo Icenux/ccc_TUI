@@ -62,3 +62,48 @@ def test_run_hands_over_to_the_users_own_status_line(storage, tmp_path, capsys):
 
 def test_run_never_fails_on_garbage(tmp_path):
     assert statusline.run(str(tmp_path / "missing.db"), "garbage", then="false") == 0
+
+
+# --- connecting it from Settings → Accounts -------------------------------------------
+
+
+def _settings(folder):
+    return json.loads((folder / "settings.json").read_text())
+
+
+def test_connect_without_a_settings_file_and_disconnect_again(tmp_path):
+    folder = tmp_path / ".claude"
+    assert statusline.state(folder) == (False, "")
+    assert statusline.connect(folder, ccc="/opt/ccc/bin/ccc") == ""
+    assert _settings(folder)["statusLine"] == {"type": "command", "command": "/opt/ccc/bin/ccc statusline"}
+    assert statusline.is_connected(folder) is True
+    assert oct((folder / "settings.json").stat().st_mode & 0o777) == "0o600"
+    assert statusline.disconnect(folder) == ""
+    assert "statusLine" not in _settings(folder)
+    assert statusline.is_connected(folder) is False
+
+
+def test_connect_keeps_the_users_own_line_and_the_other_settings(tmp_path):
+    folder = tmp_path / ".claude"
+    folder.mkdir()
+    (folder / "settings.json").write_text(json.dumps({
+        "model": "opus", "statusLine": {"type": "command", "command": "~/.claude/my line.sh", "padding": 0}}))
+    assert statusline.connect(folder, ccc="ccc") == "~/.claude/my line.sh"
+    data = _settings(folder)
+    assert data["model"] == "opus" and data["statusLine"]["padding"] == 0
+    assert data["statusLine"]["command"] == "ccc statusline --then '~/.claude/my line.sh'"
+    assert statusline.state(folder) == (True, "~/.claude/my line.sh")
+    statusline.connect(folder, ccc="ccc")  # twice: not wrapped in itself
+    assert _settings(folder)["statusLine"]["command"] == "ccc statusline --then '~/.claude/my line.sh'"
+    assert statusline.disconnect(folder) == "~/.claude/my line.sh"
+    assert _settings(folder)["statusLine"] == {"type": "command", "command": "~/.claude/my line.sh", "padding": 0}
+
+
+def test_a_broken_settings_file_is_left_alone(tmp_path):
+    folder = tmp_path / ".claude"
+    folder.mkdir()
+    (folder / "settings.json").write_text("{not json")
+    assert statusline.is_connected(folder) is None
+    with pytest.raises(statusline.SetupError):
+        statusline.connect(folder, ccc="ccc")
+    assert (folder / "settings.json").read_text() == "{not json"

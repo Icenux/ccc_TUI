@@ -15,11 +15,12 @@ between them); *Save* applies every tab at once:
 | Tab | Sections |
 |---|---|
 | General | Appearance, External editor, Dashboard, Keyboard shortcuts |
+| Accounts | Claude accounts |
 | Queues | Queues |
 | Notifications | Telegram, Discord |
-| Presets | Preset prompts, New-conversation presets |
+| Presets | Preset prompts, New-conversation presets, Workflow templates |
 | Data | Exports, Monthly analytics archive, Data |
-| Connection and updates | Pair a new device, Devices, Updates |
+| Connection and updates | Pair a new device, Devices, What the phone may do, Updates |
 
 The Android app's *ccc settings* has the same kinds of tabs (plus
 *Connection*, which opens the app's own sign-in and devices screen).
@@ -34,11 +35,14 @@ The Android app's *ccc settings* has the same kinds of tabs (plus
 | Preset prompts | your prompts on `Alt+1` … `Alt+9` — see below |
 | New-conversation presets | delete presets saved in the [New conversation](new-conversation.md) window |
 | Keyboard shortcuts | change any key, export / import them — see below |
+| Claude accounts | the accounts conversations run under: add one (a `~/.claude-NAME` folder found on this computer, or a new one), *Sign in* (Claude Code's sign-in; ccc steps aside until it's done), the default for new conversations, a colour, *Forget*; *Connect status line* sets up [`ccc statusline`](command-line.md#status-line) in the account's `settings.json` (a status line of your own stays, handed over with `--then`); *Add agent / API…* adds another agent run by a command line — all at once, without Save |
+| Workflow templates | [workflow](workflows.md) templates: *Export* one to a folder, *Import…* one from a file (everything it would do is shown first, saved only when you confirm), *Delete* one of yours |
 | Exports | the folder for exported conversations (`e`) and screenshots (`Alt+S`); optionally send each export to Telegram / Discord |
 | Monthly analytics archive | see [Analytics](analytics.md) |
 | Updates | look for new versions of ccc, on or off — see below |
 | Pair a new device | a QR code for the Android app — see [Android app & API](android-api.md) |
-| Devices | the list of phones signed in to the Android app's API, right in the tab: sign one out, history, activity — see [Android app & API](android-api.md) |
+| Devices | the list of phones signed in to the Android app's API, right in the tab: sign one out (or *Sign out all*), history, activity — see [Android app & API](android-api.md) |
+| What the phone may do | the folders the app may start conversations in, whether it may skip permission checks (asks first), and *Security check* (`ccc api doctor`) — see [Android app & API](android-api.md#folders-and-permission-checks) |
 | Data | where the database and its daily backups are, *Back up now* |
 
 The same values can be set from the shell, see

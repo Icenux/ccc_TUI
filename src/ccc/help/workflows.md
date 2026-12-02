@@ -55,7 +55,8 @@ Your own are JSON files, imported with `ccc workflow import FILE`
 import first shows everything the template tells the agents and any
 command it runs, and saves it only with `--yes` — a template from
 someone else steers Claude in your project, so read it. A check command
-you give when starting a run wins over the template's.
+you give when starting a run wins over the template's. The same in
+*Settings → Presets → Workflow templates* (import, export, delete).
 
 ```json
 {

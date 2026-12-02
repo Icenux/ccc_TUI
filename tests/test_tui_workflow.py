@@ -47,3 +47,48 @@ async def test_w_starts_a_workflow_and_answers_its_gate(tmp_path):
         await pilot.pause()
         run = app.storage.get_workflow_run(run.id)
         assert run.status == WorkflowStatus.RUNNING and run.step == 2 and "small steps" in run.findings
+
+
+@pytest.mark.asyncio
+async def test_workflow_templates_exported_imported_and_deleted_in_settings(tmp_path):
+    import json
+
+    from textual.widgets import TabbedContent
+
+    from ccc import workflows
+    from ccc.tui.layout import ConfirmModal
+    from ccc.tui.workflow import WorkflowTemplatesPanel
+
+    app = CCContinueApp(str(tmp_path / "history.db"))
+    async with app.run_test(size=(140, 50)) as pilot:
+        await pilot.pause()
+        await pilot.press("ctrl+p")
+        await pilot.pause()
+        app.screen.query_one("#settings-tabs", TabbedContent).active = "settings-tab-presets"
+        await pilot.pause()
+        panel = app.screen.query_one(WorkflowTemplatesPanel)
+        panel.query_one("#workflow-templates", Select).value = "full"
+        await pilot.pause()
+        assert panel.query_one("#workflow-templates-delete", Button).disabled  # built-in
+        panel.query_one("#workflow-templates-path", Input).value = str(tmp_path / "out")
+        panel._export()
+        exported = tmp_path / "out" / "full.ccc-workflow.json"
+        assert exported.is_file()
+        data = json.loads(exported.read_text())
+        data["name"] = "mine"
+        data["title"] = "My flow"
+        (tmp_path / "in").mkdir()
+        (tmp_path / "in" / "mine.ccc-workflow.json").write_text(json.dumps(data))
+        panel.query_one("#workflow-templates-path", Input).value = str(tmp_path / "in")  # the folder with one file
+        panel._import()
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmModal)
+        assert "build" in str(app.screen.query_one("#confirm-text").render())
+        await pilot.press("y")
+        await pilot.pause()
+        assert "mine" in workflows.templates(app.storage)
+        assert panel.query_one("#workflow-templates", Select).value == "mine"
+        assert not panel.query_one("#workflow-templates-delete", Button).disabled
+        panel._delete()
+        await pilot.pause()
+        assert "mine" not in workflows.templates(app.storage)

@@ -1,5 +1,7 @@
 """Devices of the API (phones): the list in Settings (DevicesPanel), the window with
-the QR code that pairs a new one (ccc.pairing), and the activity window."""
+the QR code that pairs a new one (ccc.pairing), the activity window, what the
+phone may do (ApiAccessPanel: folders, skipping permission checks — ccc.api_scope)
+and the security check-up (DoctorModal — ccc.api_doctor)."""
 from __future__ import annotations
 
 import sqlite3
@@ -7,14 +9,14 @@ from datetime import datetime
 
 from rich.text import Text
 from textual import work
-from textual.containers import Container, Horizontal, Vertical
-from textual.widgets import Button, DataTable, Static
+from textual.containers import Container, Horizontal, Vertical, VerticalScroll
+from textual.widgets import Button, DataTable, Input, Select, Static
 
-from ccc import api, keymap, pairing
+from ccc import api, api_scope, keymap, pairing
 from ccc.i18n import _
 from ccc.models import REVOKED_BY_COMPUTER
 from ccc.storage import Storage
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS
 
 
 class PairModal(CccModal):
@@ -225,6 +227,7 @@ class DevicesPanel(Vertical):
         super().__init__()
         self.storage = storage
         self._history = False  # showing the signed-out devices (read only) instead of the active ones
+        self._shown = 0  # bumped by every reload: a poll read before one is stale
 
     def compose(self):
         yield DataTable(id="devices-table", cursor_type="row", zebra_stripes=True)
@@ -233,6 +236,7 @@ class DevicesPanel(Vertical):
             Button(_("Sign out"), id="devices-revoke"),
             Button(_("History"), id="devices-history"),
             Button(_("Activity"), id="devices-activity"),
+            Button(_("Sign out all"), id="devices-revoke-all", classes="settings-danger"),
             classes="devices-buttons",
         )
 
@@ -260,15 +264,17 @@ class DevicesPanel(Vertical):
     @work(thread=True, exclusive=True, group="devices-poll")
     def _poll(self) -> None:
         """The periodic reload reads in a thread: a database locked by the daemon must not freeze the TUI."""
-        history = self._history
+        history, shown = self._history, self._shown
         try:
             devices = self._read()
         except sqlite3.OperationalError:
             return  # locked right now: next time
-        self.app.call_from_thread(self._polled, history, devices)
+        self.app.call_from_thread(self._polled, history, shown, devices)
 
-    def _polled(self, history: bool, devices: list) -> None:
-        if history == self._history:  # not switched meanwhile
+    def _polled(self, history: bool, shown: int, devices: list) -> None:
+        # Not switched meanwhile, and no reload since it read: a device signed out
+        # here must not come back from a poll that read the list just before.
+        if history == self._history and shown == self._shown:
             self._show(devices)
 
     def refresh_list(self, select: int | None = None) -> None:
@@ -276,6 +282,7 @@ class DevicesPanel(Vertical):
         self._show(self._read(), select)
 
     def _show(self, devices: list, select: int | None = None) -> None:
+        self._shown += 1
         table = self.query_one("#devices-table", DataTable)
         if select is None and table.row_count:
             select = int(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value)
@@ -290,6 +297,7 @@ class DevicesPanel(Vertical):
         if ids:
             table.move_cursor(row=ids.index(select) if select in ids else min(row, len(ids) - 1))
         self.query_one("#devices-revoke", Button).disabled = self._history or not devices
+        self.query_one("#devices-revoke-all", Button).disabled = self._history or not devices
         if not devices:
             self._info(Text(_("No device has been signed out yet.") if self._history
                             else _("No device is signed in yet — pair one."), style="dim"))
@@ -301,6 +309,7 @@ class DevicesPanel(Vertical):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         handler = {"devices-revoke": self._revoke, "devices-history": self._toggle_history,
+                   "devices-revoke-all": self._revoke_all,
                    "devices-activity": lambda: self.app.push_screen(ActivityModal(self.storage))}.get(event.button.id or "")
         if handler:
             event.stop()
@@ -335,3 +344,226 @@ class DevicesPanel(Vertical):
         self.refresh_list()
         if table.row_count:
             self._info(Text(_("Signed out."), style="green"))
+
+    def _revoke_all(self) -> None:
+        """Every device signed out at once (`ccc api token --new` without a new token: pair again)."""
+        count = len(self.storage.list_devices())
+        if not count:
+            return
+
+        def answered(yes: bool | None) -> None:
+            if not yes:
+                return
+            self.storage.revoke_all_devices(REVOKED_BY_COMPUTER)
+            self.refresh_list()
+            self._info(Text(_("Every device signed out — pair a phone again to use the app."), style="green"))
+
+        self.app.push_screen(ConfirmModal(
+            _("Sign out all"),
+            _("Sign out all {count} devices? Each phone has to be paired again.").format(count=count)), answered)
+
+
+class ApiAccessPanel(Vertical):
+    """What a signed-in phone may do on this computer (`ccc api roots`,
+    `ccc api skip-permissions`) and the security check-up (`ccc api doctor`).
+    Changes apply at once."""
+
+    DEFAULT_CSS = """
+    ApiAccessPanel {
+        height: auto;
+    }
+    ApiAccessPanel #api-roots {
+        height: auto;
+        max-height: 10;
+        margin-bottom: 1;
+    }
+    ApiAccessPanel #api-access-info {
+        height: auto;
+        margin-bottom: 1;
+    }
+    ApiAccessPanel .devices-buttons {
+        height: 3;
+        margin-bottom: 1;
+    }
+    ApiAccessPanel .devices-buttons Button {
+        margin-right: 1;
+    }
+    """
+
+    def __init__(self, storage: Storage):
+        super().__init__()
+        self.storage = storage
+        self._roots: list[str] = []
+
+    def compose(self):
+        yield Static(id="api-roots-state")
+        yield DataTable(id="api-roots", cursor_type="row", zebra_stripes=True, show_header=False)
+        yield Horizontal(Static(_("Folder"), classes="settings-label"),
+                         Input(placeholder=_("e.g. ~/DEV — this folder and everything inside it"), id="api-root-input"),
+                         classes="settings-row")
+        yield Horizontal(
+            Button(_("Allow"), id="api-root-add"),
+            Button(_("Stop allowing"), id="api-root-remove", classes="settings-danger"),
+            classes="devices-buttons",
+        )
+        yield Horizontal(Static(_("Skip permissions"), classes="settings-label"), Select(
+            [(_("No — the phone asks for approvals"), "off"), (_("Yes — the phone may skip every check"), "on")],
+            value="on" if api_scope.skip_allowed(self.storage) else "off", allow_blank=False, id="api-skip",
+        ), classes="settings-row")
+        yield Static(_("Whether the app may start conversations that skip every permission check "
+                       "(Claude then runs any command without asking)."), classes="settings-hint")
+        yield Static(id="api-access-info")
+        yield Horizontal(Button(_("Security check"), id="api-doctor"), classes="devices-buttons")
+
+    def on_mount(self) -> None:
+        self.query_one("#api-roots", DataTable).add_column(_("Folder"))
+        self.refresh_roots()
+
+    def refresh_roots(self) -> None:
+        table = self.query_one("#api-roots", DataTable)
+        table.clear()
+        chosen = api_scope.roots(self.storage)
+        self._roots = [str(r) for r in chosen]
+        shown = chosen or api_scope.allowed_folders(self.storage)
+        for folder in shown:
+            table.add_row(Text(str(folder), style="" if chosen else "dim"))
+        if not shown:
+            table.add_row(Text(_("none yet — allow a folder below"), style="dim"))
+        self.query_one("#api-roots-state", Static).update(
+            Text(_("The app may start conversations in:"), style="bold") if chosen else
+            Text(_("No folder set: the app may use only the folders ccc already knows:"), style="bold"))
+        self.query_one("#api-root-remove", Button).disabled = not chosen
+
+    def _info(self, text: Text | str) -> None:
+        self.query_one("#api-access-info", Static).update(text)
+
+    def _add_root(self) -> None:
+        box = self.query_one("#api-root-input", Input)
+        if not box.value.strip():
+            self._info(Text(_("Fill in a folder first."), style="yellow"))
+            return
+        try:
+            path = api_scope.add_root(self.storage, box.value.strip())
+        except ValueError as exc:
+            self._info(Text(str(exc), style="red"))
+            return
+        box.value = ""
+        self.refresh_roots()
+        self._info(Text(_("Allowed: {path}").format(path=path), style="green"))
+
+    def _remove_root(self) -> None:
+        table = self.query_one("#api-roots", DataTable)
+        if not self._roots or table.cursor_row is None or table.cursor_row >= len(self._roots):
+            return
+        folder = self._roots[table.cursor_row]
+        api_scope.remove_root(self.storage, folder)
+        self.refresh_roots()
+        self._info(Text(_("No longer allowed: {path}").format(path=folder), style="green"))
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id != "api-skip":
+            return
+        event.stop()
+        wanted = event.value == "on"
+        if wanted == api_scope.skip_allowed(self.storage):
+            return
+        if not wanted:
+            api_scope.set_skip_allowed(self.storage, False)
+            self._info(Text(_("The app may start conversations that skip permission checks: {state}.").format(
+                state=_("no")), style="green"))
+            return
+
+        def answered(yes: bool | None) -> None:
+            if yes:
+                api_scope.set_skip_allowed(self.storage, True)
+                self._info(Text(_("The app may start conversations that skip permission checks: {state}.").format(
+                    state=_("yes")), style="yellow"))
+            else:
+                event.select.value = "off"
+
+        self.app.push_screen(ConfirmModal(
+            _("Skip permissions"),
+            _("Let the phone start conversations that skip every permission check? Whoever holds a signed-in "
+              "phone can then have Claude run any command on this computer without asking.")), answered)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        handler = {"api-root-add": self._add_root, "api-root-remove": self._remove_root,
+                   "api-doctor": lambda: self.app.push_screen(DoctorModal(self.storage))}.get(event.button.id or "")
+        if handler:
+            event.stop()
+            handler()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "api-root-input":
+            event.stop()
+            self._add_root()
+
+
+class DoctorModal(CccModal):
+    """`ccc api doctor` in a window: every finding of the security check-up with what to do."""
+
+    DEFAULT_CSS = MODAL_CSS.format(cls="DoctorModal") + """
+    DoctorModal > Container {
+        width: 110;
+        max-width: 95%;
+        height: auto;
+        max-height: 90%;
+    }
+    DoctorModal #doctor-scroll {
+        height: auto;
+        max-height: 30;
+        margin-bottom: 1;
+    }
+    DoctorModal .modal-buttons {
+        height: 3;
+    }
+    """
+
+    BINDINGS = [keymap.binding("window.cancel", "close", _("Close"))]
+    MARKS = {"ok": ("✓", "green"), "warn": ("!", "yellow"), "fail": ("✗", "bold red")}
+
+    def __init__(self, storage: Storage):
+        super().__init__()
+        self.storage = storage
+
+    def compose(self):
+        box = Container(
+            VerticalScroll(Static(Text(_("Checking…"), style="dim"), id="doctor-result"), id="doctor-scroll"),
+            Horizontal(Button(_("Close"), id="doctor-close", classes="modal-cancel"), classes="modal-buttons"),
+        )
+        box.border_title = _("Security check of the API")
+        yield box
+
+    def on_mount(self) -> None:
+        self._check()
+
+    @work(thread=True, exclusive=True)
+    def _check(self) -> None:
+        """It asks ss and tailscale (up to seconds each): not in the TUI's thread."""
+        from ccc import api_doctor
+
+        try:
+            checks = api_doctor.run_checks(self.storage, self.storage.db_path)
+        except Exception as exc:  # noqa: BLE001 - shown, not raised
+            self.app.call_from_thread(self._show, None, type(exc).__name__)
+            return
+        self.app.call_from_thread(self._show, checks, "")
+
+    def _show(self, checks, error: str) -> None:
+        result = self.query_one("#doctor-result", Static)
+        if checks is None:
+            result.update(Text(_("The check failed: {error}").format(error=error), style="red"))
+            return
+        lines = Text()
+        for check in checks:
+            mark, style = self.MARKS.get(check.level, ("?", ""))
+            lines.append(f"{mark} ", style=style)
+            lines.append(check.text + "\n")
+        result.update(lines)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.action_close()
+
+    def action_close(self) -> None:
+        self.dismiss(None)

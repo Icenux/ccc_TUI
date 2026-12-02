@@ -103,6 +103,8 @@ a jak volně ji smí appka založit, rozhoduje počítač — ne telefon:
   nespustíš `ccc api skip-permissions on` (`off` to vrátí). Do té doby je
   výchozí volba v appce *Manual*: schvaluješ v appce.
 
+Obojí je i v *Nastavení → Připojení a aktualizace → Co smí telefon*.
+
 ## Záznamy a poplachy
 
 Kdyby se token někdy zneužil, musíš to vidět a dozvědět se o tom. API
@@ -118,7 +120,7 @@ kód, požadavek se špatným tokenem, zařízení chce, co není povolené — 
 
 ## Zabezpečení spojení
 
-`ccc api doctor` zkontroluje všechno najednou a řekne, co udělat: API
+`ccc api doctor` (nebo *Bezpečnostní kontrola* v Nastavení) zkontroluje všechno najednou a řekne, co udělat: API
 poslouchá jen na tomto počítači (tailnet k němu vede přes
 `tailscale serve`), nic není na veřejném internetu (`tailscale funnel`),
 databáze je soukromá (práva 600 ve složce 700 — nastaví si je ccc samo),

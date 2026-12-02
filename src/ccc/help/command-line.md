@@ -64,6 +64,11 @@ Connect status line* (per account). Or put it in `~/.claude/settings.json` yours
 "statusLine": {"type": "command", "command": "ccc statusline"}
 ```
 
+Claude Code must find `ccc`: installed by `bin/install.sh` it isn't on your
+`PATH`, so write its full path (`<ccc's folder>/.venv/bin/ccc statusline`, the
+folder `bin/install.sh` ran from) — otherwise the status line stays silent and ccc
+never learns the figure. The button in Settings writes the full path itself.
+
 Already have a status line of your own? Hand it over, it gets the same input
 and what it prints is what Claude Code shows:
 

@@ -40,6 +40,9 @@ def add_root(storage, path: str) -> Path:
     real = _real(path)
     if not real.is_dir():
         raise ValueError(_("'{path}' is not an existing directory").format(path=path))
+    if too_wide(real):
+        raise ValueError(_("'{path}' is too wide: allowing it allows the whole account. "
+                           "Allow a project folder inside it instead, e.g. ~/projekty.").format(path=path))
     current = [str(r) for r in roots(storage)]
     if str(real) not in current:
         storage.set_setting(ROOTS_KEY, "\n".join(current + [str(real)]))
@@ -55,7 +58,7 @@ def remove_root(storage, path: str) -> bool:
     return True
 
 
-def _too_wide(folder: Path) -> bool:
+def too_wide(folder: Path) -> bool:
     """/ and the home folder (and anything above it): allowing those allows the whole account."""
     home = _real(Path.home())
     return folder == home or folder in home.parents
@@ -65,7 +68,7 @@ def allowed_folders(storage) -> list[Path]:
     """Where a conversation may be started: the roots; when none is set, the folders of the conversations ccc
     has — except / and ~ (a conversation once started there must not open everything beneath)."""
     explicit = roots(storage)
-    return explicit or sorted({f for f in (_real(q.project_path) for q in storage.list_queues()) if not _too_wide(f)})
+    return explicit or sorted({f for f in (_real(q.project_path) for q in storage.list_queues()) if not too_wide(f)})
 
 
 class FolderNotAllowed(ApiError):

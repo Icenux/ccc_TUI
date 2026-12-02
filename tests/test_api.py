@@ -16,7 +16,7 @@ from ccc.usage_api import ProUsage, WindowUsage
 def storage(tmp_path):
     # These tests are about the endpoints, so the scope (ccc.api_scope) is wide open; tests/test_api_scope.py closes it.
     opened = Storage(str(tmp_path / "ccc.db"))
-    api_scope.add_root(opened, "/")
+    opened.set_setting(api_scope.ROOTS_KEY, "/")  # add_root refuses "/" — set directly, as before it did
     api_scope.set_skip_allowed(opened, True)
     return opened
 

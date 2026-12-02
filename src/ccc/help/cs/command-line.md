@@ -64,6 +64,11 @@ ji ukáže u konverzace. Nejjednodušeji: *Nastavení → Účty → Napojit sta
 "statusLine": {"type": "command", "command": "ccc statusline"}
 ```
 
+Claude Code musí `ccc` najít: po instalaci přes `bin/install.sh` není v
+`PATH`, takže napiš plnou cestu (`<složka ccc>/.venv/bin/ccc statusline`,
+složka, ze které běžel `bin/install.sh`) — jinak stavový řádek mlčí a ccc se hodnotu nikdy
+nedozví. Tlačítko v Nastavení plnou cestu zapíše samo.
+
 Máš už vlastní stavový řádek? Předej ho dál, dostane stejný vstup a Claude Code
 ukáže to, co vypíše:
 

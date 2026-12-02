@@ -1970,4 +1970,14 @@ CS: dict[str, str] = {
     "Import a workflow template": "Import šablony workflow",
     "A template tells the agents what to do (and a check command runs in the project). Save it?":
         "Šablona říká agentům, co mají dělat (a kontrolní příkaz se spustí v projektu). Uložit ji?",
+    # --- follow-ups: auto-saving tabs, too wide folders, replacing a template ---
+    "This tab saves each change at once; other tabs have unsaved changes: Ctrl+S save  ·  Esc cancel":
+        "Tahle záložka ukládá každou změnu hned; jiné záložky mají neuložené změny: Ctrl+S uložit  ·  Esc zrušit",
+    "Changes on this tab are saved right away  ·  Esc close": "Změny na této záložce se ukládají hned  ·  Esc zavřít",
+    "'{path}' is too wide: allowing it allows the whole account. Allow a project folder inside it instead, e.g. ~/projekty.":
+        "„{path}“ je moc široká: povolit ji znamená povolit celý účet. Povol místo toho složku projektu v ní, např. ~/projekty.",
+    "It replaces your template “{name}”.": "Nahradí tvou šablonu „{name}“.",
+    "You already have a template called “{name}” — replace it (--replace) or pick another name (--name).":
+        "Šablonu „{name}“ už máš — nahraď ji (--replace), nebo zvol jiný název (--name).",
+    "replace your template of the same name": "nahradit tvou šablonu se stejným názvem",
 }

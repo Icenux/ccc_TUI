@@ -244,3 +244,11 @@ def test_control_characters_in_a_template_are_refused(text):
 def test_a_command_is_one_line_of_ascii(command):
     with pytest.raises(ValueError, match="one line of plain ASCII"):
         workflows.validate({"steps": [{"type": "code"}, {"type": "check", "command": command}]})
+
+
+def test_import_does_not_silently_replace_your_template(storage, tmp_path):
+    path = workflows.export_template(storage, "full", tmp_path)
+    assert workflows.import_template(storage, path, "mine") == "mine"
+    with pytest.raises(ValueError, match="already have"):
+        workflows.import_template(storage, path, "mine")
+    assert workflows.import_template(storage, path, "mine", replace=True) == "mine"

@@ -683,3 +683,42 @@ async def test_a_poll_read_before_a_sign_out_does_not_bring_the_device_back(tmp_
         panel._revoke()
         panel._polled(*stale)  # …and delivers after the sign-out
         assert panel.query_one("#devices-table", DataTable).row_count == 0
+
+
+@pytest.mark.asyncio
+async def test_tabs_that_save_at_once_say_so_and_have_just_close(tmp_path):
+    from textual.widgets import Button, TabbedContent
+
+    from ccc import updates
+    from ccc.prompt_presets import PromptPreset, load_prompt_presets
+
+    app = _app(tmp_path)
+    async with app.run_test(size=(130, 50)) as pilot:
+        settings = await _open_settings(pilot, app)
+        tabs = settings.query_one(TabbedContent)
+        hint = settings.query_one("#settings-footer-hint")
+        close, cancel, save = (settings.query_one(f"#settings-{b}", Button) for b in ("close", "cancel", "save"))
+        assert save.display and cancel.display and not close.display  # General: saved by Save
+        tabs.active = "settings-tab-connection"
+        await pilot.pause()
+        assert "saved right away" in str(hint.render()) and close.display and not save.display
+        settings.query_one("#settings-update-check", Select).value = "off"
+        await pilot.pause()
+        assert not updates.check_enabled(app.storage)  # no Save needed
+        # A preset prompt is stored at once too.
+        tabs.active = "settings-tab-presets"
+        await pilot.pause()
+        settings._prompt_presets.append(PromptPreset("go", "go on", True))
+        settings._save_prompt_presets(0)
+        assert [p.name for p in load_prompt_presets(app.storage)] == ["go"]
+        # A change on a tab that needs Save keeps Save / Cancel on the others.
+        tabs.active = "settings-tab-queues"
+        await pilot.pause()
+        settings.query_one("#settings-continue-text", Input).value = "keep going"
+        tabs.active = "settings-tab-accounts"
+        await pilot.pause()
+        assert "unsaved changes" in str(hint.render()) and save.display and not close.display
+        await pilot.press("escape")
+        await pilot.pause()
+        assert app.storage.get_setting("continue_text") != "keep going"
+        assert not updates.check_enabled(app.storage)

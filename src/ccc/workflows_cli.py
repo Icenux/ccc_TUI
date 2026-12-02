@@ -24,6 +24,7 @@ def add_parser(subparsers) -> None:
     imp.add_argument("--name", default=None)
     imp.add_argument("--yes", action="store_true",
                      help=_("save it — after reading what it tells the agents and what it runs"))
+    imp.add_argument("--replace", action="store_true", help=_("replace your template of the same name"))
     exp = sub.add_parser("export", help=_("Write a template to FOLDER/<name>.ccc-workflow.json"))
     exp.add_argument("template")
     exp.add_argument("folder")
@@ -86,7 +87,7 @@ def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int:
                 print(_("Not saved. A template tells the agents what to do (and a check command runs in the project) "
                         "— read the above; save it with --yes."))
                 return 1
-            name = workflows.import_template(storage, args.path, args.name, data)
+            name = workflows.import_template(storage, args.path, args.name, data, replace=args.replace)
             print(_("Template “{name}” saved.").format(name=name))
             return 0
         if command == "export":

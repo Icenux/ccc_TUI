@@ -219,16 +219,27 @@ def read_template(path: str | Path) -> tuple[dict, dict]:
     return data, validate(data)
 
 
-def import_template(storage, path: str | Path, name: str | None = None, data: dict | None = None) -> str:
+def import_name(path: str | Path, name: str | None, data) -> str:
+    """The name a template file is saved under: the one given, else its "name", else the file's."""
+    path = Path(path).expanduser()
+    return (name or (data.get("name") if isinstance(data, dict) else None) or path.name.removesuffix(EXPORT_SUFFIX)
+            .removesuffix(".json")).strip()
+
+
+def import_template(storage, path: str | Path, name: str | None = None, data: dict | None = None,
+                    replace: bool = False) -> str:
     """Save a template from a JSON file (ValueError when it isn't one).
     `ccc workflow import` reads it once, shows details() and passes the
-    same `data` here after --yes — the file can't change in between."""
+    same `data` here after --yes — the file can't change in between. One
+    of yours with the same name is replaced only with `replace`."""
     path = Path(path).expanduser()
     data = _read_json(path) if data is None else data
-    name = (name or (data.get("name") if isinstance(data, dict) else None) or path.name.removesuffix(EXPORT_SUFFIX)
-            .removesuffix(".json")).strip()
+    name = import_name(path, name, data)
     if not name or name in BUILT_IN:
         raise ValueError(_("Pick a name that isn't one of the built-in templates."))
+    if name in storage.workflow_templates() and not replace:
+        raise ValueError(_("You already have a template called “{name}” — replace it (--replace) or pick "
+                           "another name (--name).").format(name=name))
     storage.save_workflow_template(name, validate(data))
     return name
 

@@ -103,7 +103,8 @@ A conversation is Claude Code running as you in a folder, so the computer —
 not the phone — decides where and how freely the app may start one:
 
 - **Folders:** `ccc api roots --add ~/projekty` allows a folder and everything
-  inside it (`--remove` stops, no option lists). Until you set one, the app
+  inside it (`--remove` stops, no option lists). `~`, `/` and the folders
+  above your home are refused: that would be the whole account. Until you set one, the app
   may use only the folders ccc already has conversations in — it cannot
   walk to `~` or `/` (a conversation once started in `~` opens nothing). The check follows symlinks. It covers starting a
   conversation, prompting a live session, `GET /sessions` and `GET /mcp-servers`; a folder outside

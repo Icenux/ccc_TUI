@@ -5,12 +5,17 @@ Změň, co potřebuješ, a stiskni `Ctrl+S` (*Uložit*). `Esc` (*Zrušit*)
 změny zahodí. Tlačítka jako *Poslat testovací zprávu*, *Vypnout* nebo
 *Zálohovat hned* fungují okamžitě.
 
+Záložky **Účty**, **Předvolby** a **Připojení a aktualizace** ukládají
+každou změnu **hned** — mají jen *Zavřít* a dole to píšou (*Změny na této
+záložce se ukládají hned*). *Uložit* / *Zrušit* se tam ukážou, jen když
+má jiná záložka ještě neuložené změny.
+
 ![Nastavení](../../../../docs/screenshots/settings.png)
 
 ## Sekce
 
 Okno má záložku pro každý druh nastavení (přepínají se `←` `→` nebo
-klikem); *Uložit* použije všechny záložky najednou:
+klikem); *Uložit* použije všechny záložky, které neukládají hned:
 
 | Záložka | Sekce |
 |---|---|
@@ -58,7 +63,7 @@ v každé konverzaci přes `Alt+1` … `Alt+9`.
 - **Nastavení:** *Přednastavené prompty* → *Přidat* / *Upravit*:
   **název** (ukazuje se v liště), **prompt** a zaškrtávátko
   **„Text se odešle do konverzace“**. *Nahoru* / *Dolů* určují pořadí — první je `Alt+1`.
-  Nejvýš 9.
+  Nejvýš 9. Ukládá se hned.
 - **Použití:** stiskni klávesu, nebo klikni na předvolbu v liště.
   - Prompty `⏎` se hned **odešlou**.
   - Prompty `✎` se **vloží do pole pro zprávu** (nebo do vstupu Clauda),

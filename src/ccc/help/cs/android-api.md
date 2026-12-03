@@ -209,6 +209,7 @@ jen to, co platí pro obě strany.
 | `GET /notes/item?path=` | jedna poznámka s `content` a `version`; `POST` na stejné cestě ji změní `{"path", "content", "version"}` (`409`, když se od té `version` změnila), `DELETE` ji odstraní (soubor se přesune do vlastní složky ccc) |
 | `POST /notes` | vytvoří `{"path", "content"}`; `path` jsou složky a název končící na `.md` (`napady/api.md`), existující poznámka se nikdy nepřepíše (`409`). Vrátí `201` s poznámkou |
 | `POST /notes/rename` | `{"path", "to"}` |
+| `POST /notes/archive` | `{"path", "archived": true}` do archivu poznámek (mimo seznam, uložené v `archived-notes/`), `false` zpět; `GET /notes`, `GET` a `DELETE /notes/item` s `archived=1` pracují s archivovanými |
 | `GET /agent-options` | šablony (key, title, description, tools, model, prompt — v jazyce požadavku) a volby průvodce: `access` (co smí → nástroje), `effort` (→ model), povolené `models` |
 | `POST /agents/prompt` | `{"description", "access", "claude"}` → `{"prompt", "by"}`: stručná osnova, nebo s `"claude": true` instrukce napsané Claudem (jedno volání bez nástrojů, vždy jen jedno: `429`, když už jiné běží, `502` s důvodem, když Claude nemohl) |
 | `GET /mcp-servers?path=` | názvy MCP serverů nastavených pro složku (zaškrtnou se jako `mcp:<název>` v `options`, spolu s `mcp_select`) |

@@ -6,7 +6,8 @@ A note is addressed by its path inside that folder ("ideas/api.md"): segments of
 and `. _ - ( )`, none starting with a dot, ending in `.md`, at most MAX_DEPTH levels. Nothing leads out of
 the folder: a link in it is never followed, written or listed. Changing a note needs the `version` it was
 read with (size and modification time), so an edit made meanwhile on the other side is refused, not lost.
-A removed note moves to `deleted-notes/` next to the folder."""
+A removed note moves to `deleted-notes/` next to the folder; an archived one to `archived-notes/`
+(same path inside), out of the list until it is restored — like the Archive of conversations."""
 from __future__ import annotations
 
 import os
@@ -39,6 +40,37 @@ def notes_dir(db_path: str | Path) -> Path:
 
 def trash_dir(root: Path) -> Path:
     return root.parent / "deleted-notes"
+
+
+def archive_dir(root: Path) -> Path:
+    """Where archived notes are kept, each under its own path: a folder of notes like the notes' one, so
+    listing, reading and removing work on it the same way."""
+    return root.parent / "archived-notes"
+
+
+def _move(source_root: Path, target_root: Path, raw: object) -> str:
+    rel = clean_path(raw)
+    source, target = _locate(source_root, rel), _locate(target_root, rel)
+    if not source.is_file():
+        raise NoteError(MISSING, _("No such note."))
+    if target.exists():
+        raise NoteError(EXISTS, _("A note with this path already exists."))
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(source, target)
+    except OSError as error:
+        raise NoteError(BAD, _("Could not move the note: {error}").format(error=error.strerror or error)) from None
+    return rel
+
+
+def archive_note(root: Path, raw: object) -> dict:
+    """Into the archive (out of the list, kept as it is); the note as it is there."""
+    return read_note(archive_dir(root), _move(root, archive_dir(root), raw))
+
+
+def restore_note(root: Path, raw: object) -> dict:
+    """Back from the archive into the list."""
+    return read_note(root, _move(archive_dir(root), root, raw))
 
 
 def _valid_segment(segment: str) -> bool:

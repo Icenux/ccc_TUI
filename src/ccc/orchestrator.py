@@ -236,6 +236,16 @@ RESERVE_KEY = "usage_reserve"
 RESERVE_CHOICES = [50, 60, 70, 75, 80, 85, 90, 95]
 
 
+def usage_of(queue: Queue | None, force_refresh: bool = False):
+    """The usage limits of the account the conversation runs under — not of
+    the default one: an account at its limit must not stop the conversations
+    of another (ccc_android #79 follow-up). The default account is asked as
+    before."""
+    if queue is not None and queue.profile:
+        return get_pro_usage(force_refresh, profile=queue.profile)
+    return get_pro_usage(force_refresh)
+
+
 def usage_reserve(storage) -> int | None:
     """The user's usage reserve threshold in percent, or None when off."""
     raw = storage.get_setting(RESERVE_KEY)
@@ -388,7 +398,7 @@ class QueueRuntime:
                     await self._wait_for_wake_or_poll(min(remaining, POLL_INTERVAL_SECONDS))
                     continue
                 # Reset time reached: confirm with fresh usage figures.
-                until = exhausted_until(await asyncio.to_thread(get_pro_usage, True), datetime.now())
+                until = exhausted_until(await asyncio.to_thread(usage_of, queue, True), datetime.now())
                 if until is not None:
                     self._hold_for_limit(queue, until)
                     continue
@@ -417,7 +427,7 @@ class QueueRuntime:
             if queue.delivery_mode == DeliveryMode.HEADLESS or queue.delivery_mode.managed:
                 # Don't even start Claude while a limit window is used up —
                 # or above the reserve the user keeps for themselves.
-                usage = await asyncio.to_thread(get_pro_usage)
+                usage = await asyncio.to_thread(usage_of, queue)
                 until = exhausted_until(usage, datetime.now())
                 if until is not None:
                     self._hold_for_limit(queue, until)
@@ -598,7 +608,7 @@ class QueueRuntime:
                 # Claude had started on it — resume rather than repeat it.
                 self.storage.set_item_continue_on_retry(item.id, True)
             now = datetime.now()
-            retry_at = retry_time_after_rate_limit(await asyncio.to_thread(get_pro_usage, True), now)
+            retry_at = retry_time_after_rate_limit(await asyncio.to_thread(usage_of, queue, True), now)
             if retry_at is None:
                 retry_at = parse_reset_time(result.error_text or "")
             if retry_at is None:
@@ -737,7 +747,7 @@ class QueueRuntime:
             self.storage.add_queue_item_front(queue.id, text)
             now_dt = datetime.now()
             retry_at = retry_time_after_rate_limit(
-                await asyncio.to_thread(get_pro_usage, True), now_dt
+                await asyncio.to_thread(usage_of, queue, True), now_dt
             ) or parse_reset_time(limit_text or "", now_dt) or (now_dt + MANAGED_LIMIT_FALLBACK)
             self._hold_for_limit(queue, retry_at)
         self._managed_was_blocked = blocked

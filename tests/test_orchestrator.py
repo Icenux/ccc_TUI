@@ -1057,3 +1057,32 @@ async def test_runtime_survives_a_locked_database(tmp_path, monkeypatch):
     runtime._run = run
     await runtime._loop()
     assert calls["n"] == 2
+
+
+async def test_the_limit_of_another_account_does_not_hold_a_conversation(storage, project_dir, fast_poll, monkeypatch, tmp_path):
+    # The default account is used up, the conversation runs under "work", which is not: it must go on.
+    from ccc import profiles
+
+    profiles.add("work", str(tmp_path / "claude-work"))
+    reset = datetime.now().replace(microsecond=0) + timedelta(hours=20)
+    asked = []
+
+    def usage(force_refresh=False, profile=""):
+        asked.append(profile)
+        return _five_hour_usage(100 if profile == "" else 10, reset)
+
+    monkeypatch.setattr("ccc.orchestrator.get_pro_usage", usage)
+    sent = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None, **_):
+        sent.append(prompt)
+        return RunResult(status=RunStatus.SUCCESS)
+
+    queue = storage.create_queue("work", project_dir, "s-work", profile="work")
+    storage.add_queue_item(queue.id, "do work")
+    orch = Orchestrator(storage, run_fn=fake_run)
+    await orch.start_all()
+    assert await _until(lambda: sent == ["do work"])
+    await orch.stop_all()
+    assert storage.get_queue(queue.id).status != QueueStatus.WAITING_RETRY
+    assert "work" in asked and "" not in asked

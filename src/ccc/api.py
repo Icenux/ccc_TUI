@@ -79,7 +79,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from ccc import agents, goals, groups, i18n, launch_options, mcp_servers, overview, plugins, profiles, updates
+from ccc import agents, goals, groups, i18n, launch_options, mcp_servers, overview, plugins, profiles, statusline, updates
 from ccc.api_agents import AgentEndpoints
 from ccc.api_notes import NoteEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
@@ -239,6 +239,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/plugins", lambda ids, q, b: self.plugins()),
             ok(r"/launch-options", lambda ids, q, b: self.launch_options()),
             ok(r"/accounts", lambda ids, q, b: self.accounts()),
+            ok(r"/accounts/statusline", lambda ids, q, b: self.connect_statusline(b), "POST"),
             ok(r"/allowed-folders", lambda ids, q, b: self.allowed_folders()),
             ok(r"/launch-presets", lambda ids, q, b: self.launch_presets()),
             ok(r"/prompt-presets", lambda ids, q, b: self.prompt_presets()),
@@ -828,12 +829,35 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         from ccc.usage_api import account_plan
 
         # The plan as the account's login says (pro, max, … and the rate limit tier): Anthropic's, never assumed.
+        # statusline: whether its Claude Code reports the context fill to ccc (null: settings unreadable or
+        # not Claude Code) — without it a conversation shows no context.
         listed = [{"name": "", "label": "", "kind": profiles.KIND_CLAUDE,
-                   "color": profiles.color_hex("") or None, **account_plan("")}]
+                   "color": profiles.color_hex("") or None, **account_plan(""),
+                   "statusline": statusline.is_connected(profiles.default_config_dir())}]
         listed += [{"name": p.name, "label": p.name, "kind": p.kind, "color": profiles.color_hex(p.name) or None,
-                    **account_plan(p.name)}
+                    **account_plan(p.name),
+                    "statusline": None if p.is_command else statusline.is_connected(p.config_dir)}
                    for p in profiles.list_profiles()]
         return {"accounts": listed, "default": profiles.default_name()}
+
+    def connect_statusline(self, body: dict) -> dict:
+        """Connect ccc's status line in an account's Claude Code, as Settings →
+        Accounts does: the conversations under it then report how full their
+        context is. A status line of the user's own stays (handed over)."""
+        account = body.get("account", "")
+        if not isinstance(account, str):
+            raise ApiError(HTTPStatus.BAD_REQUEST, _("account must be a text."))
+        name = account.strip()
+        profile = profiles.get(name) if name else None
+        if name and profile is None:
+            raise ApiError(HTTPStatus.NOT_FOUND, _("No account '{name}'.").format(name=name))
+        if profile is not None and profile.is_command:
+            raise ApiError(HTTPStatus.BAD_REQUEST, _("This account isn't Claude Code."))
+        try:
+            statusline.connect(profile.config_dir if profile else profiles.default_config_dir())
+        except statusline.SetupError as error:
+            raise ApiError(HTTPStatus.CONFLICT, str(error)) from error
+        return {"account": name, "statusline": True}
 
     def allowed_folders(self) -> dict:
         """Where the app may start a conversation (ccc.api_scope): the folders

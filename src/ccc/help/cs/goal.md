@@ -4,7 +4,7 @@
 dokud to nezávislý recenzent nepotvrdí. Nemusíš kontrolovat každý pokus
 a psát „zkus to znovu“.
 
-Klávesa `g` v [Konverzacích](conversations.md) nebo v detailu fronty
+Klávesa `G` (Shift+g) v [Konverzacích](conversations.md) nebo v detailu fronty
 otevře okno **Cíl** vybrané konverzace.
 
 ## Zadání cíle

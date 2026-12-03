@@ -19,7 +19,7 @@ name the default keys.
 | `a` | Analytics |
 | `N` | New conversation |
 | `?` | This help |
-| `A` | Agents: helpers Claude Code can call |
+| `g` | Agents: helpers Claude Code can call |
 | `t` | Tasks & Routines: every waiting task, every routine |
 | `n` | Notes: Markdown files, shared with the Android app |
 | `T` | Tasks editor of the selected conversation (queue, schedule, pause, auto-continue) |
@@ -71,7 +71,7 @@ name the default keys.
 | `e` | Export the conversation as Markdown |
 | `b` | Subagents of the conversation: tree and timeline, prompt, steps, result (b or Esc back) |
 | `v` | Review its changes with a fresh reviewer (once or until it passes) |
-| `g` | Goal loop: rounds of work, check and review until the goal is met |
+| `G` | Goal loop: rounds of work, check and review until the goal is met |
 | `w` | Workflow: plan, approve, build, check, parallel reviews, arbiter |
 | `Ctrl+J` | New line in the message box (Shift+Enter where supported) |
 | `Alt+Enter` | Send the message right away, past the queue (Ctrl+Enter where supported) |
@@ -173,7 +173,7 @@ name the default keys.
 | `Ctrl+S` | Start the review |
 | `Esc` | Close |
 
-## Goal (g)
+## Goal (G)
 
 | Key | |
 |---|---|
@@ -216,7 +216,7 @@ name the default keys.
 |---|---|
 | `+` | Add a prompt (this queue's path prefilled) |
 | `v` | Review its changes with a fresh reviewer (once or until it passes) |
-| `g` | Goal loop: rounds of work, check and review until the goal is met |
+| `G` | Goal loop: rounds of work, check and review until the goal is met |
 | `w` | Workflow: plan, approve, build, check, parallel reviews, arbiter |
 | `r` | Blocked: run the failed task again / resume one paused at a limit |
 

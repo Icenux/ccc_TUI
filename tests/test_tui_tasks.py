@@ -165,7 +165,7 @@ async def test_reset_uses_usage_and_edit_can_clear_time(tmp_path, monkeypatch):
 
     reset_local = (datetime.now() + timedelta(hours=2)).replace(microsecond=0)
     usage = ProUsage(WindowUsage(50, reset_local.astimezone().astimezone(timezone.utc)), None, [])
-    monkeypatch.setattr("ccc.tui.tasks.get_pro_usage", lambda force_refresh=False: usage)
+    monkeypatch.setattr("ccc.orchestrator.get_pro_usage", lambda force_refresh=False, profile="": usage)
     storage, queue = _setup(tmp_path, "one")
     app = _host(TasksModal(storage, queue.id))
     async with app.run_test(size=(140, 40)) as pilot:

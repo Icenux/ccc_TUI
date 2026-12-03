@@ -276,3 +276,49 @@ def test_day_axis_labels_days_under_the_bars():
     narrow = day_axis(31, 40)  # too narrow for every day: thinned out
     assert narrow.startswith("1  4") and len(narrow) == 40
     assert day_axis(0, 40) == ""
+
+
+def test_gauges_are_the_limits_anthropic_lists_as_applying():
+    from datetime import datetime, timezone
+    from ccc.usage_api import Limit, ProUsage, WindowUsage
+
+    reset = datetime(2099, 1, 1, tzinfo=timezone.utc)
+    usage = ProUsage(WindowUsage(100.0, reset), None, [], limits=[
+        Limit("session", 0, None, active=False),
+        Limit("weekly_all", 6.4, reset, active=True),
+        Limit("weekly_scoped", 2, reset, active=True, model="Fable"),
+        Limit("weekly_scoped", 90, reset, active=False, model="Opus"),
+    ])
+    gauges = build_usage_gauges(usage)
+    # A plan without a 5-hour window shows none — even though an old field still says 100 %.
+    assert [(g.label, g.percentage) for g in gauges] == [("Weekly (all models)", 6.4), ("Weekly · Fable", 2)]
+
+
+@pytest.mark.asyncio
+async def test_analytics_shows_every_accounts_own_limits(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from textual.widgets import Static
+    from ccc import profiles
+    from ccc.usage_api import Limit, ProUsage
+
+    profiles.add("work", str(tmp_path / "claude-work"))
+    reset = datetime.now(timezone.utc) + timedelta(days=1)
+
+    def usage(force_refresh=False, profile=""):
+        percent = 100.0 if profile == "" else 7.0
+        return ProUsage(None, None, [], limits=[Limit("weekly_all", percent, reset, active=True)])
+
+    monkeypatch.setattr("ccc.tui.analytics.get_pro_usage", usage)
+    screen = AnalyticsScreen(Storage(tmp_path / "history.db"))
+
+    class _HostApp(App):
+        async def on_mount(self):
+            await self.push_screen(screen)
+
+    app = _HostApp()
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        await screen.refresh_pro_usage()
+        titles = [str(w.render()) for w in app.screen.query(".usage-account").results(Static)]
+        assert titles == ["account ccc was started with", "work"]
+        assert sorted(round(b.percentage * 100) for b in app.screen.query(ProgressBar)) == [7, 100]

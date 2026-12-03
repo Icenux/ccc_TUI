@@ -1,9 +1,16 @@
 # Usage limits & blocked queues
 
-Your Claude subscription has usage limits: a **5-hour** window and a
-**weekly** one. ccc reads your real usage — the same numbers as
-[Analytics](analytics.md) — and plans around them, so queued work never
-fails just because a limit ran out.
+Your Claude subscription has usage limits. Which ones — a **5-hour**
+window, a **weekly** one, one per model — depends on the plan (Pro, Max, …)
+and Anthropic may change them. ccc does not assume any: it reads the
+limits Anthropic reports for the account — which exist, which apply now,
+how full they are, when they reset, and whether usage credits carry the
+account on past them — and plans around those, so queued work never fails
+just because a limit ran out. The numbers are the same as in
+[Analytics](analytics.md).
+
+Every [account](settings.md) has its own limits: a conversation waits only
+for the limits of the account it runs under, never for another one's.
 
 ## When a limit runs out
 

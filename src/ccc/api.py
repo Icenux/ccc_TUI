@@ -232,7 +232,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/permissions/(\d+)", lambda ids, q, b: self.decide(*ids, b), "POST"),
             ok(r"/search", lambda ids, q, b: self.search(q.get("q", ""))),
             ok(r"/waiting", lambda ids, q, b: self.waiting()),
-            ok(r"/usage", lambda ids, q, b: self.usage()),
+            ok(r"/usage", lambda ids, q, b: self.usage(q.get("account"))),
             ok(r"/projects", lambda ids, q, b: self.projects()),
             ok(r"/sessions", lambda ids, q, b: self.sessions(q.get("path", ""))),
             ok(r"/mcp-servers", lambda ids, q, b: self.mcp_servers(q.get("path", ""))),
@@ -545,7 +545,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         text = text_of(body, "text").strip()
         if not text:
             raise ApiError(HTTPStatus.BAD_REQUEST, _("The task is empty."))
-        item = self.storage.add_queue_item(queue_id, text, not_before=self._when(body))
+        item = self.storage.add_queue_item(queue_id, text, not_before=self._when(body, queue_id))
         return {"id": item.id, "text": item.prompt_text, "not_before": iso(item.not_before)}
 
     def edit_task(self, item_id: int, body: dict) -> dict:
@@ -557,7 +557,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                 raise ApiError(HTTPStatus.BAD_REQUEST, _("The task is empty."))
             self.storage.update_item_text(item.id, text)
         if "when" in body:
-            self.storage.update_item_schedule(item.id, self._when(body))
+            self.storage.update_item_schedule(item.id, self._when(body, item.queue_id))
         return self.tasks(item.queue_id)
 
     def remove_task(self, item_id: int) -> dict:
@@ -593,19 +593,17 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             raise ApiError(HTTPStatus.CONFLICT, _("This task has already started."))
         return item
 
-    @staticmethod
-    def _when(body: dict) -> datetime | None:
-        from ccc.limits import RESET_BUFFER
+    def _when(self, body: dict, queue_id: int) -> datetime | None:
+        from ccc.limits import next_reset
         from ccc.schedule import parse_when
 
         text = text_of(body, "when")
         reset_at = None
         if text.strip().lower() == "reset":
-            from ccc.usage_api import get_pro_usage
+            # The next reset of the account the conversation runs under, by its own limits.
+            from ccc.orchestrator import usage_of
 
-            usage = get_pro_usage()
-            if usage is not None and usage.five_hour is not None:
-                reset_at = usage.five_hour.resets_at.astimezone().replace(tzinfo=None) + RESET_BUFFER
+            reset_at = next_reset(usage_of(self.storage.find_queue(queue_id)), datetime.now())
         try:
             return parse_when(text, datetime.now(), reset_at=reset_at)
         except ValueError as exc:
@@ -727,10 +725,17 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         self.storage.decide_permission_request(request.id, allow=decision != "deny")
         return {"id": request.id, "decision": decision}
 
-    def usage(self) -> dict | None:
-        from ccc.usage_api import get_pro_usage
+    def usage(self, account: str | None = None) -> dict | None:
+        """The usage limits of an account (`account` left out: the default one
+        of new conversations, ★), as Anthropic reports them: its plan, every
+        limit with whether it applies now, and whether usage credits carry it
+        on past them. The windows stay for older apps."""
+        from ccc.usage_api import account_plan, get_pro_usage
 
-        usage = get_pro_usage()
+        name = profiles.default_name() if account is None else account.strip()
+        if name and profiles.get(name) is None:
+            raise ApiError(HTTPStatus.NOT_FOUND, _("No account '{name}'.").format(name=name))
+        usage = get_pro_usage(profile=name) if name else get_pro_usage()
         if usage is None:
             return None
 
@@ -738,12 +743,20 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             return {"percent": w.utilization_pct, "resets_at": iso(w.resets_at)} if w else None
 
         return {
+            "account": name,
+            **account_plan(name),
             "five_hour": window(usage.five_hour),
             "seven_day": window(usage.seven_day),
             "per_model": [
                 {"model": m.model, "percent": m.utilization_pct, "resets_at": iso(m.resets_at)}
                 for m in usage.per_model
             ],
+            "limits": [
+                {"kind": x.kind, "percent": x.percent, "resets_at": iso(x.resets_at), "active": x.active,
+                 "severity": x.severity, "model": x.model or None}
+                for x in usage.limits
+            ],
+            "credits": usage.credits,
         }
 
     def projects(self) -> list[str]:
@@ -812,9 +825,13 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         started with), then the added ones; each with its colour (#362).
         `default` is the one preselected (★). Adding an account stays on the
         computer: it needs a login there."""
+        from ccc.usage_api import account_plan
+
+        # The plan as the account's login says (pro, max, … and the rate limit tier): Anthropic's, never assumed.
         listed = [{"name": "", "label": "", "kind": profiles.KIND_CLAUDE,
-                   "color": profiles.color_hex("") or None}]
-        listed += [{"name": p.name, "label": p.name, "kind": p.kind, "color": profiles.color_hex(p.name) or None}
+                   "color": profiles.color_hex("") or None, **account_plan("")}]
+        listed += [{"name": p.name, "label": p.name, "kind": p.kind, "color": profiles.color_hex(p.name) or None,
+                    **account_plan(p.name)}
                    for p in profiles.list_profiles()]
         return {"accounts": listed, "default": profiles.default_name()}
 

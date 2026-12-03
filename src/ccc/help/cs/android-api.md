@@ -198,7 +198,7 @@ jen to, co platí pro obě strany.
 | `POST /conversations/{id}/terminal` | do jejího Claude Code: `{"paste", "submit"}` text jako jedno vložení (potom Enter, pokud `submit` není false), `{"keys": […]}` klávesy (Enter, Escape, Tab, BTab, šipky, Home, End, PageUp, PageDown, BSpace, Space, C-c, C-d, C-l, C-o, C-r, C-t, C-u), `{"type": "y"}` pár znaků |
 | `POST /backup` | zálohovat databázi hned |
 | `GET /launch-options` | volby, se kterými jde konverzace založit (klíče a popisky); `color` skupiny (`#rrggbb`, `null` = žádná) je barva jejího nadpisu v okně Nová konverzace |
-| `GET /accounts` | účty Claude, pod kterými může konverzace běžet: `accounts` (`name` — `""` je účet, se kterým byl spuštěn ccc —, `label`, `kind` `claude` \| `command`, `color` `#rrggbb` nebo `null`) a `default`, předvybraný účet; účty se přidávají na počítači |
+| `GET /accounts` | účty Claude, pod kterými může konverzace běžet: `accounts` (`name` — `""` je účet, se kterým byl spuštěn ccc —, `label`, `kind` `claude` \| `command`, `color` `#rrggbb` nebo `null`, `plan` a `tier` z přihlášení účtu, např. `max`, `default_claude_max_20x` — prázdné, když nejsou známé) a `default`, předvybraný účet; účty se přidávají na počítači |
 | `GET /allowed-folders` | `{folders, roots}`: kde smí aplikace založit konverzaci (tyto složky a vše v nich); `roots` false = žádné nejsou nastavené, jsou to složky, kde už ccc má konverzace |
 | `GET /projects` | naposledy použité složky |
 | `GET /plugins` | `{installed, enabled}`: id nainstalovaných pluginů Claude Code a těch zapnutých ve výchozím stavu (zaškrtnou se jako `plugin:<id>` v `options`, spolu s `plugins_select`) |
@@ -222,5 +222,5 @@ jen to, co platí pro obě strany.
 | `GET /waiting` | konverzace, které tě potřebují, nejnaléhavější první (Alt+N v ccc) |
 | `GET /permissions` | všechna čekající [schválení](approvals.md) |
 | `POST /permissions/{id}` | `{"decision": "allow" \| "always" \| "deny"}` |
-| `GET /usage` | [limity využití](limits.md) (null, když nejsou známé) |
+| `GET /usage?account=` | [limity využití](limits.md) účtu (vynechaný: výchozí účet nových konverzací; null, když nejsou známé), jak je hlásí Anthropic: `account`, `plan` a `tier` (z přihlášení účtu, např. `max`, `default_claude_max_20x`), `limits` (`kind`, `percent`, `resets_at`, `active` — jestli teď platí —, `severity`, `model` u limitu jednoho modelu) a `credits` (kredity nesou účet dál za limity); `five_hour`, `seven_day`, `per_model` jako dosud |
 | `GET /events` | Server-Sent Events: `changed` s `{"conversations": [id], "removed": [id]}`, kdykoli se nějaká změní |

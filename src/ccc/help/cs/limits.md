@@ -1,9 +1,15 @@
 # Limity využití a zablokované fronty
 
-Tvé předplatné Clauda má limity využití: **5hodinové** okno
-a **týdenní**. ccc čte tvé skutečné využití — stejná čísla jako
-[Analytika](analytics.md) — a plánuje podle nich, takže práce ve frontě
-nikdy neselže jen proto, že došel limit.
+Tvé předplatné Clauda má limity využití. Které — **5hodinové** okno,
+**týdenní**, limit jednoho modelu — záleží na tarifu (Pro, Max, …)
+a Anthropic je může měnit. ccc si žádné nedomýšlí: čte limity, které
+Anthropic pro účet hlásí — které existují, které teď platí, jak jsou plné,
+kdy se obnoví a jestli účet za nimi nesou dál kredity — a plánuje podle nich,
+takže práce ve frontě nikdy neselže jen proto, že došel limit. Čísla jsou
+stejná jako v [Analytice](analytics.md).
+
+Každý [účet](settings.md) má své limity: konverzace čeká jen na limity
+účtu, pod kterým běží, nikdy na limity jiného.
 
 ## Když dojde limit
 

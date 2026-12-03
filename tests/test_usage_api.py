@@ -1,6 +1,6 @@
 import json
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 from ccc import usage_api
 from ccc.usage_api import (
@@ -63,14 +63,14 @@ def test_parse_per_model_empty_when_nothing_populated():
 
 def test_get_pro_usage_no_token_returns_none(monkeypatch, tmp_path):
     monkeypatch.setattr(usage_api, "CACHE_PATH", tmp_path / "usage_cache.json")
-    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda: None)
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: None)
     assert get_pro_usage() is None
 
 
 def test_get_pro_usage_fetches_and_caches(monkeypatch, tmp_path):
     cache_path = tmp_path / "usage_cache.json"
     monkeypatch.setattr(usage_api, "CACHE_PATH", cache_path)
-    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda: "fake-token")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: "fake-token")
 
     calls = {"n": 0}
 
@@ -100,7 +100,7 @@ def test_get_pro_usage_fetches_and_caches(monkeypatch, tmp_path):
 def test_get_pro_usage_expired_cache_refetches(monkeypatch, tmp_path):
     cache_path = tmp_path / "usage_cache.json"
     monkeypatch.setattr(usage_api, "CACHE_PATH", cache_path)
-    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda: "fake-token")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: "fake-token")
     cache_path.write_text(
         json.dumps(
             {
@@ -130,7 +130,7 @@ def test_get_pro_usage_expired_cache_refetches(monkeypatch, tmp_path):
 def test_get_pro_usage_force_refresh_bypasses_cache(monkeypatch, tmp_path):
     cache_path = tmp_path / "usage_cache.json"
     monkeypatch.setattr(usage_api, "CACHE_PATH", cache_path)
-    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda: "fake-token")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: "fake-token")
     cache_path.write_text(
         json.dumps(
             {
@@ -167,9 +167,78 @@ def test_failed_live_query_falls_back_to_the_last_known_reset_times(tmp_path, mo
         "five_hour": {"utilization": 50, "resets_at": soon},
         "seven_day": {"utilization": 20, "resets_at": past}, "per_model": []}}))
     monkeypatch.setattr(usage_api, "CACHE_PATH", cache)
-    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda: "t")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: "t")
     monkeypatch.setattr(usage_api, "fetch_live_usage", lambda token: None)
 
     usage = usage_api.get_pro_usage()
 
     assert usage is not None and usage.five_hour is not None and usage.seven_day is None
+
+
+def test_every_account_has_its_own_login_and_cache(monkeypatch, tmp_path):
+    from ccc import profiles
+
+    monkeypatch.setattr(usage_api, "CACHE_PATH", tmp_path / "usage_cache.json")
+    monkeypatch.setattr(usage_api, "CREDENTIALS_PATH", tmp_path / "default" / ".credentials.json")
+    profiles.add("work", str(tmp_path / "work"))
+    read = []
+
+    def token(path=None):
+        read.append(path)
+        return "t"
+
+    monkeypatch.setattr(usage_api, "_read_oauth_token", token)
+    full = ProUsage(WindowUsage(100.0, datetime(2099, 1, 1, tzinfo=timezone.utc)), None, [])
+    monkeypatch.setattr(usage_api, "fetch_live_usage", lambda t: full)
+
+    get_pro_usage(profile="work")
+    get_pro_usage()
+
+    assert read == [tmp_path / "work" / ".credentials.json", tmp_path / "default" / ".credentials.json"]
+    assert (tmp_path / "usage_cache-work.json").exists() and (tmp_path / "usage_cache.json").exists()
+    # An account no longer listed runs as the default one.
+    assert usage_api._credentials_path("gone") == tmp_path / "default" / ".credentials.json"
+
+
+def test_anthropics_limits_credits_and_the_plan_are_read(monkeypatch, tmp_path):
+    from ccc.usage_api import _parse_credits, _parse_limits, account_plan
+
+    data = {
+        "limits": [
+            {"kind": "weekly_all", "percent": 100, "percent_precise": 99.6, "severity": "critical",
+             "resets_at": "2026-12-04T12:59:59+00:00", "scope": None, "is_active": True},
+            {"kind": "weekly_scoped", "percent": 2, "severity": "normal", "resets_at": "2026-12-04T21:59:59+00:00",
+             "scope": {"model": {"id": None, "display_name": "Fable"}}, "is_active": False},
+            {"kind": "session", "percent": 0, "resets_at": None, "is_active": False},
+        ],
+        "spend": {"enabled": False}, "extra_usage": {"is_enabled": False},
+    }
+    limits = _parse_limits(data)
+    assert [(x.kind, x.percent, x.active, x.model) for x in limits] == [
+        ("weekly_all", 99.6, True, ""), ("weekly_scoped", 2.0, False, "Fable"), ("session", 0.0, False, "")]
+    assert limits[2].resets_at is None
+    assert not _parse_credits(data)
+    assert _parse_credits({"spend": {"enabled": True}})
+    assert not _parse_credits({"extra_usage": {"is_enabled": True, "spend_limit_reached": True}})
+
+    creds = tmp_path / ".credentials.json"
+    creds.write_text(json.dumps({"claudeAiOauth": {"accessToken": "secret", "subscriptionType": "max",
+                                                   "rateLimitTier": "default_claude_max_20x"}}))
+    monkeypatch.setattr(usage_api, "CREDENTIALS_PATH", creds)
+    assert account_plan() == {"plan": "max", "tier": "default_claude_max_20x"}
+    monkeypatch.setattr(usage_api, "CREDENTIALS_PATH", tmp_path / "none.json")
+    assert account_plan() == {"plan": "", "tier": ""}
+
+
+def test_the_limits_survive_the_cache(monkeypatch, tmp_path):
+    from ccc.usage_api import Limit
+
+    monkeypatch.setattr(usage_api, "CACHE_PATH", tmp_path / "usage_cache.json")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: "t")
+    reset = datetime(2099, 1, 1, tzinfo=timezone.utc)
+    live = ProUsage(None, None, [], limits=[Limit("weekly_all", 100.0, reset, True, "critical")], credits=True)
+    monkeypatch.setattr(usage_api, "fetch_live_usage", lambda t: live)
+    get_pro_usage()
+    monkeypatch.setattr(usage_api, "fetch_live_usage", lambda t: None)
+    assert get_pro_usage() == live  # from the cache
+    assert get_pro_usage(force_refresh=True) == live  # the live query failed: the stale cache, limits kept

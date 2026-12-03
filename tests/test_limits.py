@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
-from ccc.limits import RESET_BUFFER, exhausted_until, retry_time_after_rate_limit
-from ccc.usage_api import ModelUsage, ProUsage, WindowUsage
+from ccc.limits import RESET_BUFFER, exhausted_until, next_reset, retry_time_after_rate_limit
+from ccc.usage_api import Limit, ModelUsage, ProUsage, WindowUsage
 
 NOW = datetime(2026, 10, 12, 14, 0)
 
@@ -64,3 +64,34 @@ def test_threshold_treats_window_above_reserve_as_exhausted():
     assert exhausted_until(usage, NOW) is None
     assert exhausted_until(usage, NOW, threshold=80) == reset + RESET_BUFFER
     assert exhausted_until(usage, NOW, threshold=90) is None
+
+
+def _listed(*limits, credits=False):
+    """Usage as Anthropic lists the limits (the windows say otherwise, to show they don't count then)."""
+    return ProUsage(five_hour=WindowUsage(100, _utc(NOW + timedelta(hours=9))), seven_day=None, per_model=[],
+                    limits=list(limits), credits=credits)
+
+
+def test_with_anthropics_list_only_its_active_limits_count():
+    reset = NOW + timedelta(days=1)
+    inactive = Limit("session", 100, _utc(NOW + timedelta(hours=2)), active=False)
+    weekly = Limit("weekly_all", 100, _utc(reset), active=True, severity="critical")
+    assert exhausted_until(_listed(inactive), NOW) is None
+    assert exhausted_until(_listed(inactive, weekly), NOW) == reset + RESET_BUFFER
+    # A model's own limit that Anthropic says does not apply (yet) holds nothing.
+    assert exhausted_until(_listed(Limit("weekly_scoped", 100, _utc(reset), active=False, model="Fable")), NOW) is None
+
+
+def test_usage_credits_carry_the_account_on_past_its_limit_but_the_reserve_still_counts():
+    weekly = Limit("weekly_all", 100, _utc(NOW + timedelta(days=1)), active=True)
+    assert exhausted_until(_listed(weekly, credits=True), NOW) is None
+    assert exhausted_until(_listed(weekly, credits=True), NOW, threshold=80) is not None
+
+
+def test_the_next_reset_is_the_accounts_own_not_a_fixed_window():
+    weekly = NOW + timedelta(days=1)
+    # A plan without a 5-hour window (only a weekly one): "reset" is the weekly reset.
+    assert next_reset(_listed(Limit("session", 0, None, active=False), Limit("weekly_all", 7, _utc(weekly), active=True)),
+                      NOW) == weekly + RESET_BUFFER
+    assert next_reset(_usage(five=(10, NOW + timedelta(hours=2)), week=(5, weekly)), NOW) == NOW + timedelta(hours=2) + RESET_BUFFER
+    assert next_reset(None, NOW) is None

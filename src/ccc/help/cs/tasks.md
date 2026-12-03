@@ -42,7 +42,7 @@ konverzace jako v poli pro zprávu — viz
 | *(nic)* | co nejdřív |
 | `23:00` | dnes ve 23:00 — zítra, pokud ten čas už minul |
 | `2026-11-02 08:30` | v tento den a čas |
-| `reset` | hned po příštím obnovení tvého 5hodinového limitu |
+| `reset` | hned po příštím obnovení limitů účtu konverzace (nejbližším z těch, které jeho tarif má) |
 
 Úkol naplánovaný na později **drží své místo** ve frontě, takže úkoly za
 ním čekají taky. Seznam úkolů má sloupec *Kdy* a řádek pod konverzací

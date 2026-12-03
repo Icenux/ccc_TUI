@@ -1086,3 +1086,17 @@ async def test_the_limit_of_another_account_does_not_hold_a_conversation(storage
     await orch.stop_all()
     assert storage.get_queue(queue.id).status != QueueStatus.WAITING_RETRY
     assert "work" in asked and "" not in asked
+
+
+async def test_a_wait_with_nothing_left_to_send_ends(storage, project_dir, fast_poll):
+    # The user removed the waiting tasks (or sent them past the queue): nothing to wait for any more.
+    queue = storage.create_queue("p", project_dir, "s1")
+    item = storage.add_queue_item(queue.id, "do work")
+    storage.update_queue_status(queue.id, QueueStatus.WAITING_RETRY, next_retry_at=datetime.now() + timedelta(days=1))
+    orch = Orchestrator(storage, run_fn=_limited_then_ok([]))
+    await orch.start_all()
+    await asyncio.sleep(0.1)
+    assert storage.get_queue(queue.id).status == QueueStatus.WAITING_RETRY  # still something to send: it waits
+    storage.skip_item(item.id)  # what removing it in the app does
+    assert await _until(lambda: storage.get_queue(queue.id).status == QueueStatus.IDLE)
+    await orch.stop_all()

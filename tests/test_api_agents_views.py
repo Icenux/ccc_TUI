@@ -195,7 +195,7 @@ def test_terminal_of_an_interactive_conversation(storage, tmp_path, monkeypatch)
     monkeypatch.setattr(managed_sessions, "screen", lambda queue_id: managed_sessions.Screen("> hi", 80, 24, 4, 0))
     monkeypatch.setattr(managed_sessions, "press", lambda queue_id, keys: pressed.append(keys) or DeliveryResult(True))
     monkeypatch.setattr(managed_sessions, "paste_and_submit",
-                        lambda queue_id, text, submit=True: pasted.append((text, submit)) or DeliveryResult(True))
+                        lambda queue_id, text, submit=True, now=False: pasted.append((text, submit)) or DeliveryResult(True))
     endpoint = api.Api(storage)
 
     assert endpoint.route("GET", f"/api/v1/conversations/{q.id}/terminal", {}, {})[1]["screen"] == "> hi"

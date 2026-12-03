@@ -47,3 +47,14 @@ def test_paste_without_submit_sends_no_enter(monkeypatch):
                         __import__("subprocess").CompletedProcess(args, 0, "", ""))
     managed_sessions.paste_and_submit(3, "x", submit=False)
     assert [c[0] for c in calls] == ["load-buffer", "paste-buffer"]
+
+
+def test_send_now_presses_claude_codes_send_now_instead_of_enter(monkeypatch):
+    # Enter while Claude works only queues the message in Claude Code; its "send now" (chat:sendNow,
+    # Ctrl+X Ctrl+S) makes Claude look at it at once.
+    calls = []
+    monkeypatch.setattr(managed_sessions, "_tmux", lambda *args, input_text=None: calls.append(args) or
+                        __import__("subprocess").CompletedProcess(args, 0, "", ""))
+    managed_sessions.paste_and_submit(3, "x", now=True)
+    assert [c[0] for c in calls] == ["load-buffer", "paste-buffer", "send-keys"]
+    assert calls[-1][-2:] == ("C-x", "C-s") and "Enter" not in calls[-1]

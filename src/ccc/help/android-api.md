@@ -207,7 +207,7 @@ settings it shows are the ones that apply to both sides.
 | `POST /conversations/{id}/terminal` | into its Claude Code: `{"paste", "submit"}` text as one paste (Enter after it unless `submit` is false), `{"keys": […]}` keys (Enter, Escape, Tab, BTab, arrows, Home, End, PageUp, PageDown, BSpace, Space, C-c, C-d, C-l, C-o, C-r, C-t, C-u), `{"type": "y"}` a few characters |
 | `POST /backup` | back the database up now |
 | `GET /launch-options` | the options a conversation can be started with (keys and labels); each group's `color` (`#rrggbb`, `null` = none) is its title's colour in the New conversation window |
-| `GET /accounts` | the Claude accounts a conversation can run under: `accounts` (`name` — `""` is the one ccc was started with —, `label`, `kind` `claude` \| `command`, `color` `#rrggbb` or `null`) and `default`, the one preselected; accounts are added on the computer |
+| `GET /accounts` | the Claude accounts a conversation can run under: `accounts` (`name` — `""` is the one ccc was started with —, `label`, `kind` `claude` \| `command`, `color` `#rrggbb` or `null`, `plan` and `tier` from its login, e.g. `max`, `default_claude_max_20x` — empty when unknown) and `default`, the one preselected; accounts are added on the computer |
 | `GET /allowed-folders` | `{folders, roots}`: where the app may start a conversation (those folders and everything inside them); `roots` false = none set, the folders are those ccc has conversations in |
 | `GET /projects` | recently used folders |
 | `GET /plugins` | `{installed, enabled}`: ids of installed Claude Code plugins and those on by default (tick them as `plugin:<id>` in `options`, together with `plugins_select`) |
@@ -231,5 +231,5 @@ settings it shows are the ones that apply to both sides.
 | `GET /waiting` | conversations that need you, most urgent first (Alt+N in ccc) |
 | `GET /permissions` | every [approval](approvals.md) waiting |
 | `POST /permissions/{id}` | `{"decision": "allow" \| "always" \| "deny"}` |
-| `GET /usage` | the [usage limits](limits.md) (null when unknown) |
+| `GET /usage?account=` | the [usage limits](limits.md) of an account (left out: the default one of new conversations; null when unknown), as Anthropic reports them: `account`, `plan` and `tier` (from its login, e.g. `max`, `default_claude_max_20x`), `limits` (`kind`, `percent`, `resets_at`, `active` — whether it applies now —, `severity`, `model` for a single model's limit) and `credits` (usage credits carry it on past them); `five_hour`, `seven_day`, `per_model` as before |
 | `GET /events` | Server-Sent Events: `changed` with `{"conversations": [ids], "removed": [ids]}` whenever one changes |

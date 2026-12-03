@@ -198,3 +198,47 @@ def test_every_account_has_its_own_login_and_cache(monkeypatch, tmp_path):
     assert (tmp_path / "usage_cache-work.json").exists() and (tmp_path / "usage_cache.json").exists()
     # An account no longer listed runs as the default one.
     assert usage_api._credentials_path("gone") == tmp_path / "default" / ".credentials.json"
+
+
+def test_anthropics_limits_credits_and_the_plan_are_read(monkeypatch, tmp_path):
+    from ccc.usage_api import _parse_credits, _parse_limits, account_plan
+
+    data = {
+        "limits": [
+            {"kind": "weekly_all", "percent": 100, "percent_precise": 99.6, "severity": "critical",
+             "resets_at": "2026-12-04T12:59:59+00:00", "scope": None, "is_active": True},
+            {"kind": "weekly_scoped", "percent": 2, "severity": "normal", "resets_at": "2026-12-04T21:59:59+00:00",
+             "scope": {"model": {"id": None, "display_name": "Fable"}}, "is_active": False},
+            {"kind": "session", "percent": 0, "resets_at": None, "is_active": False},
+        ],
+        "spend": {"enabled": False}, "extra_usage": {"is_enabled": False},
+    }
+    limits = _parse_limits(data)
+    assert [(x.kind, x.percent, x.active, x.model) for x in limits] == [
+        ("weekly_all", 99.6, True, ""), ("weekly_scoped", 2.0, False, "Fable"), ("session", 0.0, False, "")]
+    assert limits[2].resets_at is None
+    assert not _parse_credits(data)
+    assert _parse_credits({"spend": {"enabled": True}})
+    assert not _parse_credits({"extra_usage": {"is_enabled": True, "spend_limit_reached": True}})
+
+    creds = tmp_path / ".credentials.json"
+    creds.write_text(json.dumps({"claudeAiOauth": {"accessToken": "secret", "subscriptionType": "max",
+                                                   "rateLimitTier": "default_claude_max_20x"}}))
+    monkeypatch.setattr(usage_api, "CREDENTIALS_PATH", creds)
+    assert account_plan() == {"plan": "max", "tier": "default_claude_max_20x"}
+    monkeypatch.setattr(usage_api, "CREDENTIALS_PATH", tmp_path / "none.json")
+    assert account_plan() == {"plan": "", "tier": ""}
+
+
+def test_the_limits_survive_the_cache(monkeypatch, tmp_path):
+    from ccc.usage_api import Limit
+
+    monkeypatch.setattr(usage_api, "CACHE_PATH", tmp_path / "usage_cache.json")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: "t")
+    reset = datetime(2099, 1, 1, tzinfo=timezone.utc)
+    live = ProUsage(None, None, [], limits=[Limit("weekly_all", 100.0, reset, True, "critical")], credits=True)
+    monkeypatch.setattr(usage_api, "fetch_live_usage", lambda t: live)
+    get_pro_usage()
+    monkeypatch.setattr(usage_api, "fetch_live_usage", lambda t: None)
+    assert get_pro_usage() == live  # from the cache
+    assert get_pro_usage(force_refresh=True) == live  # the live query failed: the stale cache, limits kept

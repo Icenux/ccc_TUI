@@ -258,8 +258,9 @@ def test_usage(storage, monkeypatch):
 
     usage = api.Api(storage).usage()
 
-    assert usage == {"five_hour": {"percent": 64.0, "resets_at": resets.isoformat()},
-                     "seven_day": None, "per_model": []}
+    # The windows stay as they were for older apps; the rest is new.
+    assert usage == {"account": "", "plan": "", "tier": "", "five_hour": {"percent": 64.0, "resets_at": resets.isoformat()},
+                     "seven_day": None, "per_model": [], "limits": [], "credits": False}
 
 
 def test_changes_name_the_conversations_that_changed(storage, tmp_path, projects):
@@ -1059,8 +1060,11 @@ def test_accounts_list_the_inherited_one_and_the_added_ones_with_their_colours(s
     from ccc import profiles
 
     assert api.Api(storage).accounts() == {
-        "accounts": [{"name": "", "label": "", "kind": "claude", "color": None}], "default": ""}
+        "accounts": [{"name": "", "label": "", "kind": "claude", "color": None, "plan": "", "tier": ""}], "default": ""}
     profiles.add("work", str(tmp_path / "claude-work"))
+    (tmp_path / "claude-work").mkdir(exist_ok=True)
+    (tmp_path / "claude-work" / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {
+        "accessToken": "secret", "subscriptionType": "max", "rateLimitTier": "default_claude_max_20x"}}))
     profiles.set_color("work", "green")
     profiles.set_color("", "blue")
     profiles.set_default("work")
@@ -1069,8 +1073,9 @@ def test_accounts_list_the_inherited_one_and_the_added_ones_with_their_colours(s
 
     assert result["default"] == "work"
     assert result["accounts"] == [
-        {"name": "", "label": "", "kind": "claude", "color": "#5f87ff"},
-        {"name": "work", "label": "work", "kind": "claude", "color": "#5fd75f"},
+        {"name": "", "label": "", "kind": "claude", "color": "#5f87ff", "plan": "", "tier": ""},
+        {"name": "work", "label": "work", "kind": "claude", "color": "#5fd75f", "plan": "max",
+         "tier": "default_claude_max_20x"},
     ]
 
 
@@ -1090,3 +1095,27 @@ def test_create_runs_under_the_chosen_account(storage, tmp_path):
         with pytest.raises(api.ApiError) as error:
             endpoint.create({**body, "account": bad})
         assert error.value.status == 400
+
+
+def test_usage_is_the_accounts_own_as_anthropic_reports_it(storage, tmp_path, monkeypatch):
+    from ccc import profiles
+    from ccc.usage_api import Limit
+
+    profiles.add("work", str(tmp_path / "claude-work"))
+    resets = datetime(2026, 12, 4, 21, 59, tzinfo=timezone.utc)
+    asked = []
+
+    def usage(force_refresh=False, profile=""):
+        asked.append(profile)
+        return ProUsage(None, WindowUsage(7.0, resets), [], [Limit("weekly_all", 6.4, resets, True, "normal")])
+
+    monkeypatch.setattr("ccc.usage_api.get_pro_usage", usage)
+    result = api.Api(storage).usage("work")
+
+    assert asked == ["work"]
+    assert result["account"] == "work" and result["five_hour"] is None and result["credits"] is False
+    assert result["limits"] == [{"kind": "weekly_all", "percent": 6.4, "resets_at": resets.isoformat(),
+                                 "active": True, "severity": "normal", "model": None}]
+    with pytest.raises(api.ApiError) as error:
+        api.Api(storage).usage("gone")
+    assert error.value.status == 404

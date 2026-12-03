@@ -15,9 +15,9 @@ from ccc.i18n import N_, _
 from ccc.storage import Storage
 from ccc.token_stats import month_bounds, month_stats, shift_month
 from ccc.tui.layout import SidebarScreen, panel
-from ccc.usage_api import ProUsage, get_pro_usage
+from ccc.usage_api import ProUsage, account_plan, get_pro_usage
 
-UNAVAILABLE_TEXT = N_("Claude Pro usage: unavailable (offline, or not logged in via claude.ai OAuth)")
+UNAVAILABLE_TEXT = N_("Claude usage: unavailable (offline, or not logged in via claude.ai OAuth)")
 
 
 @dataclass
@@ -40,13 +40,26 @@ def _format_reset(dt: datetime) -> str:
     return f"{clock}, " + _("in {span}").format(span=span)
 
 
+# Names of the kinds of limit Anthropic lists; a kind not named here shows as Anthropic calls it.
+LIMIT_LABELS = {"session": N_("5-hour"), "weekly_all": N_("Weekly (all models)")}
+
+
+def _limit_label(limit) -> str:
+    if limit.model:
+        return _("Weekly · {model}").format(model=limit.model) if limit.kind.startswith("weekly") else limit.model
+    return _(LIMIT_LABELS[limit.kind]) if limit.kind in LIMIT_LABELS else limit.kind.replace("_", " ")
+
+
 def build_usage_gauges(usage: ProUsage | None) -> list[UsageGauge]:
-    """One gauge per limit window the account actually exposes: always
-    5-hour + weekly (combined across models), plus one more per model IF
-    the plan populates model-scoped weekly limits (most Pro accounts
-    don't — see usage_api.KNOWN_MODEL_KEYS)."""
+    """One gauge per limit the account has: the ones Anthropic lists as
+    applying now (which ones depends on the plan — a 5-hour window, a weekly
+    one, one per model — and may change, so none is assumed). Without
+    Anthropic's list: the windows it reports."""
     if usage is None:
         return []
+    if usage.limits:
+        return [UsageGauge(_limit_label(x), x.percent, _format_reset(x.resets_at) if x.resets_at else "")
+                for x in usage.limits if x.active]
     gauges = []
     if usage.five_hour:
         gauges.append(UsageGauge(_("5-hour"), usage.five_hour.utilization_pct, _format_reset(usage.five_hour.resets_at)))
@@ -152,7 +165,7 @@ class AnalyticsScreen(SidebarScreen):
 
     def compose_main(self):
         yield VerticalScroll(
-            panel(Container(id="pro-usage-gauges"), title=_("Claude Pro usage (account limits)")),
+            panel(Container(id="pro-usage-gauges"), title=_("Claude usage (account limits)")),
             panel(
                 Sparkline([], id="tokens-sparkline"),
                 Static(id="tokens-day-axis"),
@@ -183,17 +196,37 @@ class AnalyticsScreen(SidebarScreen):
         summary.update(_("Total time blocked on rate limits: [b]{minutes} min[/b]").format(minutes=f"{blocked_seconds / 60:.1f}"))
 
     async def refresh_pro_usage(self) -> None:
-        usage = await asyncio.to_thread(get_pro_usage)
+        """Every Claude account's own limits: the one ccc was started with and
+        each added one (Settings → Accounts) — a conversation waits only for
+        its own account's."""
+        from ccc import profiles
+
+        named = [p.name for p in profiles.list_profiles() if not p.is_command]
+        accounts = [("", await asyncio.to_thread(get_pro_usage))]
+        for name in named:
+            accounts.append((name, await asyncio.to_thread(get_pro_usage, False, name)))
         container = self.query_one("#pro-usage-gauges", Container)
         await container.remove_children()
 
-        gauges = build_usage_gauges(usage)
-        if not gauges:
+        shown = False
+        for name, usage in accounts:
+            gauges = build_usage_gauges(usage)
+            if named:
+                plan = (await asyncio.to_thread(account_plan, name))["plan"]
+                title = name or _("account ccc was started with")
+                await container.mount(Static(Text(f"{title} · {plan}" if plan else title, style="bold " + (
+                    profiles.color_hex(name) or "")), classes="usage-account"))
+            if not gauges:
+                if named:
+                    await container.mount(Static(_(UNAVAILABLE_TEXT), classes="muted"))
+                continue
+            shown = True
+            for gauge in gauges:
+                await self._mount_gauge_row(container, gauge.label, gauge.percentage,
+                                            _("resets {time}").format(time=gauge.reset_text) if gauge.reset_text else "")
+        if not shown and not named:
             await container.mount(Static(_(UNAVAILABLE_TEXT)))
             return
-
-        for gauge in gauges:
-            await self._mount_gauge_row(container, gauge.label, gauge.percentage, _("resets {time}").format(time=gauge.reset_text))
 
         from ccc.orchestrator import usage_reserve
 

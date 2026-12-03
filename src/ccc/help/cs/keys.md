@@ -19,7 +19,7 @@ uvádějí výchozí klávesy.
 | `a` | Analytika |
 | `N` | Nová konverzace |
 | `?` | Tato nápověda |
-| `A` | Agenti: pomocníci, které Claude Code umí zavolat |
+| `g` | Agenti: pomocníci, které Claude Code umí zavolat |
 | `t` | Úkoly a routiny: všechny čekající úkoly, všechny routiny |
 | `n` | Poznámky: soubory Markdown sdílené s Androidem |
 | `T` | Editor úkolů vybrané konverzace (fronta, plán, pauza, automatické pokračování) |
@@ -71,7 +71,7 @@ uvádějí výchozí klávesy.
 | `e` | Exportovat konverzaci jako Markdown |
 | `b` | Subagenti konverzace: strom a časová osa, zadání, kroky, výsledek (b nebo Esc zpět) |
 | `v` | Nechat její změny zkontrolovat nezávislým recenzentem (jednou, nebo dokud neprojde) |
-| `g` | Smyčka k cíli: kola práce, kontroly a recenze, dokud není cíl splněný |
+| `G` | Smyčka k cíli: kola práce, kontroly a recenze, dokud není cíl splněný |
 | `w` | Workflow: plán, schválení, stavba, kontrola, paralelní recenze, rozhodčí |
 | `Ctrl+J` | Nový řádek v poli pro zprávu (Shift+Enter, kde funguje) |
 | `Alt+Enter` | Odeslat zprávu ihned, mimo frontu (Ctrl+Enter, kde to terminál umí) |
@@ -173,7 +173,7 @@ uvádějí výchozí klávesy.
 | `Ctrl+S` | Spustit recenzi |
 | `Esc` | Zavřít |
 
-## Cíl (g)
+## Cíl (G)
 
 | Klávesa | |
 |---|---|
@@ -216,7 +216,7 @@ uvádějí výchozí klávesy.
 |---|---|
 | `+` | Přidat prompt (s předvyplněnou cestou této fronty) |
 | `v` | Nechat její změny zkontrolovat nezávislým recenzentem (jednou, nebo dokud neprojde) |
-| `g` | Smyčka k cíli: kola práce, kontroly a recenze, dokud není cíl splněný |
+| `G` | Smyčka k cíli: kola práce, kontroly a recenze, dokud není cíl splněný |
 | `w` | Workflow: plán, schválení, stavba, kontrola, paralelní recenze, rozhodčí |
 | `r` | Zablokovaná: znovu spustit selhaný úkol / pokračovat po pauze na limitu |
 

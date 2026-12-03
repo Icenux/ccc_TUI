@@ -1159,7 +1159,7 @@ CS: dict[str, str] = {
         "Popiš cíl — dost konkrétně, aby se dal ověřit, např. „vypršelé tokeny se odmítají a test to dokazuje“.",
     "Give a conversation a goal (the daemon runs the rounds)": "Dát konverzaci cíl (kola spouští daemon)",
     "Goal": "Cíl",
-    "Goal (g)": "Cíl (g)",
+    "Goal (G)": "Cíl (G)",
     "Goal loop": "Smyčka k cíli",
     "Goal loop: rounds of work, check and review until the goal is met":
         "Smyčka k cíli: kola práce, kontroly a recenze, dokud není cíl splněný",

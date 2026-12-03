@@ -212,7 +212,7 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("window.save", N_("Start the review")),
         ("window.cancel", N_("Close")),
     ]),
-    (N_("Goal (g)"), [
+    (N_("Goal (G)"), [
         ("window.save", N_("Start the goal loop")),
         ("window.cancel", N_("Close")),
     ]),

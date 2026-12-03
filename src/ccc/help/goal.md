@@ -4,7 +4,7 @@ Say once **what done looks like**, and ccc keeps the conversation
 working until an independent reviewer agrees. You don't have to check
 each attempt and say "try again".
 
-Press `g` in [Conversations](conversations.md) or in the queue detail to
+Press `G` (Shift+g) in [Conversations](conversations.md) or in the queue detail to
 open the **Goal** window of the selected conversation.
 
 ## Setting a goal

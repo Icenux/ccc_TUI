@@ -107,7 +107,7 @@ phone via Remote Control.
 - **Reviews** (`v`) — a fresh-context reviewer checks what a conversation
   changed and says PASS / FAIL / PARTIAL; once, or until it passes (the
   findings go back as a task); `ccc review --wait` for CI.
-- **Goal loop** (`g`) — say once what done looks like; the conversation
+- **Goal loop** (`G`) — say once what done looks like; the conversation
   works in rounds (task → your check command → fresh review) until the
   reviewer says it's met, switching to stronger models when it stalls.
 - **Workflows** (`w`) — a chain of agents on one task: planner, your

@@ -1444,6 +1444,7 @@ CS: dict[str, str] = {
     "This approval has already been decided.": "O tomto schválení už bylo rozhodnuto.",
     "options must be a list of option keys.": "options musí být seznam klíčů voleb.",
     "account must be a text.": "account musí být text.",
+    "Could not move the note: {error}": "Poznámku nešlo přesunout: {error}",
     "No such conversation.": "Taková konverzace neexistuje.",
     "Bad request body.": "Chybné tělo požadavku.",
     "The body must be a JSON object.": "Tělo musí být objekt JSON.",

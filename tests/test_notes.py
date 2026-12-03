@@ -106,3 +106,32 @@ def test_a_removed_note_moves_to_ccc_own_folder(world):
 def test_notes_are_private_to_the_owner(world):
     make(world)
     assert (os.stat(world.root / "ideas" / "api.md").st_mode & 0o077) == 0
+
+
+def test_a_note_is_archived_out_of_the_list_and_restored(world):
+    make(world, "ideas/api.md", "# API\nplan\n")
+    make(world, "b.md", "pears\n")
+
+    archived = call(world, "POST", "/notes/archive", body={"path": "ideas/api.md", "archived": True})[1]
+    assert archived["path"] == "ideas/api.md" and archived["content"].startswith("# API")
+    assert (world.tmp / "archived-notes" / "ideas" / "api.md").is_file() and not (world.root / "ideas" / "api.md").exists()
+    assert [n["path"] for n in call(world, "GET", "/notes")[1]] == ["b.md"]
+    assert [n["path"] for n in call(world, "GET", "/notes", {"archived": "1"})[1]] == ["ideas/api.md"]
+    assert call(world, "GET", "/notes/item", {"path": "ideas/api.md", "archived": "1"})[1]["content"] == "# API\nplan\n"
+
+    # Back into the list; a note of the same path there is not overwritten.
+    make(world, "ideas/api.md", "new one\n")
+    assert error_of(world, "POST", "/notes/archive", body={"path": "ideas/api.md", "archived": False}).status == 409
+    call(world, "DELETE", "/notes/item", {"path": "ideas/api.md"})
+    restored = call(world, "POST", "/notes/archive", body={"path": "ideas/api.md", "archived": False})[1]
+    assert restored["content"] == "# API\nplan\n" and call(world, "GET", "/notes", {"archived": "1"})[1] == []
+
+
+def test_an_archived_note_can_be_removed_and_bad_requests_are_refused(world):
+    make(world, "a.md", "x\n")
+    call(world, "POST", "/notes/archive", body={"path": "a.md", "archived": True})
+    call(world, "DELETE", "/notes/item", {"path": "a.md", "archived": "1"})
+    assert call(world, "GET", "/notes", {"archived": "1"})[1] == []
+    assert any(p.name.endswith("a.md") for p in (world.tmp / "deleted-notes").iterdir())
+    assert error_of(world, "POST", "/notes/archive", body={"path": "a.md", "archived": "yes"}).status == 400
+    assert error_of(world, "POST", "/notes/archive", body={"path": "gone.md", "archived": True}).status == 404

@@ -218,6 +218,7 @@ settings it shows are the ones that apply to both sides.
 | `GET /notes/item?path=` | one note with its `content` and `version`; `POST` on the same path changes it `{"path", "content", "version"}` (`409` when the note changed since that `version`), `DELETE` removes it (the file moves to ccc's own folder) |
 | `POST /notes` | creates `{"path", "content"}`; `path` is folders and a name ending in `.md` (`ideas/api.md`), an existing note is never overwritten (`409`). Answers `201` with the note |
 | `POST /notes/rename` | `{"path", "to"}` |
+| `POST /notes/archive` | `{"path", "archived": true}` into the notes' archive (out of the list, kept in `archived-notes/`), `false` back; `GET /notes`, `GET` and `DELETE /notes/item` with `archived=1` work on the archived ones |
 | `GET /agent-options` | the templates (key, title, description, tools, model, prompt — in the request's language) and the wizard's choices: `access` (what the agent may do → tools), `effort` (→ model), the allowed `models` |
 | `POST /agents/prompt` | `{"description", "access", "claude"}` → `{"prompt", "by"}`: a short outline, or with `"claude": true` instructions written by Claude (one call without tools, one at a time: `429` when another is running, `502` with the reason when Claude could not) |
 | `GET /mcp-servers?path=` | names of the MCP servers configured for a folder (tick them as `mcp:<name>` in `options`, together with `mcp_select`) |

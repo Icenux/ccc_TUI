@@ -401,12 +401,12 @@ def _record(storage, queue: Queue, run: WorkflowRun, label: str, result) -> None
         storage.insert_run_model_usage(run_id, model_name, **tokens)
 
 
-async def _limit_wait(storage, usage_fn) -> bool:
-    """True when a usage window (or your reserve) is used up: wait."""
-    from ccc.orchestrator import usage_reserve
-    from ccc.usage_api import get_pro_usage
+async def _limit_wait(storage, usage_fn, queue: Queue) -> bool:
+    """True when a limit of the account the agents run under (the conversation's, see
+    reviews.claude_env) — or your reserve — is used up: wait."""
+    from ccc.orchestrator import usage_of, usage_reserve
 
-    usage = await asyncio.to_thread(usage_fn or get_pro_usage)
+    usage = await asyncio.to_thread(usage_fn or (lambda: usage_of(reviews.account_queue(queue))))
     reserve = usage_reserve(storage)
     return exhausted_until(usage, datetime.now(), threshold=reserve or 100) is not None
 
@@ -415,7 +415,8 @@ async def _agent(storage, queue: Queue, run: WorkflowRun, step_index: int, kind:
                  model: str | None, run_fn) -> tuple[bool, str, Verdict | None, str]:
     """Run one read-only agent: (ok, its output, verdict, the verdict's reason)."""
     event = storage.add_workflow_event(run.id, step_index, run.round, kind, name)
-    result = await run_fn(queue.project_path, prompt, model or reviews.model_for(storage, queue))
+    result = await run_fn(queue.project_path, prompt, model or reviews.model_for(storage, queue),
+                          profile=reviews.account_of(queue))
     _record(storage, queue, run, f"{_(KIND_LABELS[kind])} — {name}", result)
     output = (result.result_text or "").strip()
     if result.status != RunStatus.SUCCESS:
@@ -503,7 +504,7 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
         return True
 
     # plan / review / arbiter: read-only agents — mind the usage limits.
-    if await _limit_wait(storage, usage_fn):
+    if await _limit_wait(storage, usage_fn, queue):
         return False
 
     if kind == "plan":

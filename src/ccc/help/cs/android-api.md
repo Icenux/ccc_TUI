@@ -224,3 +224,5 @@ jen to, co platí pro obě strany.
 | `POST /permissions/{id}` | `{"decision": "allow" \| "always" \| "deny"}` |
 | `GET /usage?account=` | [limity využití](limits.md) účtu (vynechaný: výchozí účet nových konverzací; null, když nejsou známé), jak je hlásí Anthropic: `account`, `plan` a `tier` (z přihlášení účtu, např. `max`, `default_claude_max_20x`), `limits` (`kind`, `percent`, `resets_at`, `active` — jestli teď platí —, `severity`, `model` u limitu jednoho modelu) a `credits` (kredity nesou účet dál za limity); `five_hour`, `seven_day`, `per_model` jako dosud |
 | `GET /events` | Server-Sent Events: `changed` s `{"conversations": [id], "removed": [id]}`, kdykoli se nějaká změní |
+
+`GET /plugins`, `GET /agents`, `GET /mcp-servers`, `GET /sessions` a `GET /usage` berou `account=` (jméno z `GET /accounts`; vynechané: výchozí účet nových konverzací, `""`: účet, se kterým byl spuštěn ccc, neznámé: `404`): každý účet má své pluginy, agenty, MCP servery, relace a limity — ptej se na ten, pod kterým konverzace poběží.

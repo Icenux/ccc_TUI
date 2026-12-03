@@ -79,7 +79,7 @@ async def test_resume_lists_sessions_of_path(tmp_path, monkeypatch):
     from datetime import datetime
     from ccc.transcript import SessionSummary
     monkeypatch.setattr("ccc.tui.new_conversation.list_sessions_for_directory",
-                        lambda p: [SessionSummary("sid-1", datetime(2026, 10, 1, 9, 0), "fix the bug", 4)])
+                        lambda p, profile="": [SessionSummary("sid-1", datetime(2026, 10, 1, 9, 0), "fix the bug", 4)])
     # Resuming works only for a session recorded in that folder (#160).
     monkeypatch.setattr("ccc.orchestrator.list_sessions_for_directory",
                         lambda p: [SessionSummary("sid-1", datetime(2026, 10, 1, 9, 0), "fix the bug", 4)])
@@ -450,7 +450,7 @@ async def test_options_that_make_no_sense_are_off_with_a_reason(tmp_path, monkey
         from datetime import datetime
         modified = datetime(2026, 1, 1)
 
-    monkeypatch.setattr(nc, "list_sessions_for_directory", lambda path: [Found()] if path == str(repo) else [])
+    monkeypatch.setattr(nc, "list_sessions_for_directory", lambda path, profile="": [Found()] if path == str(repo) else [])
     storage = Storage(tmp_path / "h.db")
     app = _host(NewConversationModal(storage, browse_root=tmp_path), [])
     async with app.run_test(size=(160, 70)) as pilot:

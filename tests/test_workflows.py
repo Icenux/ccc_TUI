@@ -28,7 +28,7 @@ class Agents:
         self.arbiter = list(arbiter)
         self.prompts = []
 
-    async def __call__(self, project_path, prompt, model):
+    async def __call__(self, project_path, prompt, model, profile=""):
         self.prompts.append((prompt, model))
         if prompt.startswith("You are the planner"):
             text = "1. Add export.py\nAcceptance: a CSV with all orders, tested."

@@ -23,7 +23,7 @@ import threading
 from http import HTTPStatus
 
 from ccc import agent_templates, agent_wizard, agents, api_scope
-from ccc.api_common import ApiError, route, text_of
+from ccc.api_common import ApiError, account_of, route, text_of
 from ccc.i18n import _
 
 MAX_PROMPT = 20000
@@ -75,7 +75,7 @@ class SubagentEndpoints:
     def _subagent_routes(self) -> list:
         ok = route
         return [
-            ok(r"/agents", lambda ids, q, b: self.agents(q.get("path", ""))),
+            ok(r"/agents", lambda ids, q, b: self.agents(q.get("path", ""), account_of(q.get("account")))),
             ok(r"/agents", lambda ids, q, b: self.create_agent(b), "POST", HTTPStatus.CREATED),
             ok(r"/agents/prompt", lambda ids, q, b: self.agent_prompt(b), "POST"),
             ok(r"/agents/(project|user)/([^/]+)", lambda ids, q, b: self.agent(*ids, q.get("path", ""))),
@@ -94,10 +94,10 @@ class SubagentEndpoints:
             return ""
         return api_scope.check_folder(self.storage, path)
 
-    def agents(self, path: str) -> list[dict]:
-        """The Claude Code subagents of a folder (its project's and the user's),
-        without their prompts; a broken file comes with `problem`."""
-        return [agents.as_dict(a) for a in agents.list_agents(self._folder(path))]
+    def agents(self, path: str, account: str = "") -> list[dict]:
+        """The Claude Code subagents of a folder (its project's and the
+        account's own), without their prompts; a broken file comes with `problem`."""
+        return [agents.as_dict(a) for a in agents.list_agents(self._folder(path), account)]
 
     def _find(self, scope: str, name: str, path: str) -> tuple[agents.Agent, str]:
         """The listed agent `name` of `scope` for a folder (the one Claude Code would use first) and the folder."""

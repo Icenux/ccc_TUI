@@ -138,3 +138,12 @@ def test_other_errors_limits_and_logins_are_no_connection_error():
     assert limited.status == RunStatus.RATE_LIMITED and not limited.connection_error
     login = classify_output(json.dumps({"is_error": True, "api_error_status": 401, "result": "Login expired"}), "", 1)
     assert login.login_expired and not login.connection_error
+
+
+def test_the_api_status_decides_a_limit_not_words_in_the_error():
+    words = json.dumps({"is_error": True, "api_error_status": 500, "result": "Tool failed: quota resets at midnight"})
+    assert classify_output(words, "", 1).status == RunStatus.ERROR
+    limited = json.dumps({"is_error": True, "api_error_status": 429, "result": "Something"})
+    assert classify_output(limited, "", 1).status == RunStatus.RATE_LIMITED
+    # Without a status the words are all there is.
+    assert classify_output(json.dumps({"is_error": True, "result": "Usage limit reached"}), "", 1).status == RunStatus.RATE_LIMITED

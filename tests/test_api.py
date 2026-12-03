@@ -1119,3 +1119,23 @@ def test_usage_is_the_accounts_own_as_anthropic_reports_it(storage, tmp_path, mo
     with pytest.raises(api.ApiError) as error:
         api.Api(storage).usage("gone")
     assert error.value.status == 404
+
+
+def test_new_conversation_lists_are_the_accounts_own(storage, tmp_path, monkeypatch):
+    from ccc import profiles
+
+    profiles.add("work", str(tmp_path / "claude-work"))
+    profiles.set_default("work")
+    asked = []
+    monkeypatch.setattr("ccc.plugins.installed", lambda profile="": asked.append(("installed", profile)) or [])
+    monkeypatch.setattr("ccc.plugins.enabled_by_default", lambda profile="": asked.append(("enabled", profile)) or [])
+    monkeypatch.setattr("ccc.mcp_servers.names", lambda path, profile="": asked.append(("mcp", profile)) or [])
+    endpoint = api.Api(storage)
+
+    endpoint.route("GET", "/api/v1/plugins", {}, {})  # left out: the default account of new conversations
+    endpoint.route("GET", "/api/v1/plugins", {"account": ""}, {})
+    endpoint.route("GET", "/api/v1/mcp-servers", {"path": str(tmp_path), "account": "work"}, {})
+    assert asked == [("installed", "work"), ("enabled", "work"), ("installed", ""), ("enabled", ""), ("mcp", "work")]
+    with pytest.raises(api.ApiError) as error:
+        endpoint.route("GET", "/api/v1/plugins", {"account": "gone"}, {})
+    assert error.value.status == 404

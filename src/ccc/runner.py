@@ -102,8 +102,11 @@ def is_connection_error(text: str | None, data: dict | None = None) -> bool:
 
 
 def _is_rate_limited(data: dict | None, combined_lower: str) -> bool:
-    if data is not None and data.get("api_error_status") == RATE_LIMIT_API_ERROR_STATUS:
-        return True
+    status = data.get("api_error_status") if data is not None else None
+    if isinstance(status, int):
+        # Claude Code says what the API answered: that decides, not words in the text (an error
+        # about a tool that mentions "quota" or "resets " is not the account's limit).
+        return status == RATE_LIMIT_API_ERROR_STATUS
     return any(p in combined_lower for p in RATE_LIMIT_PATTERNS)
 
 

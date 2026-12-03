@@ -60,10 +60,34 @@ def command(prompt: str, model: str | None) -> list[str]:
             *(["--model", model] if model else [])]
 
 
-async def execute(project_path: str, prompt: str, model: str | None) -> RunResult:
+def claude_env(profile: str) -> dict[str, str] | None:
+    """The environment of a read-only `claude` for a conversation: under the
+    conversation's own Claude account (its limits, its login) — None, ccc's
+    own, for the account ccc was started with and for an agent that is not
+    Claude Code (that one has no `claude` login to use)."""
+    from ccc import profiles
+
+    account = profiles.get(profile)
+    return None if account is None or account.is_command else profiles.env_for(profile)
+
+
+def account_of(queue) -> str:
+    """The Claude account read-only agents of a conversation run under: its own, or "" (ccc's) when
+    it is not a Claude account (an agent started by a command)."""
+    return queue.profile if claude_env(queue.profile) is not None else ""
+
+
+def account_queue(queue):
+    """`queue` as far as limits go: with the account its read-only agents run under (account_of)."""
+    from dataclasses import replace
+
+    return replace(queue, profile=account_of(queue))
+
+
+async def execute(project_path: str, prompt: str, model: str | None, profile: str = "") -> RunResult:
     proc = await asyncio.create_subprocess_exec(
         *command(prompt, model), cwd=project_path,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=claude_env(profile),
     )
     stdout, stderr = await proc.communicate()
     return classify_output(stdout.decode("utf-8", errors="replace"), stderr.decode("utf-8", errors="replace"),
@@ -273,8 +297,7 @@ VERDICT_ICONS = {Verdict.PASS: "✅", Verdict.FAIL: "❌", Verdict.PARTIAL: "⚠
 async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=None,
               usage_fn: Callable = None, now: datetime | None = None) -> Review:
     """Run one waiting review if its conversation and the limits allow it."""
-    from ccc.orchestrator import usage_reserve
-    from ccc.usage_api import get_pro_usage
+    from ccc.orchestrator import usage_of, usage_reserve
 
     now = now or datetime.now()
     queue = storage.find_queue(review.queue_id)
@@ -288,7 +311,8 @@ async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=N
         storage.update_review(review.id, status=ReviewStatus.NOTHING, finished_at=now,
                               last_run_id=review.base_run_id, scope=_("nothing new to review"))
         return storage.get_review(review.id)
-    usage = await asyncio.to_thread(usage_fn or get_pro_usage)
+    # The limits of the account the review runs under — the conversation's (see claude_env).
+    usage = await asyncio.to_thread(usage_fn or (lambda: usage_of(account_queue(queue))))
     reserve = usage_reserve(storage)
     until = exhausted_until(usage, now, threshold=reserve) if reserve else exhausted_until(usage, now)
     if until is not None:
@@ -299,11 +323,12 @@ async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=N
     storage.update_review(review.id, status=ReviewStatus.RUNNING, scope=label, last_run_id=last_run_id)
     started = datetime.now()
     result = await run_fn(queue.project_path, prompt(storage, queue, review, what),
-                          review.model or model_for(storage, queue))
+                          review.model or model_for(storage, queue), profile=account_of(queue))
     _record_run(storage, queue, review, result, started)
 
     if result.status == RunStatus.RATE_LIMITED:
-        retry = retry_time_after_rate_limit(await asyncio.to_thread(usage_fn or get_pro_usage), datetime.now())
+        retry = retry_time_after_rate_limit(
+            await asyncio.to_thread(usage_fn or (lambda: usage_of(account_queue(queue)))), datetime.now())
         storage.update_review(review.id, status=ReviewStatus.PENDING, not_before=retry or now + LIMIT_BACKOFF)
         return storage.get_review(review.id)
     if result.status != RunStatus.SUCCESS:

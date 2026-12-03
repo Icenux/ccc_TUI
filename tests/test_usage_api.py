@@ -1,6 +1,6 @@
 import json
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 from ccc import usage_api
 from ccc.usage_api import (
@@ -63,14 +63,14 @@ def test_parse_per_model_empty_when_nothing_populated():
 
 def test_get_pro_usage_no_token_returns_none(monkeypatch, tmp_path):
     monkeypatch.setattr(usage_api, "CACHE_PATH", tmp_path / "usage_cache.json")
-    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda: None)
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: None)
     assert get_pro_usage() is None
 
 
 def test_get_pro_usage_fetches_and_caches(monkeypatch, tmp_path):
     cache_path = tmp_path / "usage_cache.json"
     monkeypatch.setattr(usage_api, "CACHE_PATH", cache_path)
-    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda: "fake-token")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: "fake-token")
 
     calls = {"n": 0}
 
@@ -100,7 +100,7 @@ def test_get_pro_usage_fetches_and_caches(monkeypatch, tmp_path):
 def test_get_pro_usage_expired_cache_refetches(monkeypatch, tmp_path):
     cache_path = tmp_path / "usage_cache.json"
     monkeypatch.setattr(usage_api, "CACHE_PATH", cache_path)
-    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda: "fake-token")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: "fake-token")
     cache_path.write_text(
         json.dumps(
             {
@@ -130,7 +130,7 @@ def test_get_pro_usage_expired_cache_refetches(monkeypatch, tmp_path):
 def test_get_pro_usage_force_refresh_bypasses_cache(monkeypatch, tmp_path):
     cache_path = tmp_path / "usage_cache.json"
     monkeypatch.setattr(usage_api, "CACHE_PATH", cache_path)
-    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda: "fake-token")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: "fake-token")
     cache_path.write_text(
         json.dumps(
             {
@@ -167,9 +167,34 @@ def test_failed_live_query_falls_back_to_the_last_known_reset_times(tmp_path, mo
         "five_hour": {"utilization": 50, "resets_at": soon},
         "seven_day": {"utilization": 20, "resets_at": past}, "per_model": []}}))
     monkeypatch.setattr(usage_api, "CACHE_PATH", cache)
-    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda: "t")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: "t")
     monkeypatch.setattr(usage_api, "fetch_live_usage", lambda token: None)
 
     usage = usage_api.get_pro_usage()
 
     assert usage is not None and usage.five_hour is not None and usage.seven_day is None
+
+
+def test_every_account_has_its_own_login_and_cache(monkeypatch, tmp_path):
+    from ccc import profiles
+
+    monkeypatch.setattr(usage_api, "CACHE_PATH", tmp_path / "usage_cache.json")
+    monkeypatch.setattr(usage_api, "CREDENTIALS_PATH", tmp_path / "default" / ".credentials.json")
+    profiles.add("work", str(tmp_path / "work"))
+    read = []
+
+    def token(path=None):
+        read.append(path)
+        return "t"
+
+    monkeypatch.setattr(usage_api, "_read_oauth_token", token)
+    full = ProUsage(WindowUsage(100.0, datetime(2099, 1, 1, tzinfo=timezone.utc)), None, [])
+    monkeypatch.setattr(usage_api, "fetch_live_usage", lambda t: full)
+
+    get_pro_usage(profile="work")
+    get_pro_usage()
+
+    assert read == [tmp_path / "work" / ".credentials.json", tmp_path / "default" / ".credentials.json"]
+    assert (tmp_path / "usage_cache-work.json").exists() and (tmp_path / "usage_cache.json").exists()
+    # An account no longer listed runs as the default one.
+    assert usage_api._credentials_path("gone") == tmp_path / "default" / ".credentials.json"

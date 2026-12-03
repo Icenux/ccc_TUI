@@ -391,6 +391,12 @@ class QueueRuntime:
                 await self._wait_for_wake_or_poll(POLL_INTERVAL_SECONDS)
                 continue
 
+            if queue.status == QueueStatus.WAITING_RETRY and self.storage.next_pending_item(queue.id) is None:
+                # Nothing left to send (the tasks were removed, or sent past the queue): nothing to wait
+                # for — a new message asks the account's limits again before it goes.
+                self.storage.update_queue_status(queue.id, QueueStatus.IDLE)
+                continue
+
             if queue.status == QueueStatus.WAITING_RETRY and queue.next_retry_at is not None:
                 remaining = (queue.next_retry_at - datetime.now()).total_seconds()
                 if remaining > 0:

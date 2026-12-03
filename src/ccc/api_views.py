@@ -438,8 +438,9 @@ class ViewEndpoints:
         return result
 
     def terminal_input(self, queue_id: int, body: dict) -> dict:
-        """Into the conversation's Claude Code: {"paste": text, "submit": bool} as one paste (Enter after
-        it unless submit is false), {"keys": [...]} tmux keys from managed_sessions.KEYS, {"type": "y"}
+        """Into the conversation's Claude Code: {"paste": text, "submit": bool, "now": bool} as one paste
+        (Enter after it unless submit is false; with now, Claude Code's "send now" instead: Claude looks
+        at it at once instead of after the turn), {"keys": [...]} tmux keys from managed_sessions.KEYS, {"type": "y"}
         a few characters as typed."""
         from ccc import managed_sessions
 
@@ -448,7 +449,8 @@ class ViewEndpoints:
             text = text_of(body, "paste")
             if not text.strip():
                 raise ApiError(HTTPStatus.BAD_REQUEST, _("The message is empty."))
-            result = managed_sessions.paste_and_submit(queue_id, text, submit=body.get("submit", True) is not False)
+            result = managed_sessions.paste_and_submit(queue_id, text, submit=body.get("submit", True) is not False,
+                                                       now=body.get("now") is True)
         elif "keys" in body:
             keys = body.get("keys")
             if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):

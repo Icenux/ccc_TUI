@@ -620,10 +620,14 @@ class Storage:
         """r in the TUI: get a queue that stopped going again. Blocked on an
         error: the task that failed goes back to pending — it keeps its
         place, so it runs first — and is tried again. Paused at a usage
-        limit: it just carries on. False if the queue was neither."""
+        limit: it just carries on. Waiting for a reset by itself: it stops
+        waiting now (before it sends anything the daemon asks the account's
+        limits again, so a limit that really is used up holds it again).
+        False if the queue was none of them."""
         with closing(self._connect()) as conn:
             row = conn.execute("SELECT status FROM queues WHERE id = ?", (queue_id,)).fetchone()
-            if row is None or row["status"] not in (QueueStatus.BLOCKED_ERROR.value, QueueStatus.PAUSED_LIMIT.value):
+            if row is None or row["status"] not in (QueueStatus.BLOCKED_ERROR.value, QueueStatus.PAUSED_LIMIT.value,
+                                                    QueueStatus.WAITING_RETRY.value):
                 return False
             if row["status"] == QueueStatus.BLOCKED_ERROR.value:
                 # The run that blocked it is the queue's latest one.

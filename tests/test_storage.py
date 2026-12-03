@@ -512,6 +512,16 @@ def test_retry_resumes_a_queue_paused_at_a_limit(storage):
     assert storage.get_queue(queue.id).status == QueueStatus.IDLE
 
 
+def test_retry_ends_a_wait_for_a_reset(storage):
+    # Retry in the app / r in the TUI on a conversation waiting for a reset: go now (the daemon asks the
+    # account's limits again before it sends).
+    queue = storage.create_queue("p", "/tmp/p", "s")
+    storage.update_queue_status(queue.id, QueueStatus.WAITING_RETRY, next_retry_at=datetime(2099, 1, 1))
+    assert storage.retry_queue(queue.id)
+    assert storage.get_queue(queue.id).status == QueueStatus.IDLE
+    assert storage.get_queue(queue.id).next_retry_at is None
+
+
 def test_retry_does_nothing_to_a_working_queue(storage):
     queue = storage.create_queue("p", "/tmp/p", "s")
     storage.update_queue_status(queue.id, QueueStatus.RUNNING)

@@ -427,17 +427,29 @@ def confirm(queue_id: int, sleep=time.sleep) -> bool:
     return False
 
 
-def paste_and_submit(queue_id: int, text: str, submit: bool = True) -> DeliveryResult:
+# Claude Code's "send now" (keybinding action chat:sendNow, Claude Code 2.1.275+): the message goes
+# out at once — work that can go to the background does, else the turn is interrupted — where Enter
+# while Claude works only queues it until the turn ends. Ctrl+X Ctrl+S is the binding Claude Code
+# documents as working in every terminal (Ctrl+Enter reaches it as plain Enter in many, tmux too).
+# code.claude.com/docs/en/keybindings, …/interactive-mode
+SEND_NOW_KEYS = ("C-x", "C-s")
+
+
+def paste_and_submit(queue_id: int, text: str, submit: bool = True, now: bool = False) -> DeliveryResult:
     """Paste the prompt as ONE bracketed paste (plain send-keys would turn
     each newline into Enter and submit a multi-line prompt line by line),
     then press Enter to send it — or, with submit=False, leave it in
-    Claude's input line."""
+    Claude's input line. now=True sends it with Claude Code's own "send
+    now" (SEND_NOW_KEYS) instead of Enter: Claude looks at it right away
+    rather than after the turn."""
     buffer = f"ccc-{queue_id}"
     steps = [
         (("load-buffer", "-b", buffer, "-"), text),
         (("paste-buffer", "-p", "-d", "-b", buffer, "-t", exact(queue_id)), None),
     ]
-    if submit:
+    if submit and now:
+        steps.append((("send-keys", "-t", exact(queue_id), *SEND_NOW_KEYS), None))
+    elif submit:
         steps.append((("send-keys", "-t", exact(queue_id), "Enter"), None))
     for args, input_text in steps:
         result = _tmux(*args, input_text=input_text)

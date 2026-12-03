@@ -238,6 +238,8 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/mcp-servers", lambda ids, q, b: self.mcp_servers(q.get("path", ""))),
             ok(r"/plugins", lambda ids, q, b: self.plugins()),
             ok(r"/launch-options", lambda ids, q, b: self.launch_options()),
+            ok(r"/accounts", lambda ids, q, b: self.accounts()),
+            ok(r"/allowed-folders", lambda ids, q, b: self.allowed_folders()),
             ok(r"/launch-presets", lambda ids, q, b: self.launch_presets()),
             ok(r"/prompt-presets", lambda ids, q, b: self.prompt_presets()),
             ok(r"/audit", lambda ids, q, b: self.audit(int_of(q, "limit") or 100)),
@@ -795,12 +797,33 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                     "title": _(group.title) if group.title else "",
                     "exclusive": group.exclusive,
                     "required": group.required,
+                    # The title's colour (#rrggbb) as in the New conversation window, null: none (#337).
+                    "color": launch_options.GROUP_COLORS.get(group.key),
                     "options": [{"key": o.key, "label": _(o.label)} for o in group.options],
                 }
                 for group in launch_options.GROUPS
             ],
             "default": sorted(api_scope.default_selection(self.storage, launch_options.DEFAULT_SELECTION)),
         }
+
+    def accounts(self) -> dict:
+        """The Claude accounts a new conversation can run under (#239), as the
+        New conversation window lists them: "" first (the account ccc was
+        started with), then the added ones; each with its colour (#362).
+        `default` is the one preselected (★). Adding an account stays on the
+        computer: it needs a login there."""
+        listed = [{"name": "", "label": "", "kind": profiles.KIND_CLAUDE,
+                   "color": profiles.color_hex("") or None}]
+        listed += [{"name": p.name, "label": p.name, "kind": p.kind, "color": profiles.color_hex(p.name) or None}
+                   for p in profiles.list_profiles()]
+        return {"accounts": listed, "default": profiles.default_name()}
+
+    def allowed_folders(self) -> dict:
+        """Where the app may start a conversation (ccc.api_scope): the folders
+        and everything inside them. `roots` false = none set on the computer,
+        so the folders are those ccc has conversations in."""
+        return {"folders": [str(f) for f in api_scope.allowed_folders(self.storage)],
+                "roots": bool(api_scope.roots(self.storage))}
 
     def create(self, body: dict) -> dict:
         """A new conversation, as the New conversation window starts it.
@@ -815,6 +838,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         for name in launch_options.agent_names(selection):
             if agents.find(name, folder) is None:
                 raise ApiError(HTTPStatus.BAD_REQUEST, _("There is no agent “{name}” for this folder.").format(name=name))
+        # The account (GET /accounts): left out = the default one, "" = the one ccc was started with.
+        account = body.get("account")
+        if account is not None and not isinstance(account, str):
+            raise ApiError(HTTPStatus.BAD_REQUEST, _("account must be a text."))
         try:
             queue = start_conversation(
                 self.storage, folder, selection,
@@ -823,6 +850,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                 remote_control=bool(body.get("remote_control", False)),
                 interactive=bool(body.get("interactive", True)),
                 worktree=bool(body.get("worktree", False)),
+                profile=account,
             )
         except ValueError as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from exc

@@ -1060,7 +1060,8 @@ def test_accounts_list_the_inherited_one_and_the_added_ones_with_their_colours(s
     from ccc import profiles
 
     assert api.Api(storage).accounts() == {
-        "accounts": [{"name": "", "label": "", "kind": "claude", "color": None, "plan": "", "tier": ""}], "default": ""}
+        "accounts": [{"name": "", "label": "", "kind": "claude", "color": None, "plan": "", "tier": "",
+                      "statusline": False}], "default": ""}
     profiles.add("work", str(tmp_path / "claude-work"))
     (tmp_path / "claude-work").mkdir(exist_ok=True)
     (tmp_path / "claude-work" / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {
@@ -1073,10 +1074,37 @@ def test_accounts_list_the_inherited_one_and_the_added_ones_with_their_colours(s
 
     assert result["default"] == "work"
     assert result["accounts"] == [
-        {"name": "", "label": "", "kind": "claude", "color": "#5f87ff", "plan": "", "tier": ""},
+        {"name": "", "label": "", "kind": "claude", "color": "#5f87ff", "plan": "", "tier": "", "statusline": False},
         {"name": "work", "label": "work", "kind": "claude", "color": "#5fd75f", "plan": "max",
-         "tier": "default_claude_max_20x"},
+         "tier": "default_claude_max_20x", "statusline": False},
     ]
+
+
+def test_connect_statusline_keeps_the_users_own_line(storage, tmp_path):
+    from ccc import profiles, statusline
+
+    work = tmp_path / "claude-work"
+    work.mkdir()
+    profiles.add("work", str(work))
+    (work / "settings.json").write_text(json.dumps({"statusLine": {"type": "command", "command": "~/my-line.sh"}}))
+
+    assert api.Api(storage).connect_statusline({"account": "work"}) == {"account": "work", "statusline": True}
+
+    assert statusline.is_connected(work) is True
+    assert "--then" in json.loads((work / "settings.json").read_text())["statusLine"]["command"]
+    assert [a["statusline"] for a in api.Api(storage).accounts()["accounts"] if a["name"] == "work"] == [True]
+
+
+def test_connect_statusline_refuses_unknown_and_non_claude_accounts(storage, tmp_path):
+    from ccc import profiles
+
+    with pytest.raises(api.ApiError) as missing:
+        api.Api(storage).connect_statusline({"account": "nope"})
+    assert missing.value.status == 404
+    profiles.add_command("bot", run="echo {prompt}")
+    with pytest.raises(api.ApiError) as other:
+        api.Api(storage).connect_statusline({"account": "bot"})
+    assert other.value.status == 400
 
 
 def test_create_runs_under_the_chosen_account(storage, tmp_path):

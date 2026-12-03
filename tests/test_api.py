@@ -1044,3 +1044,49 @@ def test_overview_endpoint_has_the_four_parts(storage, repo_run):
     assert data["usage"]["total"] == 15
     status, body = api.Api(storage).route("GET", f"/api/v1/conversations/{queue.id}/overview", {}, None)[:2]
     assert status == 200 and body["errors"]["recent"] == []
+
+
+def test_launch_options_carry_the_colours_of_permissions_model_and_effort(storage):
+    groups = {g["key"]: g for g in api.Api(storage).launch_options()["groups"]}
+
+    assert groups["permissions"]["color"] == "#d78787"
+    assert groups["model"]["color"] == "#5f87ff"
+    assert groups["effort"]["color"] == "#d7af5f"
+    assert groups["session"]["color"] is None
+
+
+def test_accounts_list_the_inherited_one_and_the_added_ones_with_their_colours(storage, tmp_path):
+    from ccc import profiles
+
+    assert api.Api(storage).accounts() == {
+        "accounts": [{"name": "", "label": "", "kind": "claude", "color": None}], "default": ""}
+    profiles.add("work", str(tmp_path / "claude-work"))
+    profiles.set_color("work", "green")
+    profiles.set_color("", "blue")
+    profiles.set_default("work")
+
+    result = api.Api(storage).accounts()
+
+    assert result["default"] == "work"
+    assert result["accounts"] == [
+        {"name": "", "label": "", "kind": "claude", "color": "#5f87ff"},
+        {"name": "work", "label": "work", "kind": "claude", "color": "#5fd75f"},
+    ]
+
+
+def test_create_runs_under_the_chosen_account(storage, tmp_path):
+    from ccc import profiles
+
+    profiles.add("work", str(tmp_path / "claude-work"))
+    profiles.set_default("work")
+    folder = tmp_path / "new"
+    folder.mkdir()
+    endpoint = api.Api(storage)
+    body = {"path": str(folder), "interactive": False}
+
+    assert storage.get_queue(endpoint.create(body)["id"]).profile == "work"  # left out: the default one
+    assert storage.get_queue(endpoint.create({**body, "account": ""})["id"]).profile == ""
+    for bad in ("gone", 3):
+        with pytest.raises(api.ApiError) as error:
+            endpoint.create({**body, "account": bad})
+        assert error.value.status == 400

@@ -188,3 +188,15 @@ def test_home_root_and_above_are_refused_as_too_wide(closed, tmp_path, monkeypat
         with pytest.raises(ValueError, match="too wide"):
             api_scope.add_root(closed, wide)
     assert api_scope.add_root(closed, "~/projekty") == home / "DEV"
+
+
+def test_allowed_folders_say_where_the_app_may_start_a_conversation(closed, tmp_path):
+    known = tmp_path / "shop"
+    known.mkdir()
+    closed.create_queue("shop", str(known), "s1")
+    assert api.Api(closed).allowed_folders() == {"folders": [str(known)], "roots": False}
+
+    root = tmp_path / "dev"
+    root.mkdir()
+    api_scope.add_root(closed, str(root))
+    assert api.Api(closed).allowed_folders() == {"folders": [str(root)], "roots": True}

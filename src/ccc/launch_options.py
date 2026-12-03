@@ -96,6 +96,10 @@ GROUPS: tuple[OptionGroup, ...] = (
     ), exclusive=False, required=False),
 )
 
+# The colours of the groups' titles in the New conversation window (#337, the
+# design); the API hands them to the app, which shows them the same way.
+GROUP_COLORS: dict[str, str] = {"permissions": "#d78787", "model": "#5f87ff", "effort": "#d7af5f"}
+
 # Groups whose choice decides WHICH session to talk to rather than adding
 # flags to every run — handled by orchestrator.start_conversation().
 SESSION_GROUP_KEYS = ("session", "session_extra")

@@ -33,8 +33,9 @@ class FakeReviewer:
         self.status = status
         self.calls = []
 
-    async def __call__(self, project_path, prompt, model):
+    async def __call__(self, project_path, prompt, model, profile=""):
         self.calls.append((project_path, prompt, model))
+        self.profiles = getattr(self, "profiles", []) + [profile]
         report = self.reports.pop(0) if self.reports else ""
         return RunResult(status=self.status, result_text=report, error_text="boom" if self.status != RunStatus.SUCCESS
                          else None, input_tokens=100, output_tokens=20,
@@ -317,3 +318,27 @@ async def test_an_interactive_conversation_is_reviewed_once_claude_is_idle(stora
     status["now"] = "idle"
     await reviews.tick(storage, fake, usage_fn=_no_usage)
     assert storage.get_review(review.id).verdict == Verdict.PASS
+
+
+async def test_a_review_runs_under_the_conversations_account_and_waits_for_its_limits(storage, tmp_path, monkeypatch):
+    from datetime import timedelta, timezone
+
+    from ccc import profiles
+    from ccc.usage_api import Limit, ProUsage
+
+    profiles.add("work", str(tmp_path / "claude-work"))
+    queue = storage.create_queue("work", str(tmp_path), "s2", launch_flags=["--model", "sonnet"], profile="work")
+    _task_run(storage, queue)
+    reviews.request(storage, queue.id)
+    reset = datetime.now(timezone.utc) + timedelta(days=1)
+
+    def usage(force_refresh=False, profile=""):
+        # The account ccc was started with is used up, "work" is not: the review must go on.
+        return ProUsage(None, None, [], limits=[Limit("weekly_all", 100.0 if profile == "" else 5.0, reset, True)])
+
+    monkeypatch.setattr("ccc.orchestrator.get_pro_usage", usage)
+    fake = FakeReviewer("Fine.\nVERDICT: PASS — ok")
+    await reviews.tick(storage, fake)
+    assert fake.profiles == ["work"]
+    assert reviews.claude_env("work")["CLAUDE_CONFIG_DIR"] == str(tmp_path / "claude-work")
+    assert reviews.claude_env("") is None

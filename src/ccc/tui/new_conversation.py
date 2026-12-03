@@ -476,7 +476,7 @@ class NewConversationModal(CccModal):
         choice, self._preset_name = opening_choice(storage)
         self.selection = choice.selection
         self._initial = choice
-        self._sessions_cache: dict[str, list] = {}
+        self._sessions_cache: dict[tuple[str, str], list] = {}
         self._sessions_for: str | None = None
         self._session_ids: list[str] = []
         self._mcp_shown: list[str] | None = None  # server names currently listed
@@ -745,9 +745,10 @@ class NewConversationModal(CccModal):
         """The earlier conversations of the folder (read once per folder)."""
         if not path:
             return []
-        if path not in self._sessions_cache:
-            self._sessions_cache[path] = list_sessions_for_directory(path)
-        return self._sessions_cache[path]
+        key = (self._account(), path)  # each account keeps its own sessions
+        if key not in self._sessions_cache:
+            self._sessions_cache[key] = list_sessions_for_directory(path, profile=key[0])
+        return self._sessions_cache[key]
 
     # --- attributes -----------------------------------------------------
 
@@ -760,7 +761,7 @@ class NewConversationModal(CccModal):
         box = self.query_one("#mcp-servers", Vertical)
         box.display = MCP_SELECT in self.selection
         path = self._path() if self.query_one("#launch-path", Input).value.strip() else ""
-        found = mcp_servers.names(path if Path(path).is_dir() else "")
+        found = mcp_servers.names(path if Path(path).is_dir() else "", self._account())
         names = sorted(set(found) | set(self._chosen_mcp()))
         if names != self._mcp_shown:
             self._mcp_shown = names
@@ -784,7 +785,7 @@ class NewConversationModal(CccModal):
         "Only selected plugins"."""
         box = self.query_one("#plugin-list", Vertical)
         box.display = PLUGINS_SELECT in self.selection
-        found = plugins.installed()
+        found = plugins.installed(self._account())
         ids = sorted(set(found) | set(self._chosen_plugins()))
         if ids != self._plugins_shown:
             self._plugins_shown = ids
@@ -810,7 +811,7 @@ class NewConversationModal(CccModal):
         box = self.query_one("#agent-list", Vertical)
         box.display = AGENT_SELECT in self.selection
         path = self._path() if self.query_one("#launch-path", Input).value.strip() else ""
-        found = sorted({a.name for a in agents.list_agents(path if Path(path).is_dir() else "")
+        found = sorted({a.name for a in agents.list_agents(path if Path(path).is_dir() else "", self._account())
                         if not a.problem and not a.overridden and is_agent(AGENT_PREFIX + a.name)})
         names = sorted(set(found) | set(self._chosen_agents()))
         if names != self._agents_shown:
@@ -861,7 +862,7 @@ class NewConversationModal(CccModal):
         self.selection = toggle(self.selection, key, event.value)
         if key == PLUGINS_SELECT and event.value and not self._chosen_plugins():
             # Start from what is on now, so the user only unticks.
-            for pid in plugins.enabled_by_default():
+            for pid in plugins.enabled_by_default(self._account()):
                 self.selection = toggle(self.selection, f"{PLUGIN_PREFIX}{pid}", True)
         for checkbox in self.query(Checkbox):
             if not checkbox.id.startswith("opt-"):
@@ -949,6 +950,11 @@ class NewConversationModal(CccModal):
         found = self.query("#profile-select")
         return str(found.first(Select).value) if found else None
 
+    def _account(self) -> str:
+        """The account the conversation will run under: its plugins, MCP
+        servers, agents and sessions are the ones offered here."""
+        return profiles.for_new_conversation(self._profile())
+
     @staticmethod
     def _profile_options() -> list[tuple[str, str]]:
         """The accounts; ★ marks the default one of new conversations.
@@ -977,6 +983,13 @@ class NewConversationModal(CccModal):
         select.value = shown
 
     def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "profile-select":
+            # Another account: its own plugins, MCP servers, agents and sessions.
+            self._refresh_mcp()
+            self._refresh_plugins()
+            self._refresh_agents()
+            self._sync_session_widgets()
+            return
         if event.select.id != "preset-select" or event.value is Select.NULL or event.value == self._preset_name:
             return
         choice = list_presets(self.storage).get(event.value)
@@ -1035,7 +1048,7 @@ class NewConversationModal(CccModal):
             error.update(_("Choose a directory."))
             return
         for name in self._chosen_agents():
-            if agents.find(name, self._path()) is None:
+            if agents.find(name, self._path(), self._account()) is None:
                 error.update(_("There is no agent “{name}” for this folder.").format(name=name))
                 return
         session_id = None

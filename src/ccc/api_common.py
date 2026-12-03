@@ -27,6 +27,24 @@ def iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
 
+def account_of(value) -> str:
+    """The Claude account a request is about (`account`, GET /accounts): left
+    out = the default one of new conversations (★), "" = the one ccc was
+    started with. Its plugins, MCP servers, agents, sessions and limits are
+    its own; an unknown one is 404."""
+    from ccc import profiles
+    from ccc.i18n import _
+
+    if value is None:
+        return profiles.default_name()
+    if not isinstance(value, str):
+        raise ApiError(HTTPStatus.BAD_REQUEST, _("account must be a text."))
+    name = value.strip()
+    if name and profiles.get(name) is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, _("No account '{name}'.").format(name=name))
+    return name
+
+
 def text_of(body: dict, key: str) -> str:
     value = body.get(key)
     return value if isinstance(value, str) else ""

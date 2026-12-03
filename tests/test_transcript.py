@@ -357,3 +357,13 @@ def test_a_folder_with_the_same_encoded_name_does_not_pass(tmp_path, monkeypatch
     (folder / "s1.jsonl").write_text(json.dumps({"type": "user", "cwd": str(one)}) + "\n")
     assert transcript.session_recorded_in("s1", str(one))
     assert not transcript.session_recorded_in("s1", str(two))
+
+
+def test_the_default_transcripts_are_where_claude_code_writes_them(tmp_path, monkeypatch):
+    # ccc started with CLAUDE_CONFIG_DIR: not ~/.claude.
+    from ccc import transcript
+
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", None)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "config"))
+    assert transcript.project_roots("") == [tmp_path / "config" / "projects"]
+    assert transcript.every_project_root()[0] == tmp_path / "config" / "projects"

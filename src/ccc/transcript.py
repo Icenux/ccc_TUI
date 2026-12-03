@@ -14,7 +14,13 @@ from ccc.i18n import _
 # transcript root, one subdirectory per project (directory name is an
 # encoded project path we deliberately do NOT try to reconstruct — see
 # find_transcript_path).
-PROJECTS_ROOT = Path.home() / ".claude" / "projects"
+# None = in the folder of the account ccc was started with (CLAUDE_CONFIG_DIR, else ~/.claude) — where
+# Claude Code writes them; a fixed ~/.claude would miss them when ccc runs with another folder.
+PROJECTS_ROOT: Path | None = None
+
+
+def _default_root() -> Path:
+    return PROJECTS_ROOT or profiles.default_config_dir() / "projects"
 
 
 def project_roots(profile: str = "") -> list[Path]:
@@ -22,13 +28,13 @@ def project_roots(profile: str = "") -> list[Path]:
     PROJECTS_ROOT; a named profile has its own folder. `None`-like "all" is
     `every_project_root`."""
     named = profiles.get(profile)
-    return [named.config_dir / "projects"] if named else [PROJECTS_ROOT]
+    return [named.config_dir / "projects"] if named else [_default_root()]
 
 
 def every_project_root() -> list[Path]:
     """The transcript folders of the default profile and of every named one
     (a session id is a UUID, so searching all of them finds the one)."""
-    roots = [PROJECTS_ROOT]
+    roots = [_default_root()]
     for profile in profiles.list_profiles():
         root = profile.config_dir / "projects"
         if root not in roots:

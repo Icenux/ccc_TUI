@@ -233,3 +233,5 @@ settings it shows are the ones that apply to both sides.
 | `POST /permissions/{id}` | `{"decision": "allow" \| "always" \| "deny"}` |
 | `GET /usage?account=` | the [usage limits](limits.md) of an account (left out: the default one of new conversations; null when unknown), as Anthropic reports them: `account`, `plan` and `tier` (from its login, e.g. `max`, `default_claude_max_20x`), `limits` (`kind`, `percent`, `resets_at`, `active` — whether it applies now —, `severity`, `model` for a single model's limit) and `credits` (usage credits carry it on past them); `five_hour`, `seven_day`, `per_model` as before |
 | `GET /events` | Server-Sent Events: `changed` with `{"conversations": [ids], "removed": [ids]}` whenever one changes |
+
+`GET /plugins`, `GET /agents`, `GET /mcp-servers`, `GET /sessions` and `GET /usage` take `account=` (a name from `GET /accounts`; left out: the default one of new conversations, `""`: the one ccc was started with, unknown: `404`): every account has its own plugins, agents, MCP servers, sessions and limits — ask for the one the conversation will run under.

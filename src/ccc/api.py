@@ -85,7 +85,7 @@ from ccc.api_notes import NoteEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
 from ccc.api_subagents import SubagentEndpoints
 from ccc import api_audit, api_scope
-from ccc.api_common import ApiError, int_of, iso, route, text_of
+from ccc.api_common import ApiError, account_of, int_of, iso, route, text_of
 from ccc.api_views import ViewEndpoints
 from ccc.heartbeat import daemon_alive
 from ccc.i18n import _
@@ -232,11 +232,11 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/permissions/(\d+)", lambda ids, q, b: self.decide(*ids, b), "POST"),
             ok(r"/search", lambda ids, q, b: self.search(q.get("q", ""))),
             ok(r"/waiting", lambda ids, q, b: self.waiting()),
-            ok(r"/usage", lambda ids, q, b: self.usage(q.get("account"))),
+            ok(r"/usage", lambda ids, q, b: self.usage(account_of(q.get("account")))),
             ok(r"/projects", lambda ids, q, b: self.projects()),
-            ok(r"/sessions", lambda ids, q, b: self.sessions(q.get("path", ""))),
-            ok(r"/mcp-servers", lambda ids, q, b: self.mcp_servers(q.get("path", ""))),
-            ok(r"/plugins", lambda ids, q, b: self.plugins()),
+            ok(r"/sessions", lambda ids, q, b: self.sessions(q.get("path", ""), account_of(q.get("account")))),
+            ok(r"/mcp-servers", lambda ids, q, b: self.mcp_servers(q.get("path", ""), account_of(q.get("account")))),
+            ok(r"/plugins", lambda ids, q, b: self.plugins(account_of(q.get("account")))),
             ok(r"/launch-options", lambda ids, q, b: self.launch_options()),
             ok(r"/accounts", lambda ids, q, b: self.accounts()),
             ok(r"/allowed-folders", lambda ids, q, b: self.allowed_folders()),
@@ -732,9 +732,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         on past them. The windows stay for older apps."""
         from ccc.usage_api import account_plan, get_pro_usage
 
-        name = profiles.default_name() if account is None else account.strip()
-        if name and profiles.get(name) is None:
-            raise ApiError(HTTPStatus.NOT_FOUND, _("No account '{name}'.").format(name=name))
+        name = account_of(account)
         usage = get_pro_usage(profile=name) if name else get_pro_usage()
         if usage is None:
             return None
@@ -762,8 +760,8 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
     def projects(self) -> list[str]:
         return self.storage.recent_project_paths()
 
-    def sessions(self, path: str) -> list[dict]:
-        """Claude Code sessions recorded in a folder, newest first (to resume one)."""
+    def sessions(self, path: str, account: str = "") -> list[dict]:
+        """Claude Code sessions recorded in a folder by an account, newest first (to resume one)."""
         from ccc.transcript import list_sessions_for_directory
 
         if not path.strip():
@@ -774,18 +772,18 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         return [
             {"session_id": s.session_id, "modified": iso(s.modified), "first_prompt": s.first_prompt,
              "messages": s.message_count}
-            for s in list_sessions_for_directory(folder)
+            for s in list_sessions_for_directory(folder, profile=account)
         ]
 
-    def mcp_servers(self, path: str) -> list[str]:
+    def mcp_servers(self, path: str, account: str = "") -> list[str]:
         """Names (never the definitions — they can hold tokens) of the MCP
-        servers Claude Code would load in a folder."""
-        return mcp_servers.names(api_scope.check_folder(self.storage, path)) if path.strip() else []
+        servers Claude Code would load in a folder under an account."""
+        return mcp_servers.names(api_scope.check_folder(self.storage, path), account) if path.strip() else []
 
-    def plugins(self) -> dict:
-        """Ids of the installed Claude Code plugins and the ones the user has
-        switched on (what a conversation inherits unless it picks its own)."""
-        return {"installed": plugins.installed(), "enabled": plugins.enabled_by_default()}
+    def plugins(self, account: str = "") -> dict:
+        """Ids of the Claude Code plugins installed in an account and the ones
+        it has switched on (what a conversation inherits unless it picks its own)."""
+        return {"installed": plugins.installed(account), "enabled": plugins.enabled_by_default(account)}
 
     def launch_presets(self) -> dict:
         """The New conversation window's presets and the last choice."""
@@ -852,13 +850,14 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         folder = api_scope.check_folder(self.storage, path.strip())
         selection = self._selection(body.get("options"))
         api_scope.check_selection(self.storage, selection)
-        for name in launch_options.agent_names(selection):
-            if agents.find(name, folder) is None:
-                raise ApiError(HTTPStatus.BAD_REQUEST, _("There is no agent “{name}” for this folder.").format(name=name))
         # The account (GET /accounts): left out = the default one, "" = the one ccc was started with.
         account = body.get("account")
         if account is not None and not isinstance(account, str):
             raise ApiError(HTTPStatus.BAD_REQUEST, _("account must be a text."))
+        for name in launch_options.agent_names(selection):
+            # The agent as the conversation's account has it (its own ~/.claude/agents).
+            if agents.find(name, folder, profiles.for_new_conversation(account)) is None:
+                raise ApiError(HTTPStatus.BAD_REQUEST, _("There is no agent “{name}” for this folder.").format(name=name))
         try:
             queue = start_conversation(
                 self.storage, folder, selection,

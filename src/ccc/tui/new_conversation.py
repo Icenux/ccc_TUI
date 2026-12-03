@@ -11,7 +11,7 @@ from textual.widgets.option_list import Option
 from ccc import agents, folder_browse as fb, keymap, mcp_servers, plugins, profiles
 from ccc.i18n import _
 from ccc.launch_options import (
-    AGENT_PREFIX, AGENT_SELECT, FORK, GROUPS, MCP_PREFIX, MCP_SELECT, PLUGIN_PREFIX, PLUGINS_SELECT, SESSION_CONTINUE,
+    AGENT_PREFIX, AGENT_SELECT, FORK, GROUP_COLORS, GROUPS, MCP_PREFIX, MCP_SELECT, PLUGIN_PREFIX, PLUGINS_SELECT, SESSION_CONTINUE,
     SESSION_FROM_PR, SESSION_NEW, SESSION_RESUME, group_of, is_agent, is_mcp_server, is_plugin, session_mode, toggle,
 )
 from ccc.orchestrator import start_conversation
@@ -212,7 +212,7 @@ class ProjectSearchModal(CccModal):
 
 
 # The option groups' colours (#337, the design): by the option's group.
-GROUP_COLOURS = {"permissions": "#d78787", "model": "#5f87ff", "effort": "#d7af5f"}
+GROUP_COLOURS = GROUP_COLORS
 
 
 class NewConversationModal(CccModal):

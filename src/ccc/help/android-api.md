@@ -187,7 +187,7 @@ settings it shows are the ones that apply to both sides.
 | `POST /conversations/{id}/group` | `{"name": "…"}` into an own group (made if new), `null` out of it |
 | `GET /conversations/{id}/export` | `{"filename", "markdown"}` — the conversation as Markdown, secrets masked |
 | `GET /conversations/{id}/files?q=` | files of its folder for an @-mention, best first |
-| `POST /conversations` | start one: `{"path", "name", "options": [keys], "interactive", "remote_control", "auto_continue", "worktree", "session_id", "pr", "prompt"}` — as in [Starting a conversation](new-conversation.md); options left out are the defaults |
+| `POST /conversations` | start one: `{"path", "name", "options": [keys], "interactive", "remote_control", "auto_continue", "worktree", "session_id", "pr", "prompt", "account"}` — as in [Starting a conversation](new-conversation.md); options left out are the defaults; `account` is a name from `GET /accounts` (left out: the default one, `""`: the one ccc was started with) |
 | `GET /conversations/{id}/tasks` | its [task queue](tasks.md) and the two switches; `POST` adds `{"text", "when"}` — when is empty (as soon as possible), `HH:MM`, `YYYY-MM-DD HH:MM` or `reset` |
 | `POST /tasks/{id}` | `{"text"}` / `{"when"}` of a task that hasn't started; `DELETE` removes it; `POST /tasks/{id}/move` `{"delta": -1 \| 1}` |
 | `POST /conversations/{id}/switches` | `{"paused": bool}` start no further tasks, `{"auto_continue": bool}` after a usage limit |
@@ -206,7 +206,9 @@ settings it shows are the ones that apply to both sides.
 | `GET /conversations/{id}/terminal` | what an interactive conversation's Claude Code shows now — its screen with colours (ANSI) and cursor; `?history=N` adds the N lines that scrolled off above it as `history` (empty in Claude Code's fullscreen mode, which keeps its scrollback itself: use PageUp/PageDown) |
 | `POST /conversations/{id}/terminal` | into its Claude Code: `{"paste", "submit"}` text as one paste (Enter after it unless `submit` is false), `{"keys": […]}` keys (Enter, Escape, Tab, BTab, arrows, Home, End, PageUp, PageDown, BSpace, Space, C-c, C-d, C-l, C-o, C-r, C-t, C-u), `{"type": "y"}` a few characters |
 | `POST /backup` | back the database up now |
-| `GET /launch-options` | the options a conversation can be started with (keys and labels) |
+| `GET /launch-options` | the options a conversation can be started with (keys and labels); each group's `color` (`#rrggbb`, `null` = none) is its title's colour in the New conversation window |
+| `GET /accounts` | the Claude accounts a conversation can run under: `accounts` (`name` — `""` is the one ccc was started with —, `label`, `kind` `claude` \| `command`, `color` `#rrggbb` or `null`) and `default`, the one preselected; accounts are added on the computer |
+| `GET /allowed-folders` | `{folders, roots}`: where the app may start a conversation (those folders and everything inside them); `roots` false = none set, the folders are those ccc has conversations in |
 | `GET /projects` | recently used folders |
 | `GET /plugins` | `{installed, enabled}`: ids of installed Claude Code plugins and those on by default (tick them as `plugin:<id>` in `options`, together with `plugins_select`) |
 | `GET /agents?path=` | the Claude Code [agents](agents.md) of a folder (its project's and the user's) without their prompts: `name`, `description`, `scope` (`project` / `user`), `tools` (`null` = every tool), `model`, `problem` (why Claude Code would skip the file, else empty), `overridden`, `file`. A folder outside the allowed ones gets `403` |

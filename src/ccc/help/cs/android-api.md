@@ -178,7 +178,7 @@ jen to, co platí pro obě strany.
 | `POST /conversations/{id}/group` | `{"name": "…"}` do vlastní skupiny (vznikne, je-li nová), `null` ze skupiny ven |
 | `GET /conversations/{id}/export` | `{"filename", "markdown"}` — konverzace jako Markdown, tajné údaje zamaskované |
 | `GET /conversations/{id}/files?q=` | soubory její složky pro @zmínku, nejlepší první |
-| `POST /conversations` | založit konverzaci: `{"path", "name", "options": [klíče], "interactive", "remote_control", "auto_continue", "worktree", "session_id", "pr", "prompt"}` — jako v [Zahájení konverzace](new-conversation.md); vynechané volby jsou výchozí |
+| `POST /conversations` | založit konverzaci: `{"path", "name", "options": [klíče], "interactive", "remote_control", "auto_continue", "worktree", "session_id", "pr", "prompt", "account"}` — jako v [Zahájení konverzace](new-conversation.md); vynechané volby jsou výchozí; `account` je jméno z `GET /accounts` (vynechané: výchozí účet, `""`: účet, se kterým byl spuštěn ccc) |
 | `GET /conversations/{id}/tasks` | její [fronta úkolů](tasks.md) a oba přepínače; `POST` přidá `{"text", "when"}` — when je prázdné (co nejdřív), `HH:MM`, `RRRR-MM-DD HH:MM` nebo `reset` |
 | `POST /tasks/{id}` | `{"text"}` / `{"when"}` úkolu, který ještě nezačal; `DELETE` ho odebere; `POST /tasks/{id}/move` `{"delta": -1 \| 1}` |
 | `POST /conversations/{id}/switches` | `{"paused": bool}` nespouštět další úkoly, `{"auto_continue": bool}` po limitu využití |
@@ -197,7 +197,9 @@ jen to, co platí pro obě strany.
 | `GET /conversations/{id}/terminal` | co teď ukazuje Claude Code interaktivní konverzace — obrazovka s barvami (ANSI) a kurzorem; `?history=N` přidá jako `history` N řádků, které odjely nahoru (v celoobrazovkovém režimu Claude Code je prázdná, ten si historii drží sám: PageUp/PageDown) |
 | `POST /conversations/{id}/terminal` | do jejího Claude Code: `{"paste", "submit"}` text jako jedno vložení (potom Enter, pokud `submit` není false), `{"keys": […]}` klávesy (Enter, Escape, Tab, BTab, šipky, Home, End, PageUp, PageDown, BSpace, Space, C-c, C-d, C-l, C-o, C-r, C-t, C-u), `{"type": "y"}` pár znaků |
 | `POST /backup` | zálohovat databázi hned |
-| `GET /launch-options` | volby, se kterými jde konverzace založit (klíče a popisky) |
+| `GET /launch-options` | volby, se kterými jde konverzace založit (klíče a popisky); `color` skupiny (`#rrggbb`, `null` = žádná) je barva jejího nadpisu v okně Nová konverzace |
+| `GET /accounts` | účty Claude, pod kterými může konverzace běžet: `accounts` (`name` — `""` je účet, se kterým byl spuštěn ccc —, `label`, `kind` `claude` \| `command`, `color` `#rrggbb` nebo `null`) a `default`, předvybraný účet; účty se přidávají na počítači |
+| `GET /allowed-folders` | `{folders, roots}`: kde smí aplikace založit konverzaci (tyto složky a vše v nich); `roots` false = žádné nejsou nastavené, jsou to složky, kde už ccc má konverzace |
 | `GET /projects` | naposledy použité složky |
 | `GET /plugins` | `{installed, enabled}`: id nainstalovaných pluginů Claude Code a těch zapnutých ve výchozím stavu (zaškrtnou se jako `plugin:<id>` v `options`, spolu s `plugins_select`) |
 | `GET /agents?path=` | [agenti](agents.md) Claude Code pro složku (z projektu i uživatelovi) bez promptů: `name`, `description`, `scope` (`project` / `user`), `tools` (`null` = všechny nástroje), `model`, `problem` (proč by Claude Code soubor přeskočil, jinak prázdné), `overridden`, `file`. Složka mimo povolené dostane `403` |

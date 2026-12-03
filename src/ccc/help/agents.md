@@ -7,20 +7,23 @@ own context, and Claude gets back just the summary. That keeps the
 conversation short and the usage low.
 
 Press `g` anywhere (or **Agents** in the menu on the left, under Live
-sessions) to open **Agents**: the helpers Claude Code would find for the
-selected conversation.
+sessions) to open the **Agents** view: the helpers Claude Code would find
+for a project folder. It is a view like Notes: the menu stays, and the other
+views' keys work from it. Opened from a conversation it shows that
+conversation's folder; the folder at the top switches to another one.
 
 | Key | |
 |---|---|
 | `↑` / `↓` | choose an agent; below the list you see its file, tools and the start of its prompt |
-| `a` | add an agent (describe it yourself, or from a template) |
+| folder at the top | the project whose agents are listed (the agents of all projects show for every one) |
+| `+` | add an agent (describe it yourself, or from a template) |
 | `e` / `Enter` | edit the selected agent |
 | `Delete` | delete the selected agent |
-| `Esc` | close |
+| `Esc` | back |
 
 ## Adding an agent
 
-`a` opens **New agent**. Give the agent a name and say where it is kept:
+`+` opens **New agent**. Give the agent a name and say where it is kept:
 this project or all projects; `Ctrl+S` creates it and the new agent is
 selected in the list. You start from one of two things:
 

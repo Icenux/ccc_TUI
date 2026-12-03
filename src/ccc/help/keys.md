@@ -157,11 +157,11 @@ name the default keys.
 | `Del` | Delete the note (it moves to ccc's own folder) |
 | `/` | Search the notes' names and text (Esc clears) |
 
-## Agents (A)
+## Agents (g)
 
 | Key | |
 |---|---|
-| `a` | Add an agent from a template (name, where it is kept, preview of the file) |
+| `+` | Add an agent: own description or a template (name, where it is kept, preview of the file) |
 | `e` | Edit the agent: description, tools, model, prompt (also Enter) |
 | `Del` | Delete the agent (its file moves to ccc's own folder) |
 | `Ctrl+S` | Create / save the agent in its window |

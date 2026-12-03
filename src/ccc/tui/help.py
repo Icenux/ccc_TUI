@@ -202,8 +202,8 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("notes.delete", N_("Delete the note (it moves to ccc's own folder)")),
         ("notes.search", N_("Search the notes' names and text (Esc clears)")),
     ]),
-    (N_("Agents (A)"), [
-        ("agents.add", N_("Add an agent from a template (name, where it is kept, preview of the file)")),
+    (N_("Agents (g)"), [
+        ("agents.add", N_("Add an agent: own description or a template (name, where it is kept, preview of the file)")),
         ("agents.edit", N_("Edit the agent: description, tools, model, prompt (also Enter)")),
         ("agents.delete", N_("Delete the agent (its file moves to ccc's own folder)")),
         ("window.save", N_("Create / save the agent in its window")),

@@ -88,7 +88,7 @@ NAV: list[NavItem] = [
     NavItem("conversations", _("Conversations"), "goto('conversations')", "views.conversations", view=True),
     NavItem("archive", _("Archive"), "goto('archive')", "views.archive", view=True),
     NavItem("sessions", _("Live sessions"), "goto('sessions')", "views.sessions", view=True),
-    NavItem("agents", _("Agents"), "agents", "views.agents"),
+    NavItem("agents", _("Agents"), "agents", "views.agents", view=True),
     NavItem("analytics", _("Analytics"), "goto('analytics')", "views.analytics", view=True),
     NavItem("tasks", _("Tasks & Routines"), "goto('tasks')", "views.tasks", view=True),
     NavItem("notes", _("Notes"), "goto('notes')", "views.notes", view=True),
@@ -1081,6 +1081,10 @@ class SidebarScreen(Screen):
             from ccc.tui.notes_page import NotesScreen
 
             return NotesScreen(self.storage)
+        if view == "agents":
+            from ccc.tui.agents import AgentsScreen
+
+            return AgentsScreen(self.storage, **kwargs)
         if view == "board":
             from ccc.tui.board import BoardScreen
 
@@ -1182,11 +1186,11 @@ class SidebarScreen(Screen):
         self.app.push_screen(TasksModal(self.storage, queue_id))
 
     def action_agents(self) -> None:
-        from ccc.tui.agents import AgentsModal
-
+        """The Agents view, for the selected conversation's folder (or this screen's)."""
         queue_id = self.selected_queue_id()
         queue = self.storage.find_queue(queue_id) if queue_id is not None else None
-        self.app.push_screen(AgentsModal(queue.project_path if queue else self.default_project_path()))
+        folder = queue.project_path if queue else self.default_project_path()
+        self._navigate("agents", self._make_view("agents", project_path=folder))
 
     def action_add_prompt(self) -> None:
         from ccc.tui.queue_detail import AddPromptModal

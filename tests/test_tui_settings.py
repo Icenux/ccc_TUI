@@ -49,7 +49,7 @@ async def test_footer_shows_only_what_the_sidebar_does_not(tmp_path):
         keys = _footer_keys(app)
         assert not keys & {"d", "c", "s", "a", "n", "r", "escape"}
         # The conversation's keys only with a conversation to act on (#308).
-        assert not keys & {"v", "g", "w", "e", "t"}
+        assert not keys & {"v", "G", "w", "e", "t"}
 
 
 @pytest.mark.asyncio
@@ -67,7 +67,7 @@ async def test_conversation_keys_show_with_a_conversation_and_archive_hides_what
         await pilot.press("c")
         await pilot.pause()
         keys = _footer_keys(app)
-        assert {"v", "g", "w", "e"} <= keys  # Review is the conversation's own action, not a view
+        assert {"v", "G", "w", "e"} <= keys  # Review is the conversation's own action, not a view
         assert "p" not in keys  # Approve: nothing waits for approval
         await pilot.press("h")
         await pilot.pause()

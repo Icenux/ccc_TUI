@@ -24,7 +24,7 @@ async def test_g_sets_a_goal_and_stop_ends_it(tmp_path):
         await pilot.press("c")
         await pilot.pause()
         app.screen.set_focus(None)
-        await pilot.press("g")
+        await pilot.press("G")
         await pilot.pause()
         modal = app.screen
         assert isinstance(modal, GoalModal) and modal.queue_id == queue.id

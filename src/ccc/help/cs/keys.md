@@ -157,11 +157,11 @@ uvádějí výchozí klávesy.
 | `Del` | Smazat poznámku (přesune se do vlastní složky ccc) |
 | `/` | Hledat v názvech a textu poznámek (Esc hledání zruší) |
 
-## Agenti (A)
+## Agenti (g)
 
 | Klávesa | |
 |---|---|
-| `a` | Přidat agenta ze šablony (jméno, kam se uloží, náhled souboru) |
+| `+` | Přidat agenta: vlastní popis nebo šablona (jméno, kam se uloží, náhled souboru) |
 | `e` | Upravit agenta: popis, nástroje, model, prompt (také Enter) |
 | `Del` | Smazat agenta (soubor se přesune do složky ccc) |
 | `Ctrl+S` | Vytvořit / uložit agenta v jeho okně |

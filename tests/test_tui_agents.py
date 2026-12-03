@@ -2,7 +2,7 @@ import pytest
 from textual.widgets import DataTable, Static
 
 from ccc.storage import Storage
-from ccc.tui.agents import AgentsModal
+from ccc.tui.agents import AgentsScreen
 from ccc.tui.app import CCContinueApp
 
 
@@ -35,7 +35,8 @@ async def test_window_lists_agents_and_marks_a_broken_one(tmp_path):
         await pilot.press("g")
         await pilot.pause()
         modal = app.screen
-        assert isinstance(modal, AgentsModal)
+        assert isinstance(modal, AgentsScreen)
+        assert modal.project_path == str(project)  # the selected conversation's folder
         table = modal.query_one("#agents-table", DataTable)
         rows = [[str(c) for c in table.get_row_at(n)] for n in range(table.row_count)]
         assert [r[0].strip() for r in rows] == ["bad  ⚠", "ok"]
@@ -47,7 +48,7 @@ async def test_window_lists_agents_and_marks_a_broken_one(tmp_path):
         assert "Tools: Read" in detail() and "Prompt line" in detail()
         await pilot.press("escape")
         await pilot.pause()
-        assert not isinstance(app.screen, AgentsModal)
+        assert not isinstance(app.screen, AgentsScreen)
 
 
 @pytest.mark.asyncio
@@ -99,7 +100,7 @@ async def test_window_creates_an_agent_from_a_template(tmp_path):
         await pilot.press("g")
         await pilot.pause()
         assert "no agents yet" in str(app.screen.query_one("#agents-table", DataTable).get_row_at(0)[0])
-        await pilot.press("a")
+        await pilot.press("plus")
         await pilot.pause()
         dialog = app.screen
         assert isinstance(dialog, AgentCreateModal)
@@ -114,7 +115,7 @@ async def test_window_creates_an_agent_from_a_template(tmp_path):
         await pilot.pause()
         assert (project / ".claude" / "agents" / "test-runner.md").is_file()
         modal = app.screen
-        assert modal.__class__.__name__ == "AgentsModal"
+        assert modal.__class__.__name__ == "AgentsScreen"
         assert [a.name for a in modal._agents] == ["test-runner"]
         assert modal.selected().name == "test-runner"
 
@@ -133,7 +134,7 @@ async def _open_new_agent(app, pilot):
     await pilot.pause()
     await pilot.press("g")
     await pilot.pause()
-    await pilot.press("a")
+    await pilot.press("plus")
     await pilot.pause()
     return app.screen
 
@@ -248,7 +249,7 @@ async def test_edit_an_agent_in_the_window(tmp_path):
         dialog.query_one("#agent-edit-prompt", TextArea).text = "New prompt"
         await pilot.press("ctrl+s")
         await pilot.pause()
-        assert app.screen.__class__.__name__ == "AgentsModal"
+        assert app.screen.__class__.__name__ == "AgentsScreen"
     [a] = agents.list_agents(str(project))
     assert (a.description, a.tools, a.model, a.prompt.strip()) == ("New description", ("Read", "Grep"), "sonnet", "New prompt")
     assert "memory: project" in a.path.read_text()
@@ -303,3 +304,35 @@ async def test_delete_asks_first_and_keeps_the_file_in_ccc_s_folder(tmp_path, mo
         assert not (project / ".claude" / "agents" / "x.md").exists()
         assert agents.list_agents(str(project)) == []
         assert len(list((tmp_path / "trash").iterdir())) == 1
+
+
+@pytest.mark.asyncio
+async def test_agents_is_a_view_with_the_menu_and_switches_the_folder(tmp_path):
+    from textual.widgets import Select
+
+    from ccc.tui.layout import SidebarScreen
+
+    shop = tmp_path / "shop"
+    blog = tmp_path / "blog"
+    for folder, name in ((shop, "shop-helper"), (blog, "blog-helper")):
+        (folder / ".git").mkdir(parents=True)
+        _write(folder / ".claude" / "agents", f"{name}.md", f"---\nname: {name}\ndescription: Helps\n---\nx")
+    db_path = tmp_path / "history.db"
+    storage = Storage(db_path)
+    storage.create_queue("shop", str(shop), "s1")
+    storage.create_queue("blog", str(blog), "s2")
+    app = CCContinueApp(str(db_path))
+    async with app.run_test(size=(140, 45)) as pilot:
+        await pilot.pause()
+        await pilot.press("g")  # from the Dashboard: no conversation selected
+        await pilot.pause()
+        view = app.screen
+        assert isinstance(view, AgentsScreen) and isinstance(view, SidebarScreen)
+        assert view.VIEW == "agents"
+        assert [a.name for a in view._agents] == ["blog-helper"]  # the first folder
+        view.query_one("#agents-project", Select).value = str(shop)
+        await pilot.pause()
+        assert [a.name for a in view._agents] == ["shop-helper"]
+        await pilot.press("n")  # another view's key works from here
+        await pilot.pause()
+        assert app.screen.VIEW == "notes"

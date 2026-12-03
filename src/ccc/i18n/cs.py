@@ -425,14 +425,15 @@ CS: dict[str, str] = {
     "Send prompt to live session": "Poslat prompt živé relaci",
 
     # --- Analytics ----------------------------------------------------------------
-    "Claude Pro usage: unavailable (offline, or not logged in via claude.ai OAuth)":
-        "Využití Claude Pro: nedostupné (offline, nebo nepřihlášeno přes claude.ai OAuth)",
+    "Claude usage: unavailable (offline, or not logged in via claude.ai OAuth)":
+        "Využití Claude: nedostupné (offline, nebo nepřihlášeno přes claude.ai OAuth)",
     "5-hour": "5hodinový",
     "Weekly (all models)": "Týdenní (všechny modely)",
     "Weekly · {model}": "Týdenní · {model}",
+    "account ccc was started with": "účet, se kterým běží ccc",
     "Prev month": "Předchozí měsíc",
     "Next month": "Další měsíc",
-    "Claude Pro usage (account limits)": "Využití Claude Pro (limity účtu)",
+    "Claude usage (account limits)": "Využití Claude (limity účtu)",
     "Tokens per day": "Tokeny po dnech",
     "Tokens by model": "Tokeny podle modelu",
     "Tokens per conversation": "Tokeny podle konverzace",

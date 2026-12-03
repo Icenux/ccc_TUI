@@ -12,10 +12,9 @@ from textual.widgets import DataTable, Input, Static, TextArea
 
 from ccc import keymap
 from ccc.i18n import _
-from ccc.limits import RESET_BUFFER
+from ccc.limits import next_reset
 from ccc.schedule import format_when, parse_when
 from ccc.storage import ArchivedConversationError, Storage
-from ccc.usage_api import get_pro_usage
 from ccc.tui.layout import CccModal, MODAL_CSS
 from ccc.tui.mentions import MentionArea
 
@@ -28,11 +27,11 @@ class TaskEdit:
     not_before: datetime | None
 
 
-def _next_five_hour_reset() -> datetime | None:
-    usage = get_pro_usage()
-    if usage is None or usage.five_hour is None:
-        return None
-    return usage.five_hour.resets_at.astimezone().replace(tzinfo=None) + RESET_BUFFER
+def _next_reset(queue=None) -> datetime | None:
+    """The next reset of the account the conversation runs under (its own limits, not a fixed window)."""
+    from ccc.orchestrator import usage_of
+
+    return next_reset(usage_of(queue), datetime.now())
 
 
 class TaskEditModal(CccModal):
@@ -94,7 +93,7 @@ class TaskEditModal(CccModal):
             self.dismiss(None)
             return
         when_text = self.query_one("#task-when", Input).value
-        reset_at = _next_five_hour_reset() if when_text.strip().lower() == "reset" else None
+        reset_at = _next_reset(self.queue) if when_text.strip().lower() == "reset" else None
         try:
             not_before = parse_when(when_text, datetime.now(), reset_at=reset_at)
         except ValueError as exc:

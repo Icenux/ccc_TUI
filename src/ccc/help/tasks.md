@@ -42,7 +42,7 @@ conversation's files, like in the message box — see
 | *(nothing)* | as soon as possible |
 | `23:00` | today at 23:00 — tomorrow if that time has passed |
 | `2026-11-02 08:30` | at that date and time |
-| `reset` | right after your 5-hour usage limit resets next |
+| `reset` | right after the next reset of the conversation's account's usage limits (the soonest of those its plan has) |
 
 A task scheduled for later **keeps its place** in the queue, so the tasks
 behind it wait too. The task list shows a *When* column, and the line

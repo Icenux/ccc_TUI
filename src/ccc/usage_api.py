@@ -3,11 +3,12 @@ from __future__ import annotations
 import json
 import subprocess
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-CREDENTIALS_PATH = Path.home() / ".claude" / ".credentials.json"
+# The default account's login; None = in the folder Claude Code uses (CLAUDE_CONFIG_DIR, else ~/.claude).
+CREDENTIALS_PATH: Path | None = None
 CACHE_PATH = Path.home() / ".local" / "share" / "ccc" / "usage_cache.json"
 CACHE_TTL_SECONDS = 60
 USAGE_ENDPOINT = "https://api.anthropic.com/api/oauth/usage"
@@ -27,10 +28,27 @@ class ModelUsage:
 
 
 @dataclass
+class Limit:
+    """One limit as Anthropic lists it for the account ("limits"): which
+    ones exist, which apply now (`active`) and how bad it is (`severity`)
+    depends on the plan and can change — ccc reads it, never assumes it."""
+    kind: str  # "session", "weekly_all", "weekly_scoped", …
+    percent: float
+    resets_at: datetime | None
+    active: bool
+    severity: str = ""
+    model: str = ""  # a limit of one model only (scope); "" = all of them
+
+
+@dataclass
 class ProUsage:
     five_hour: WindowUsage | None
     seven_day: WindowUsage | None
     per_model: list[ModelUsage]
+    # Anthropic's own list of the account's limits; empty = not given (older answer, old cache).
+    limits: list[Limit] = field(default_factory=list)
+    # Usage credits cover the account past its plan limits (Anthropic's "spend" / "extra_usage").
+    credits: bool = False
 
 
 # Anthropic's plan or account may additionally expose a weekly limit scoped
@@ -45,13 +63,14 @@ def _credentials_path(profile: str) -> Path | None:
     """Where the login of an account (ccc.profiles) is: the default one's is
     CREDENTIALS_PATH, a named Claude account's is in its own folder. None for
     an agent that is not Claude Code (no Claude usage limits to know)."""
-    if not profile:
-        return CREDENTIALS_PATH
     from ccc import profiles
 
+    default = CREDENTIALS_PATH or profiles.default_config_dir() / ".credentials.json"
+    if not profile:
+        return default
     named = profiles.get(profile)
     if named is None:
-        return CREDENTIALS_PATH  # no longer listed: it runs as the default account
+        return default  # no longer listed: it runs as the default account
     return None if named.is_command else named.config_dir / ".credentials.json"
 
 
@@ -62,7 +81,7 @@ def _cache_path(profile: str) -> Path:
 
 def _read_oauth_token(path: Path | None = None) -> str | None:
     try:
-        with open(path or CREDENTIALS_PATH) as f:
+        with open(path or _credentials_path("")) as f:  # type: ignore[arg-type]
             creds = json.load(f)
         return creds.get("claudeAiOauth", {}).get("accessToken")
     except (OSError, json.JSONDecodeError, KeyError):
@@ -109,6 +128,36 @@ def _parse_model_usage_from_limits(data: dict) -> list[ModelUsage]:
     return found
 
 
+def _parse_limits(data: dict) -> list[Limit]:
+    found = []
+    for entry in data.get("limits") or []:
+        if not isinstance(entry, dict) or not isinstance(entry.get("kind"), str):
+            continue
+        percent = entry.get("percent_precise", entry.get("percent"))
+        if not isinstance(percent, (int, float)):
+            continue
+        resets_at = None
+        if isinstance(entry.get("resets_at"), str):
+            try:
+                resets_at = datetime.fromisoformat(entry["resets_at"].replace("Z", "+00:00"))
+            except ValueError:
+                pass
+        scope = entry.get("scope") if isinstance(entry.get("scope"), dict) else {}
+        model = (scope.get("model") or {}).get("display_name") if isinstance(scope.get("model"), dict) else None
+        found.append(Limit(entry["kind"], float(percent), resets_at, entry.get("is_active") is True,
+                           str(entry.get("severity") or ""), model or ""))
+    return found
+
+
+def _parse_credits(data: dict) -> bool:
+    """Do usage credits carry the account on once a plan limit is reached?"""
+    spend = data.get("spend") if isinstance(data.get("spend"), dict) else {}
+    extra = data.get("extra_usage") if isinstance(data.get("extra_usage"), dict) else {}
+    if extra.get("spend_limit_reached") is True:
+        return False
+    return spend.get("enabled") is True or extra.get("is_enabled") is True
+
+
 def _parse_per_model(data: dict) -> list[ModelUsage]:
     by_limits = _parse_model_usage_from_limits(data)
     if by_limits:
@@ -148,10 +197,14 @@ def fetch_live_usage(token: str) -> ProUsage | None:
     except (subprocess.TimeoutExpired, json.JSONDecodeError, FileNotFoundError):
         return None
 
+    if not isinstance(data, dict):
+        return None
     return ProUsage(
         five_hour=parse_window(data.get("five_hour")),
         seven_day=parse_window(data.get("seven_day")),
         per_model=_parse_per_model(data),
+        limits=_parse_limits(data),
+        credits=_parse_credits(data),
     )
 
 
@@ -169,6 +222,12 @@ def _usage_to_cache(usage: ProUsage) -> dict:
             {"model": m.model, "utilization": m.utilization_pct, "resets_at": m.resets_at.isoformat()}
             for m in usage.per_model
         ],
+        "limits": [
+            {"kind": x.kind, "percent": x.percent, "resets_at": x.resets_at.isoformat() if x.resets_at else None,
+             "is_active": x.active, "severity": x.severity, "model": x.model}
+            for x in usage.limits
+        ],
+        "credits": usage.credits,
     }
 
 
@@ -184,6 +243,12 @@ def _cache_to_usage(data: dict) -> ProUsage:
             )
             for m in data.get("per_model", [])
         ],
+        limits=[
+            Limit(x["kind"], x["percent"], datetime.fromisoformat(x["resets_at"]) if x.get("resets_at") else None,
+                  x.get("is_active") is True, x.get("severity", ""), x.get("model", ""))
+            for x in data.get("limits", [])
+        ],
+        credits=data.get("credits") is True,
     )
 
 
@@ -200,9 +265,25 @@ def _stale_cached_usage(cache_path: Path | None = None) -> ProUsage | None:
     alive = lambda w: w if w is not None and w.resets_at > now else None  # noqa: E731
     five, seven = alive(usage.five_hour), alive(usage.seven_day)
     per_model = [m for m in usage.per_model if m.resets_at > now]
-    if five is None and seven is None and not per_model:
+    limits = [x for x in usage.limits if x.resets_at is not None and x.resets_at > now]
+    if five is None and seven is None and not per_model and not limits:
         return None
-    return ProUsage(five_hour=five, seven_day=seven, per_model=per_model)
+    return ProUsage(five_hour=five, seven_day=seven, per_model=per_model, limits=limits, credits=usage.credits)
+
+
+def account_plan(profile: str = "") -> dict:
+    """The account's plan as its login says ("pro", "max", … and the rate
+    limit tier, e.g. "default_claude_max_20x"); empty when unknown (no file,
+    an agent that is not Claude Code, the login kept in macOS' Keychain).
+    Never the tokens."""
+    path = _credentials_path(profile)
+    try:
+        with open(path) as f:  # type: ignore[arg-type]
+            oauth = json.load(f).get("claudeAiOauth") or {}
+    except (OSError, TypeError, ValueError, AttributeError):
+        return {"plan": "", "tier": ""}
+    text = lambda key: oauth.get(key) if isinstance(oauth.get(key), str) else ""  # noqa: E731
+    return {"plan": text("subscriptionType"), "tier": text("rateLimitTier")}
 
 
 def get_pro_usage(force_refresh: bool = False, profile: str = "") -> ProUsage | None:
@@ -216,7 +297,7 @@ def get_pro_usage(force_refresh: bool = False, profile: str = "") -> ProUsage | 
     credentials = _credentials_path(profile)
     if credentials is None:
         return None
-    cache_path = _cache_path(profile if credentials != CREDENTIALS_PATH else "")
+    cache_path = _cache_path(profile if credentials != _credentials_path("") else "")
     if not force_refresh:
         try:
             with open(cache_path) as f:

@@ -236,12 +236,12 @@ RESERVE_KEY = "usage_reserve"
 RESERVE_CHOICES = [50, 60, 70, 75, 80, 85, 90, 95]
 
 
-def usage_of(queue: Queue, force_refresh: bool = False):
+def usage_of(queue: Queue | None, force_refresh: bool = False):
     """The usage limits of the account the conversation runs under — not of
     the default one: an account at its limit must not stop the conversations
     of another (ccc_android #79 follow-up). The default account is asked as
     before."""
-    if queue.profile:
+    if queue is not None and queue.profile:
         return get_pro_usage(force_refresh, profile=queue.profile)
     return get_pro_usage(force_refresh)
 

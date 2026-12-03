@@ -5,10 +5,10 @@ spotřebovalo ccc, měsíc po měsíci.
 
 ![Analytika](../../../../docs/screenshots/analytics.png)
 
-## Využití Claude Pro
+## Využití Claude
 
-Skutečná okna využití tvého účtu — **5hodinové** a **týdenní**, plus po
-modelech, pokud je tvůj tarif má — i s tím, kdy se obnoví. Podle těchto
+Skutečná okna využití tvého účtu — ta, která tvůj tarif má (**5hodinové**,
+**týdenní**, po modelech) — i s tím, kdy se obnoví. Podle těchto
 čísel daemon čeká na obnovení (viz [Limity využití](limits.md)). Řádek
 pod nimi ukazuje tvou rezervu využití.
 

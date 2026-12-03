@@ -5,10 +5,10 @@ used, month by month.
 
 ![Analytics](../../../docs/screenshots/analytics.png)
 
-## Claude Pro usage
+## Claude usage
 
-Your account's real usage windows — **5-hour** and **weekly**, plus per
-model where your plan has them — with when they reset. These are the
+Your account's real usage windows — those your plan has (**5-hour**,
+**weekly**, per model) — with when they reset. These are the
 numbers the daemon uses to wait for resets (see
 [Usage limits](limits.md)). The line under them shows your usage reserve.
 

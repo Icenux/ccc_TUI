@@ -7,20 +7,23 @@ vlastním kontextu a Claude dostane zpět jen shrnutí. Konverzace tak zůstane
 krátká a spotřeba nízká.
 
 Klávesa `g` kdekoli (nebo **Agenti** v levém menu pod Živými relacemi)
-otevře **Agenty**: pomocníky, které Claude Code najde pro vybranou
-konverzaci.
+otevře zobrazení **Agenti**: pomocníky, které Claude Code najde pro složku
+projektu. Je to zobrazení jako Poznámky: menu zůstává a klávesy ostatních
+zobrazení fungují i odtud. Otevřené z konverzace ukáže její složku; složka
+nahoře přepne na jinou.
 
 | Klávesa | |
 |---|---|
 | `↑` / `↓` | vybere agenta; pod seznamem vidíš jeho soubor, nástroje a začátek promptu |
-| `a` | přidá agenta (popíšeš ho sám, nebo ze šablony) |
+| složka nahoře | projekt, jehož agenti se ukazují (agenti všech projektů jsou vidět u každého) |
+| `+` | přidá agenta (popíšeš ho sám, nebo ze šablony) |
 | `e` / `Enter` | upraví vybraného agenta |
 | `Delete` | smaže vybraného agenta |
-| `Esc` | zavře okno |
+| `Esc` | zpět |
 
 ## Přidání agenta
 
-`a` otevře **Nový agent**. Pojmenuj agenta a řekni, kam se uloží: do tohoto
+`+` otevře **Nový agent**. Pojmenuj agenta a řekni, kam se uloží: do tohoto
 projektu, nebo do všech projektů; `Ctrl+S` ho vytvoří a nový agent se v
 seznamu vybere. Začínáš jednou ze dvou věcí:
 

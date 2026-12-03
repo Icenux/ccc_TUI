@@ -1,16 +1,22 @@
-"""The Agents window (A anywhere): the Claude Code subagents of the
-selected conversation's folder and of the user (ccc.agents). They are
-helpers Claude calls on its own, each with one job; this window shows what
-is there and why a broken file would be skipped."""
+"""The Agents view (g anywhere): the Claude Code subagents of a project
+folder and of the user (ccc.agents). They are helpers Claude calls on its
+own, each with one job; this view shows what is there and why a broken
+file would be skipped. A view like Notes, not a window: the menu, the
+sidebar and the other views' keys stay. The folder is the selected
+conversation's when opened from one, and can be switched at the top."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from rich.text import Text
-from textual.containers import Container, Horizontal
+from textual.containers import Container, Horizontal, VerticalScroll
 from textual.widgets import Button, DataTable, Input, Select, Static, TextArea
 
 from ccc import agent_templates, agent_wizard, agents, keymap
 from ccc.i18n import N_, _
-from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS
+from ccc.export_paths import home_short
+from ccc.tui import theme
+from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS, SidebarScreen
 
 SCOPE_LABELS = {agents.SCOPE_PROJECT: N_("project"), agents.SCOPE_USER: N_("all projects")}
 PROMPT_LINES = 4
@@ -338,69 +344,104 @@ class AgentEditModal(CccModal):
         self.dismiss(None)
 
 
-class AgentsModal(CccModal):
-    DEFAULT_CSS = MODAL_CSS.format(cls="AgentsModal") + """
-    AgentsModal > Container {
-        width: 95%;
-        max-width: 140;
-        height: 85%;
-    }
-    AgentsModal #agents-table {
-        height: 1fr;
-        margin-bottom: 1;
-    }
-    AgentsModal #agents-table > .datatable--cursor {
-        background: $ccc-selection;
-        color: white;
-        text-style: bold;
-    }
-    AgentsModal .agents-actions {
-        height: 3;
-    }
-    AgentsModal .agents-actions Button {
-        height: 3;
-        margin-right: 1;
-    }
-    AgentsModal #agents-detail {
-        height: auto;
-        min-height: 6;
-        color: $text-muted;
-    }
-    """
+def project_folders(storage, first: str = "") -> list[str]:
+    """The folders to look for project agents in: those of the conversations (not archived), `first` at the top."""
+    folders: list[str] = []
+    for queue in storage.list_queues():
+        if not queue.archived and queue.project_path and queue.project_path not in folders:
+            folders.append(queue.project_path)
+    folders.sort(key=lambda f: home_short(Path(f)).lower())
+    if first:
+        folders = [first] + [f for f in folders if f != first]
+    return folders
+
+
+class AgentsScreen(SidebarScreen):
+    VIEW = "agents"
+    SUB_TITLE = _("Agents")
 
     BINDINGS = [
+        keymap.binding("screen.back", "back", _("Back"), show=False),
         keymap.binding("agents.add", "add", _("Add")),
         keymap.binding("agents.edit", "edit", _("Edit")),
         keymap.binding("agents.delete", "delete", _("Delete")),
-        keymap.binding("window.cancel", "close", _("Close")),
     ]
 
-    def __init__(self, project_path: str = ""):
-        super().__init__()
+    DEFAULT_CSS = """
+    AgentsScreen #main {
+        padding: 0 1;
+    }
+    AgentsScreen #agents-head {
+        height: 2;
+        padding: 1 0 0 0;
+        color: $ccc-text-muted;
+        text-style: bold;
+    }
+    AgentsScreen #agents-project {
+        width: 1fr;
+        max-width: 90;
+        margin-bottom: 1;
+    }
+    AgentsScreen #agents-table {
+        height: 1fr;
+        background: transparent;
+    }
+    AgentsScreen #agents-table > .datatable--cursor {
+        background: $ccc-selection;
+        color: $ccc-accent;
+        text-style: bold;
+    }
+    AgentsScreen #agents-detail-box {
+        height: auto;
+        max-height: 45%;
+        border-top: solid $ccc-line;
+        padding: 0 1;
+    }
+    AgentsScreen #agents-detail {
+        height: auto;
+        min-height: 6;
+        color: $ccc-text-muted;
+    }
+    AgentsScreen #agents-foot {
+        height: auto;
+        color: $ccc-text-muted;
+    }
+    """
+
+    def __init__(self, storage, project_path: str = ""):
+        super().__init__(storage)
         self.project_path = project_path
+        self._folders = project_folders(storage, project_path)
+        if not self.project_path and self._folders:
+            self.project_path = self._folders[0]
         self._agents: list[agents.Agent] = []
 
-    def compose(self):
-        box = Container(
-            DataTable(id="agents-table", cursor_type="row"),
-            Static("", id="agents-detail"),
-            Horizontal(
-                Button(_("Add"), id="agents-add"),
-                Button(_("Edit"), id="agents-edit"),
-                Button(_("Delete"), id="agents-delete"),
-                classes="agents-actions",
-            ),
-        )
-        box.border_title = _("Agents — helpers Claude Code can call")
-        yield box
+    def compose_main(self):
+        yield Static(id="agents-head")
+        options = [(home_short(Path(f)), f) for f in self._folders]
+        yield Select(options, value=self.project_path if self.project_path else Select.BLANK, allow_blank=not options,
+                     prompt=_("no conversation folder"), id="agents-project")
+        yield DataTable(id="agents-table", cursor_type="row")
+        yield VerticalScroll(Static("", id="agents-detail"), id="agents-detail-box")  # no `with`: this is not compose()
+        yield Static(id="agents-foot")
 
     def on_mount(self) -> None:
-        for button in self.query(".agents-actions Button"):
-            button.can_focus = False
         table = self.query_one("#agents-table", DataTable)
+        table.zebra_stripes = False
         table.add_columns(_("Agent"), _("Where"), _("Model"), _("What it is for"))
         self._refresh()
         table.focus()
+
+    def default_project_path(self) -> str:
+        return self.project_path
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id != "agents-project" or event.value in (Select.BLANK, self.project_path):
+            return
+        event.stop()
+        self.project_path = str(event.value)
+        self._refresh()
+        self.query_one("#agents-table", DataTable).focus()
 
     def _refresh(self, select_path: str | None = None) -> None:
         table = self.query_one("#agents-table", DataTable)
@@ -416,6 +457,13 @@ class AgentsModal(CccModal):
         for row, a in enumerate(self._agents):
             if select_path and str(a.path) == select_path:
                 table.move_cursor(row=row)
+        keys = self._keys()
+        self.query_one("#agents-head", Static).update(Text.assemble(
+            (_("AGENTS"), "bold"), "   ", (_("helpers Claude Code can call"), theme.TEXT_MUTED)))
+        self.query_one("#agents-foot", Static).update(Text.assemble(
+            ("↑↓", "bold"), " ", _("move"), "     ", ("↵", "bold"), " ", _("edit"), "     ",
+            (keymap.pretty(keys["agents.add"]), "bold"), " ", _("add"), "     ",
+            (keymap.pretty(keys["agents.delete"]), "bold"), " ", _("delete"), style=theme.TEXT_MUTED))
         self._show_detail()
 
     def selected(self) -> agents.Agent | None:
@@ -442,17 +490,19 @@ class AgentsModal(CccModal):
             lines.append(Text("\n".join(line[:140] for line in prompt), style="dim"))
         detail.update(Text("\n").join(lines))
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        event.stop()
-        {"agents-add": self.action_add, "agents-edit": self.action_edit,
-         "agents-delete": self.action_delete}.get(event.button.id, lambda: None)()
-
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        if event.data_table.id != "agents-table":
+            return
         event.stop()
         self.action_edit() if self._agents else self.action_add()
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
-        self._show_detail()
+        if event.data_table.id == "agents-table":
+            self._show_detail()
+
+    def action_agents(self) -> None:
+        """Already here: the key only brings the list back into focus."""
+        self.query_one("#agents-table", DataTable).focus()
 
     def action_add(self) -> None:
         def created(path: str | None) -> None:
@@ -498,6 +548,3 @@ class AgentsModal(CccModal):
             _("Delete agent"), _("Remove the agent “{name}” ({file})? Claude Code stops finding it; the file is moved "
                                  "to ccc's own folder, not deleted for good.").format(
                                      name=a.name, file=agents.display_path(a))), answered)
-
-    def action_close(self) -> None:
-        self.dismiss()

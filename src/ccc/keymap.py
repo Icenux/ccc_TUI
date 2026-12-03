@@ -34,14 +34,14 @@ FORMAT = "ccc-keys"
 # Where a key works. The sidebar views; the windows on top of them (a
 # window's keys work only while it's open); "claude": the Claude Code
 # pane beside ccc (only the keys ccc binds in tmux reach ccc from there).
-VIEWS = ("dashboard", "conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "queue_detail", "board")
+VIEWS = ("dashboard", "conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "agents", "queue_detail", "board")
 WINDOWS = ("help", "confirm", "approval", "tasks", "task_edit", "preset_edit", "settings", "keys",
-           "new_conversation", "preset_name", "add_prompt", "search", "attach", "routine_edit", "agents", "agent_new", "agent_edit",
+           "new_conversation", "preset_name", "add_prompt", "search", "attach", "routine_edit", "agent_new", "agent_edit",
            "review", "goal", "workflow", "group", "rename", "note_name", "update", "board_edit")
 CLAUDE = "claude"
 EVERYWHERE = (*VIEWS, *WINDOWS, CLAUDE)
 _CONVERSATIONS = ("conversations", "archive")
-_BACK = ("conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "queue_detail", "board")
+_BACK = ("conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "agents", "queue_detail", "board")
 _EDITORS = ("task_edit", "preset_edit", "settings", "keys", "routine_edit", "review", "goal", "workflow", "agent_new", "agent_edit",
             "new_conversation", "board_edit")
 # The Claude Code pane beside Conversations and a board's tiles: ccc's keys bound in tmux work in both.
@@ -151,7 +151,7 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("notes.rename", "r", N_("Rename or move the note"), ("notes",)),
     KeyAction("notes.delete", "delete", N_("Delete the note"), ("notes",)),
     KeyAction("notes.search", "slash", N_("Search the notes"), ("notes",)),
-    KeyAction("agents.add", "a", N_("Add an agent from a template"), ("agents",)),
+    KeyAction("agents.add", "plus", N_("Add an agent (own description or a template)"), ("agents",)),
     KeyAction("agents.edit", "e", N_("Edit the agent"), ("agents",)),
     KeyAction("agents.delete", "delete", N_("Delete the agent"), ("agents",)),
     KeyAction("answer.yes", "y", N_("Yes / allow"), ("approval", "confirm")),

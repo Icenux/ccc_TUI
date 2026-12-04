@@ -92,3 +92,13 @@ async def test_update_loop_starts_even_when_the_last_check_time_cannot_be_read(t
             break
     assert looked and not task.done()
     task.cancel()
+
+
+def test_both_daemon_units_leave_the_tmux_server_alive_on_restart():
+    """The tmux server with the conversations lives in the daemon unit's cgroup: only the daemon itself may be
+    stopped on a restart, whichever way ccc was installed (the package's unit, bin/install.sh's template)."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    for unit in ("deploy/systemd/ccc.service", "packaging/files/ccc.service"):
+        assert "\nKillMode=process\n" in (root / unit).read_text(), unit

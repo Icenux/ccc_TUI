@@ -15,7 +15,9 @@ out=dist/ccc-arch
 rm -rf "$out" build/src && mkdir -p "$out/lib" build
 
 # Build from a copy so the stamped version never touches the working tree.
-cp -a src build/src && cp pyproject.toml build/ && cp README.md build/ 2>/dev/null || true
+cp -a src build/src
+cp pyproject.toml build/
+cp README.md build/ 2>/dev/null || true  # only the README may be missing
 [ -z "$VERSION" ] || sed -i "s/^__version__ = .*/__version__ = \"$VERSION\"/" build/src/ccc/__init__.py
 
 # Only ccc and segno (no dependencies: textual and pyte come from the system packages).

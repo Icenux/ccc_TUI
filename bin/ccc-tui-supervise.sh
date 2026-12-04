@@ -29,7 +29,8 @@ SESSION="ccc"
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # A system package (the .deb) points CCC_BIN at /usr/bin/ccc; a checkout uses its own virtualenv.
 CCC_BIN="${CCC_BIN:-$PROJECT_DIR/.venv/bin/ccc}"
-RUN_CMD="while true; do $CCC_BIN tui; sleep 1; done"
+# tmux hands the command to sh: the path as one single-quoted word (it may have spaces).
+RUN_CMD="while true; do '${CCC_BIN//\'/\'\\\'\'}' tui; sleep 1; done"
 TMUX_BIN="${CCC_TMUX_BIN:-tmux}"
 SOCKET_DIR="${CCC_TMUX_DIR:-/tmp/ccc-tmux-$(id -u)}"
 

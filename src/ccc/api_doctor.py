@@ -10,7 +10,6 @@ is looked at once, and each finding says what to do:
 from __future__ import annotations
 
 import json
-import os
 import stat
 import subprocess
 from dataclasses import dataclass

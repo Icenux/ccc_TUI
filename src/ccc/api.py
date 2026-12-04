@@ -377,7 +377,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             "status": q.status.value,
             "live_busy": q.live_busy,
             "context": self._context_of(q),
-            "model": self._model_of(q),
+            "model": q.context_model,  # as Claude Code's status line named it, null: not reported
             # The Claude account it runs under ("" = the one ccc was started with) and that account's
             # colour (#rrggbb, null: none) — the app shows the name in it, as the TUI does (#362).
             "account": q.profile,
@@ -404,11 +404,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         if q.context_percent is None:
             return None
         return {"percent": q.context_percent, "tokens": q.context_tokens, "window": q.context_window}
-
-    @staticmethod
-    def _model_of(q) -> str | None:
-        """The model Claude Code works with (as its status line named it), null: not reported."""
-        return q.context_model
 
     @staticmethod
     def _goal_of(goal) -> dict | None:

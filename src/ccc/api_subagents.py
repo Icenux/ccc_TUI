@@ -14,7 +14,10 @@ POST   /api/v1/agents/prompt                   {"description", "access", "claude
 An agent with Bash or Edit steers what Claude does in a project. `tools` is a list of tool names, null = every tool; `model` is
 "" (the session's), sonnet, opus, haiku, fable or inherit. An agent's file is only ever found through the folder
 lists (never built from a name in the request), and what is changed or removed must lie inside the folder asked
-for — a project's agents of a parent folder are shown but not touched from here."""
+for — a project's agents of a parent folder are shown but not touched from here.
+
+Every one of them takes `account` (in the query, or in the body of a POST): the Claude account whose own agents
+(its ~/.claude/agents) are meant — left out or "": the account ccc was started with."""
 from __future__ import annotations
 
 import asyncio
@@ -23,7 +26,7 @@ import threading
 from http import HTTPStatus
 
 from ccc import agent_templates, agent_wizard, agents, api_scope
-from ccc.api_common import ApiError, route, text_of
+from ccc.api_common import ApiError, account_of, route, text_of
 from ccc.i18n import _
 
 MAX_PROMPT = 20000
@@ -75,13 +78,13 @@ class SubagentEndpoints:
     def _subagent_routes(self) -> list:
         ok = route
         return [
-            ok(r"/agents", lambda ids, q, b: self.agents(q.get("path", ""))),
+            ok(r"/agents", lambda ids, q, b: self.agents(q.get("path", ""), q.get("account"))),
             ok(r"/agents", lambda ids, q, b: self.create_agent(b), "POST", HTTPStatus.CREATED),
             ok(r"/agents/prompt", lambda ids, q, b: self.agent_prompt(b), "POST"),
-            ok(r"/agents/(project|user)/([^/]+)", lambda ids, q, b: self.agent(*ids, q.get("path", ""))),
+            ok(r"/agents/(project|user)/([^/]+)", lambda ids, q, b: self.agent(*ids, q.get("path", ""), q.get("account"))),
             ok(r"/agents/(project|user)/([^/]+)", lambda ids, q, b: self.update_agent(*ids, b), "POST"),
-            ok(r"/agents/(project|user)/([^/]+)", lambda ids, q, b: self.delete_agent(*ids, q.get("path", "")),
-               "DELETE"),
+            ok(r"/agents/(project|user)/([^/]+)",
+               lambda ids, q, b: self.delete_agent(*ids, q.get("path", ""), q.get("account")), "DELETE"),
             ok(r"/agent-options", lambda ids, q, b: self.agent_options()),
         ]
 
@@ -94,16 +97,17 @@ class SubagentEndpoints:
             return ""
         return api_scope.check_folder(self.storage, path)
 
-    def agents(self, path: str) -> list[dict]:
-        """The Claude Code subagents of a folder (its project's and the user's),
-        without their prompts; a broken file comes with `problem`."""
-        return [agents.as_dict(a) for a in agents.list_agents(self._folder(path))]
+    def agents(self, path: str, account: str | None = None) -> list[dict]:
+        """The Claude Code subagents of a folder (its project's and the user's — of `account`,
+        api_common.account_of), without their prompts; a broken file comes with `problem`."""
+        return [agents.as_dict(a) for a in agents.list_agents(self._folder(path), account_of(account))]
 
-    def _find(self, scope: str, name: str, path: str) -> tuple[agents.Agent, str]:
+    def _find(self, scope: str, name: str, path: str, account: str | None = None) -> tuple[agents.Agent, str]:
         """The listed agent `name` of `scope` for a folder (the one Claude Code would use first) and the folder."""
-        name = str(name)  # the route turns an all-digit name into a number
+        name = str(name)
+        profile = account_of(account)
         folder = self._folder(path, required=scope == agents.SCOPE_PROJECT)
-        found = [a for a in agents.list_agents(folder if scope == agents.SCOPE_PROJECT else "")
+        found = [a for a in agents.list_agents(folder if scope == agents.SCOPE_PROJECT else "", profile)
                  if a.scope == scope and a.name == name]
         if not found:
             raise ApiError(HTTPStatus.NOT_FOUND, _("There is no agent “{name}” here.").format(name=name))
@@ -124,8 +128,8 @@ class SubagentEndpoints:
         if agent.path.is_symlink():
             raise ApiError(HTTPStatus.FORBIDDEN, _("This agent is a link to another file: open it on the computer."))
 
-    def agent(self, scope: str, name: str, path: str) -> dict:
-        found, folder = self._find(scope, name, path)
+    def agent(self, scope: str, name: str, path: str, account: str | None = None) -> dict:
+        found, folder = self._find(scope, name, path, account)
         self._inside(found, folder)  # the prompt is the file's content: only of what lies in the folder asked for
         return {**agents.as_dict(found), "prompt": found.prompt, "version": version_of(found)}
 
@@ -150,11 +154,12 @@ class SubagentEndpoints:
 
     def create_agent(self, body: dict) -> dict:
         scope = _scope_of(body.get("scope"))
+        profile = account_of(body.get("account"))
         folder = self._folder(text_of(body, "path"), required=scope == agents.SCOPE_PROJECT)
         try:
             path, new_folder = agents.write_agent(
                 text_of(body, "name"), text_of(body, "description"), _tools_of(body), _model_of(body),
-                _prompt_of(body), scope, folder)
+                _prompt_of(body), scope, folder, profile)
         except ValueError as problem:
             raise _bad(str(problem)) from problem
         created = agents.read_file(path, scope)
@@ -162,7 +167,7 @@ class SubagentEndpoints:
                 "new_folder": new_folder, "version": version_of(created) if created else ""}
 
     def update_agent(self, scope: str, name: str, body: dict) -> dict:
-        found, folder = self._find(scope, name, text_of(body, "path"))
+        found, folder = self._find(scope, name, text_of(body, "path"), body.get("account"))
         self._inside(found, folder)
         if agents.valid_name(found.name):
             raise _bad(_("Change the name in an editor first: {problem}").format(problem=_(agents.valid_name(found.name))))
@@ -177,8 +182,8 @@ class SubagentEndpoints:
         return {**(agents.as_dict(changed) if changed else agents.as_dict(found)),
                 "version": version_of(changed) if changed else ""}
 
-    def delete_agent(self, scope: str, name: str, path: str) -> dict:
-        found, folder = self._find(scope, name, path)
+    def delete_agent(self, scope: str, name: str, path: str, account: str | None = None) -> dict:
+        found, folder = self._find(scope, name, path, account)
         self._inside(found, folder)
         try:
             agents.delete_agent(found)
@@ -191,7 +196,7 @@ class SubagentEndpoints:
         (one call without tools, as in the TUI), one at a time."""
         job = text_of(body, "description")
         access = body.get("access", agent_wizard.DEFAULT_ACCESS)
-        if access not in agent_wizard.BY_ACCESS:
+        if not isinstance(access, str) or access not in agent_wizard.BY_ACCESS:
             raise _bad(_("Unknown access: {access}").format(access=access))
         if body.get("claude") is not True:
             return {"prompt": agent_wizard.outline_prompt(job, access), "by": "outline"}

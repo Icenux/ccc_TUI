@@ -38,9 +38,14 @@ _SHAPED = [
 ]
 
 # `NAME=value`, `name: value`, `"name": "value"` where the name says it's a secret.
+# The name is tried once per run of name characters (the lookbehind), and the lookahead finds the telling
+# word in it: looking for the word from every position of a long run — a 50 kB base64url text with dashes
+# in it — took the better part of a minute (exports and notifications go through here).
 _NAMED = re.compile(
-    r"""(?P<keep>(?P<name>\b[A-Za-z0-9_.-]*(?:pass(?:word|wd)|secret|token|api[_-]?key|apikey|
-         access[_-]?key|private[_-]?key|client[_-]?secret|authorization|credentials?)[A-Za-z0-9_.-]*)
+    r"""(?P<keep>(?<![A-Za-z0-9_.-])
+         (?=[A-Za-z0-9_.-]*?(?:pass(?:word|wd)|secret|token|api[_-]?key|apikey|
+            access[_-]?key|private[_-]?key|client[_-]?secret|authorization|credentials?))
+         (?P<name>[A-Za-z0-9_.-]+)
          ["']?\s*[:=]\s*["']?)
         (?P<value>[^\s"'`,;]{6,})""",
     re.I | re.X,

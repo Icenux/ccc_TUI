@@ -57,3 +57,32 @@ def test_listen_forwards_each_new_buffer(monkeypatch):
     monkeypatch.setattr(clipboard_bridge, "forward", lambda name: forwarded.append(name))
     clipboard_bridge.listen(7, stop)
     assert forwarded == ["buffer1", "buffer2"]
+
+
+def test_a_hung_tmux_loses_one_copy_not_the_bridge(monkeypatch):
+    asked = []
+
+    def run(args, **kwargs):
+        asked.append(args)
+        raise subprocess.TimeoutExpired(args, 5)
+
+    monkeypatch.setattr(clipboard_bridge.subprocess, "run", run)
+    assert clipboard_bridge.read_buffer("buffer1") is None
+    assert clipboard_bridge.forward("buffer1") is False
+    asked.clear()
+
+    stop = threading.Event()
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            self.stdout = iter(["%paste-buffer-changed buffer1\n", "%paste-buffer-changed buffer2\n"])
+
+        def kill(self):
+            stop.set()
+
+        def wait(self):
+            pass
+
+    monkeypatch.setattr(clipboard_bridge.subprocess, "Popen", FakeClient)
+    clipboard_bridge.listen(7, stop)  # the thread's function: it must come back, not die of the first timeout
+    assert len(asked) == 2  # the second copy was still tried

@@ -17,7 +17,7 @@ Standard library only (http.server), like the ccc MCP server: no web
 framework to install for a handful of JSON endpoints.
 
 GET  /api/v1/health                       {"ok": true} — the one other request without a token: tells the pairing (ccc.pairing) the API is up
-GET  /api/v1/status                       daemon, counts, language, the update found, the Android build
+GET  /api/v1/status                       daemon, counts, language, the update found, whether a restart is needed
 GET  /api/v1/conversations[?archived=1]   the list, with groups
 GET  /api/v1/conversations/{id}           one, with its queued messages and approvals
 GET  /api/v1/conversations/{id}/messages  the transcript (?after=N new ones, ?before=N older, ?limit=)
@@ -41,7 +41,7 @@ POST /api/v1/restart                      restart ccc's services (GET /status sa
 GET  /api/v1/waiting                      conversations that need you (Alt+N)
 GET  /api/v1/prompt-presets               the preset prompts (Alt+1 … 9)
 POST /api/v1/pair                         {"code", "name"}: the one request without a token — trades a pairing code (ccc.pairing) for a device and its token
-GET  /api/v1/audit                        what the devices did (admin): the newest first, ?limit= (100); changes, refusals and pairings only — see ccc.api_audit
+GET  /api/v1/audit                        what the devices did: the newest first, ?limit= (100); changes, refusals and pairings only — see ccc.api_audit
 GET  /api/v1/devices                      the devices signed in; "current" marks the caller; ?all=1 adds the signed-out ones (history, with revoked_at / revoked_by)
 POST /api/v1/conversations/{id}/rename   {"name"}: rename a conversation
 GET  /api/v1/notes (and POST, /notes/item, /notes/rename)   ccc's own Markdown notes (#223) — see ccc.api_notes
@@ -51,6 +51,7 @@ GET  /api/v1/launch-presets               New conversation presets and the last 
 GET  /api/v1/sessions?path=               Claude Code sessions of a folder (to resume one)
 GET  /api/v1/mcp-servers?path=            names of the MCP servers configured for a folder (to choose from)
 GET  /api/v1/plugins                      installed Claude Code plugins and which ones are on by default
+                                          (these three and /agents take ?account=: the Claude account asked about)
 GET  /api/v1/agents?path=                 Claude Code subagents (.claude/agents of the folder, ~/.claude/agents); create, change, remove
                                           and the templates: see ccc.api_subagents
 GET  /api/v1/conversations/{id}/subagents[/{agent}]  what the conversation's subagents did (runs, steps, tokens): see
@@ -85,7 +86,7 @@ from ccc.api_notes import NoteEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
 from ccc.api_subagents import SubagentEndpoints
 from ccc import api_audit, api_scope
-from ccc.api_common import ApiError, int_of, iso, route, text_of
+from ccc.api_common import ApiError, account_of, ids_of, int_of, iso, route, text_of
 from ccc.api_views import ViewEndpoints
 from ccc.heartbeat import daemon_alive
 from ccc.i18n import _
@@ -105,6 +106,8 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8737
 MAX_BODY = 1024 * 1024
 MESSAGES_LIMIT = 200
+MESSAGES_MAX = 1000  # however many are asked for (the app asks for 100)
+DEVICE_NAME_LENGTH = 60
 EVENTS_POLL_SECONDS = 1.0
 EVENTS_KEEPALIVE_SECONDS = 15.0
 EVENTS_TOUCH_SECONDS = 30.0  # while the connection is open the device is "seen" this often
@@ -168,6 +171,12 @@ def authenticate(storage: Storage, given: str) -> Device | None:
 
 def token_valid(storage: Storage, given: str) -> bool:
     return authenticate(storage, given) is not None
+
+
+def _device_name(text: str) -> str:
+    """A device's name as it is kept: it comes from the phone and is shown in the TUI, the terminal
+    (`ccc api devices`) and notifications — printable and short (api_audit.clean), as in the log."""
+    return api_audit.clean(text.strip(), DEVICE_NAME_LENGTH).strip()
 
 
 GIT_SECONDS = 15.0
@@ -234,9 +243,9 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/waiting", lambda ids, q, b: self.waiting()),
             ok(r"/usage", lambda ids, q, b: self.usage(q.get("account"))),
             ok(r"/projects", lambda ids, q, b: self.projects()),
-            ok(r"/sessions", lambda ids, q, b: self.sessions(q.get("path", ""))),
-            ok(r"/mcp-servers", lambda ids, q, b: self.mcp_servers(q.get("path", ""))),
-            ok(r"/plugins", lambda ids, q, b: self.plugins()),
+            ok(r"/sessions", lambda ids, q, b: self.sessions(q.get("path", ""), q.get("account"))),
+            ok(r"/mcp-servers", lambda ids, q, b: self.mcp_servers(q.get("path", ""), q.get("account"))),
+            ok(r"/plugins", lambda ids, q, b: self.plugins(q.get("account"))),
             ok(r"/launch-options", lambda ids, q, b: self.launch_options()),
             ok(r"/accounts", lambda ids, q, b: self.accounts()),
             ok(r"/accounts/statusline", lambda ids, q, b: self.connect_statusline(b), "POST"),
@@ -256,7 +265,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         for route_method, pattern, status, handler in self._routes:
             match = pattern.fullmatch(rest)
             if match and route_method == method:
-                return status, handler([int(g) if g.isdigit() else g for g in match.groups()], query, body)
+                ids = ids_of(match)
+                if ids is None:
+                    break
+                return status, handler(ids, query, body)
         raise ApiError(HTTPStatus.NOT_FOUND, _("Not found."))
 
     # --- endpoints ------------------------------------------------------------
@@ -296,7 +308,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         """A phone that scanned the QR: its code for a device of its own."""
         from ccc import pairing
 
-        name = text_of(body, "name").strip()[:60] or _("Phone")
+        name = _device_name(text_of(body, "name")) or _("Phone")
         paired = pairing.redeem(self.storage, text_of(body, "code").strip(), name)
         if paired is None:
             raise ApiError(HTTPStatus.UNAUTHORIZED, _("The pairing code is wrong, used or has run out."))
@@ -305,7 +317,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         return {"token": token, "device_id": device.id, "name": device.name, "version": updates.running_version()}
 
     def rename_device(self, device_id: int, body: dict) -> dict:
-        name = text_of(body, "name").strip()
+        name = _device_name(text_of(body, "name"))
         if not name:
             raise ApiError(HTTPStatus.BAD_REQUEST, _("The device needs a name."))
         if not self.storage.rename_device(device_id, name):
@@ -365,7 +377,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             "status": q.status.value,
             "live_busy": q.live_busy,
             "context": self._context_of(q),
-            "model": self._model_of(q),
+            "model": q.context_model,  # as Claude Code's status line named it, null: not reported
             # The Claude account it runs under ("" = the one ccc was started with) and that account's
             # colour (#rrggbb, null: none) — the app shows the name in it, as the TUI does (#362).
             "account": q.profile,
@@ -392,11 +404,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         if q.context_percent is None:
             return None
         return {"percent": q.context_percent, "tokens": q.context_tokens, "window": q.context_window}
-
-    @staticmethod
-    def _model_of(q) -> str | None:
-        """The model Claude Code works with (as its status line named it), null: not reported."""
-        return q.context_model
 
     @staticmethod
     def _goal_of(goal) -> dict | None:
@@ -456,8 +463,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         events = self._events(self._queue(queue_id).session_id)
         start = after + 1 if after is not None else 0
         end = before if before is not None else len(events)
-        start, end = max(start, 0), min(end, len(events))
-        start = max(start, end - max(limit, 1))
+        # A negative or too large number is the nearest end (a negative `end` would count from the back).
+        end = max(0, min(end, len(events)))
+        start = min(max(start, 0), end)
+        start = max(start, end - max(1, min(limit, MESSAGES_MAX)))
         return {
             "total": len(events),
             "messages": [
@@ -552,13 +561,15 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
     def edit_task(self, item_id: int, body: dict) -> dict:
         """{"text"} and / or {"when"} of a task that hasn't started."""
         item = self._pending_item(item_id)
-        if "text" in body:
-            text = text_of(body, "text").strip()
-            if not text:
-                raise ApiError(HTTPStatus.BAD_REQUEST, _("The task is empty."))
+        # Both checked before either is written: a bad `when` must not leave the new text behind its 400.
+        text = text_of(body, "text").strip() if "text" in body else None
+        if text == "":
+            raise ApiError(HTTPStatus.BAD_REQUEST, _("The task is empty."))
+        when = self._when(body, item.queue_id) if "when" in body else None
+        if text is not None:
             self.storage.update_item_text(item.id, text)
         if "when" in body:
-            self.storage.update_item_schedule(item.id, self._when(body, item.queue_id))
+            self.storage.update_item_schedule(item.id, when)
         return self.tasks(item.queue_id)
 
     def remove_task(self, item_id: int) -> dict:
@@ -721,9 +732,14 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             raise ApiError(HTTPStatus.NOT_FOUND, _("No such approval."))
         if request.status != "pending":
             raise ApiError(HTTPStatus.CONFLICT, _("This approval has already been decided."))
+        # Decided first (the storage writes only while it still waits), then read back: of two answers at
+        # once one wins, and the other must neither report its own nor leave an "always" behind a denial.
+        self.storage.decide_permission_request(request.id, allow=decision != "deny")
+        decided = self.storage.get_permission_request(request.id)
+        if decided is None or decided.status != ("denied" if decision == "deny" else "allowed"):
+            raise ApiError(HTTPStatus.CONFLICT, _("This approval has already been decided."))
         if decision == "always":
             self.storage.always_allow_tool(request.queue_id, request.tool_name)
-        self.storage.decide_permission_request(request.id, allow=decision != "deny")
         return {"id": request.id, "decision": decision}
 
     def usage(self, account: str | None = None) -> dict | None:
@@ -763,10 +779,12 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
     def projects(self) -> list[str]:
         return self.storage.recent_project_paths()
 
-    def sessions(self, path: str) -> list[dict]:
-        """Claude Code sessions recorded in a folder, newest first (to resume one)."""
+    def sessions(self, path: str, account: str | None = None) -> list[dict]:
+        """Claude Code sessions recorded in a folder, newest first (to resume one) — those of `account`
+        (api_common.account_of), as each account keeps its own."""
         from ccc.transcript import list_sessions_for_directory
 
+        profile = account_of(account)
         if not path.strip():
             return []
         folder = api_scope.check_folder(self.storage, path)
@@ -775,18 +793,20 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         return [
             {"session_id": s.session_id, "modified": iso(s.modified), "first_prompt": s.first_prompt,
              "messages": s.message_count}
-            for s in list_sessions_for_directory(folder)
+            for s in list_sessions_for_directory(folder, profile=profile)
         ]
 
-    def mcp_servers(self, path: str) -> list[str]:
+    def mcp_servers(self, path: str, account: str | None = None) -> list[str]:
         """Names (never the definitions — they can hold tokens) of the MCP
-        servers Claude Code would load in a folder."""
-        return mcp_servers.names(api_scope.check_folder(self.storage, path)) if path.strip() else []
+        servers Claude Code would load in a folder, under `account`."""
+        profile = account_of(account)
+        return mcp_servers.names(api_scope.check_folder(self.storage, path), profile) if path.strip() else []
 
-    def plugins(self) -> dict:
+    def plugins(self, account: str | None = None) -> dict:
         """Ids of the installed Claude Code plugins and the ones the user has
-        switched on (what a conversation inherits unless it picks its own)."""
-        return {"installed": plugins.installed(), "enabled": plugins.enabled_by_default()}
+        switched on (what a conversation inherits unless it picks its own), in `account`'s Claude Code."""
+        profile = account_of(account)
+        return {"installed": plugins.installed(profile), "enabled": plugins.enabled_by_default(profile)}
 
     def launch_presets(self) -> dict:
         """The New conversation window's presets and the last choice."""
@@ -876,13 +896,14 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         folder = api_scope.check_folder(self.storage, path.strip())
         selection = self._selection(body.get("options"))
         api_scope.check_selection(self.storage, selection)
-        for name in launch_options.agent_names(selection):
-            if agents.find(name, folder) is None:
-                raise ApiError(HTTPStatus.BAD_REQUEST, _("There is no agent “{name}” for this folder.").format(name=name))
         # The account (GET /accounts): left out = the default one, "" = the one ccc was started with.
         account = body.get("account")
         if account is not None and not isinstance(account, str):
             raise ApiError(HTTPStatus.BAD_REQUEST, _("account must be a text."))
+        for name in launch_options.agent_names(selection):
+            # Among the agents of the account the conversation will run under: each has its own ~/.claude/agents.
+            if agents.find(name, folder, profiles.for_new_conversation(account)) is None:
+                raise ApiError(HTTPStatus.BAD_REQUEST, _("There is no agent “{name}” for this folder.").format(name=name))
         try:
             queue = start_conversation(
                 self.storage, folder, selection,
@@ -901,7 +922,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                                              bool(body.get("remote_control", False))))
         prompt = body.get("prompt")
         if isinstance(prompt, str) and prompt.strip():
-            send_message(self.storage, queue.id, prompt)
+            try:
+                send_message(self.storage, queue.id, prompt)
+            except ArchivedConversationError as exc:  # a resumed session whose conversation is in the Archive
+                raise ApiError(HTTPStatus.CONFLICT, str(exc)) from exc
         return self.conversation(queue.id)
 
     def _selection(self, options) -> frozenset[str]:
@@ -935,7 +959,11 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         """What the app shows of each conversation; a difference between
         two snapshots is a change to tell it about."""
         unseen = self.storage.unseen_queue_ids()
-        waiting = self.storage.queues_waiting_for_approval()
+        # Each conversation's waiting approvals as (how many, the newest id): a second one arriving while the
+        # first still waits, or one answered and another asked in between, is a change too.
+        waiting: dict[int, tuple[int, int]] = {}
+        for request in self.storage.pending_permission_requests_all():  # oldest first
+            waiting[request.queue_id] = (waiting.get(request.queue_id, (0, 0))[0] + 1, request.id)
         own = self.storage.conversation_groups()
         result = {}
         for q in self.storage.list_queues():
@@ -946,7 +974,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                 size = 0
             result[q.id] = (
                 q.name, q.status.value, q.archived, q.paused, q.last_error, own.get(q.id),
-                self.storage.count_pending_items(q.id), q.id in waiting, q.id in unseen, size, q.live_busy,
+                self.storage.count_pending_items(q.id), waiting.get(q.id), q.id in unseen, size, q.live_busy,
                 q.context_percent, q.context_tokens, q.context_window, q.context_model,
             )
         # Not a conversation: a new ccc version (updates) — told to the app as "update".
@@ -1008,7 +1036,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _handle(self, method: str) -> None:
         url = urlsplit(self.path)
-        query = {k: v[-1] for k, v in parse_qs(url.query).items() if k != CALLER}
+        # Blank values kept: `?account=` is the account ccc was started with, not "no account given".
+        query = {k: v[-1] for k, v in parse_qs(url.query, keep_blank_values=True).items() if k != CALLER}
         # The phone's language (Accept-Language) for this request only; an app that doesn't say gets the
         # language set in the TUI, as before.
         asked = i18n.from_accept_language(self.headers.get("Accept-Language", ""))
@@ -1016,6 +1045,7 @@ class _Handler(BaseHTTPRequestHandler):
         body: dict = {}
         denied_folder = ""
         self._device = None
+        self._body_read = False
         try:
             if method == "GET" and url.path == PREFIX + "/health":  # no token, no database, not audited: only "the process answers"
                 self._send(HTTPStatus.OK, {"ok": True})
@@ -1079,14 +1109,25 @@ class _Handler(BaseHTTPRequestHandler):
             self.api.storage.touch_device(device.id, self._client_ip())
         return True
 
+    def _declared_length(self) -> int | None:
+        """The body's Content-Length; None when it can't be told (not a plain number, or a chunked body)."""
+        declared = (self.headers.get("Content-Length") or "0").strip()
+        if self.headers.get("Transfer-Encoding") or not (declared.isascii() and declared.isdigit()):
+            return None
+        return int(declared)
+
+    def _body_left_unread(self) -> bool:
+        """A request body that was not read off the connection (a refused request, a body too long or of
+        unknown length, one sent with GET / DELETE): the next request on a kept-alive connection would be
+        parsed out of it, so the connection has to close with this answer."""
+        return not self._body_read and self._declared_length() != 0
+
     def _body(self) -> dict:
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = -1
-        if length < 0 or length > MAX_BODY:
+        length = self._declared_length()
+        if length is None or length > MAX_BODY:  # a chunked body was never read either: refused, not taken for empty
             raise ApiError(HTTPStatus.BAD_REQUEST, _("Bad request body."))
         raw = self.rfile.read(length) if length else b"{}"
+        self._body_read = True
         try:
             body = json.loads(raw or b"{}")
         except (ValueError, UnicodeDecodeError) as exc:
@@ -1100,6 +1141,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
+        if self._body_left_unread():
+            self.send_header("Connection", "close")  # also makes the server close it (close_connection)
         self.end_headers()
         self.wfile.write(data)
 
@@ -1107,16 +1150,18 @@ class _Handler(BaseHTTPRequestHandler):
         """Server-Sent Events: "changed" whenever a conversation changes
         (status, queued messages, approvals, a new transcript line);
         the app then fetches what it shows."""
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Cache-Control", "no-cache")
-        self.end_headers()
+        # Once the stream's headers are out nothing else may be written into it: whatever fails from here on
+        # (the app gone, a locked database, …) ends the stream — never _handle's JSON error in its middle.
         self.close_connection = True
-        self.api.storage.mark_streaming(self._device.id, self._client_ip())
-        before = self.api.snapshot()
-        quiet = 0.0
-        touched = time.monotonic()
         try:
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.api.storage.mark_streaming(self._device.id, self._client_ip())
+            before = self.api.snapshot()
+            quiet = 0.0
+            touched = time.monotonic()
             self.wfile.write(b": connected\n\n")
             self.wfile.flush()
             while True:
@@ -1139,8 +1184,10 @@ class _Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b": keepalive\n\n")
                     quiet = 0.0
                 self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError):
-            pass  # the app went away
+        except OSError:
+            pass  # the app went away (a broken pipe, a reset or aborted connection, a timeout)
+        except Exception:
+            logger.exception("the event stream of device %s failed", self._device.id)  # the app connects again
 
     def log_message(self, format: str, *args) -> None:
         logger.debug("%s " + format, self.address_string(), *args)

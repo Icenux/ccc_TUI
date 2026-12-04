@@ -44,6 +44,7 @@ class PairModal(CccModal):
         self._waiting: str | None = None  # the stored pairing code while the QR is shown
         self._expires: datetime | None = None
         self._known: set[int] = set()
+        self._closed = False
 
     def compose(self):
         box = Container(
@@ -59,6 +60,18 @@ class PairModal(CccModal):
         self.query_one("#pair-start-api", Button).display = False  # only when the API does not answer
         self.set_interval(1.5, self._watch)
         self._make_code()
+
+    def on_unmount(self) -> None:
+        """Closed without a phone pairing: the code must not stay good for the rest of its five minutes."""
+        self._closed = True
+        self._discard(self._waiting)
+        self._waiting = None
+
+    def _discard(self, stored: str | None) -> None:
+        try:
+            pairing.discard_code(self.storage, stored)
+        except sqlite3.OperationalError:
+            pass  # locked right now: it runs out by itself
 
     def _info(self, text: Text | str) -> None:
         self.query_one("#pair-info", Static).update(text)
@@ -76,6 +89,10 @@ class PairModal(CccModal):
         self.app.call_from_thread(self._shown, shown)
 
     def _shown(self, shown) -> None:
+        if self._closed:  # the window closed while the code was being made
+            if isinstance(shown, tuple):
+                self._discard(shown[3])
+            return
         start = self.query_one("#pair-start-api", Button)
         start.display = isinstance(shown, str)
         start.disabled = False

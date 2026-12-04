@@ -120,11 +120,39 @@ def test_live_sessions_and_a_prompt_for_one(storage, tmp_path, monkeypatch):
     assert _error(lambda: endpoint.prompt_live_session("gone", {"prompt": "x"})).status == 404
 
 
+def test_a_live_session_is_not_a_conversation_where_ccc_runs_commands(storage, tmp_path, monkeypatch):
+    """ccc doesn't know a live session's permission mode: a goal's check command must not run there
+    just because the app attached to it."""
+    from ccc import gitops
+    from ccc.models import DeliveryMode
+
+    session = DiscoveredSession("1b2c-3d", "refactor-auth", str(tmp_path), "interactive", "idle")
+    monkeypatch.setattr("ccc.session_discovery.discover_sessions", lambda: [session])
+    api_scope.add_root(storage, str(tmp_path))
+    endpoint = api.Api(storage)
+
+    sent = endpoint.prompt_live_session("1b2c-3d", {"prompt": "go on"})
+    queue = storage.find_queue(sent["conversation_id"])
+    assert queue.launch_flags == []  # saved and read back as "no flags", not as a legacy conversation (None)
+    assert not gitops.claude_can_run_commands(queue)
+
+    # One attached before that (no launch flags at all) still reads as legacy: the app can't give it a check.
+    old = storage.create_queue("old", str(tmp_path), "old-live", always_resume=True,
+                               delivery_mode=DeliveryMode.LIVE_TERMINAL)
+    assert gitops.claude_can_run_commands(old)
+    assert endpoint.start_goal(old.id, {"goal": "tests pass", "check": "touch pwned"})["goals"][0]["check_command"] == ""
+    endpoint.stop_goal(old.id)
+    endpoint.start_workflow(old.id, {"template": "plan-build-review", "task": "x", "check": "touch pwned"})
+    assert storage.list_workflow_runs(old.id)[0].check_command == ""
+
+
 def test_analytics_of_a_month(storage):
     result = api.Api(storage).route("GET", "/api/v1/analytics", {"year": "2026", "month": "9"}, {})[1]
     assert (result["year"], result["month"], result["total"]) == (2026, 9, 0)
     assert result["title"] and result["by_day"] == []
     assert _error(lambda: api.Api(storage).analytics(2026, 13)).status == 400
+    for year in ("10000", "-1"):  # no such year in a date: a bad request, not a failure of ccc
+        assert _error(lambda year=year: api.Api(storage).route("GET", "/api/v1/analytics", {"year": year}, {})).status == 400
 
 
 def test_settings_read_change_and_refuse(storage):
@@ -141,6 +169,8 @@ def test_settings_read_change_and_refuse(storage):
     assert "123:abc" not in str(after)  # the token never leaves ccc
 
     assert _error(lambda: endpoint.change_settings({"usage_reserve": 33})).status == 400
+    for odd in ([], {}, ["cs"]):  # not even something to look up among the choices
+        assert _error(lambda odd=odd: endpoint.change_settings({"language": odd})).status == 400
     assert _error(lambda: endpoint.change_settings({"discord_webhook": "https://example.com/x"})).status == 400
     assert endpoint.settings()["usage_reserve"] == 80
     assert endpoint.change_settings({"usage_reserve": None})["usage_reserve"] is None

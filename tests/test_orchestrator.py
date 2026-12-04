@@ -234,6 +234,8 @@ async def test_attach_to_session_creates_live_terminal_queue(storage, project_di
     queue = storage.get_queue_by_session_id("live-session-id")
     assert queue.delivery_mode == DeliveryMode.LIVE_TERMINAL
     assert queue.always_resume is True
+    # Its permission mode is unknown: not a conversation where ccc itself may run commands (gitops).
+    assert queue.launch_flags == []
 
 
 async def test_live_terminal_item_waits_until_session_ready_then_delivers(storage, project_dir, monkeypatch):

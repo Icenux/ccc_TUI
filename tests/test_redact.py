@@ -86,3 +86,26 @@ def test_notifier_masks_what_it_sends(tmp_path):
     for text in sent_tg + sent_dc:
         assert "abcdefghijklmnopqrstuvwxyz" not in text and "TOKENVALUE" not in text
         assert text.startswith("done: OPENAI_API_KEY=sk-[redacted]")
+
+
+def test_a_long_text_of_name_characters_is_masked_in_no_time():
+    """A base64url blob with dashes (a pasted file, a signature) once took about a minute: exports and
+    notifications go through here."""
+    import time
+
+    blob = "aB3-xY_z9." * 5000  # 50 kB without one telling name
+    started = time.perf_counter()
+    assert redact(blob) == blob
+    assert redact(f"{blob} DB_PASSWORD=hunter2secret {blob}") == f"{blob} DB_PASSWORD={MASK} {blob}"
+    assert redact("token-" * 9000 + "=hunter2secret") == "token-" * 9000 + f"={MASK}"
+    assert time.perf_counter() - started < 1.0
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("see https://example.abc/x?token=abcdef123456 ok", f"see https://example.abc/x?token={MASK} ok"),
+    ("my.long-prefix.API-KEY.v2 = abcdef123456", f"my.long-prefix.API-KEY.v2 = {MASK}"),
+    ("url=https://example.abc/path", "url=https://example.abc/path"),
+    ("token secret=abcdef123456", f"token secret={MASK}"),
+])
+def test_named_secrets_inside_longer_text(text, expected):
+    assert redact(text) == expected

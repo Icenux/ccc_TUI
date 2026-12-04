@@ -880,3 +880,125 @@ async def test_conversations_has_a_red_delete_button_under_archive_and_the_delet
         await pilot.press("y")
         await pilot.pause(0.3)
         assert storage.list_queues() == []
+
+
+@pytest.mark.asyncio
+async def test_conversation_deleted_by_another_process_moves_to_its_neighbour(tmp_path, monkeypatch):
+    # The HTTP API (the phone) deletes the open conversation: the periodic
+    # refresh must not crash on the missing row.
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
+    storage = Storage(tmp_path / "history.db")
+    a = storage.create_queue("proj-a", "/tmp/proj-a", "session-aaa")
+    b = storage.create_queue("proj-b", "/tmp/proj-b", "session-bbb")
+    app = await _open(storage, select_queue_id=a.id)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        screen = app.screen
+        assert screen._current_queue_id == a.id
+        Storage(tmp_path / "history.db").delete_queue(a.id)
+        await screen._refresh_current()
+        await pilot.pause()
+        assert screen._current_queue_id == b.id
+        assert _list_names(app) == ["proj-b"]
+
+        Storage(tmp_path / "history.db").delete_queue(b.id)
+        await screen._refresh_current()
+        await pilot.pause()
+        assert screen._current_queue_id is None
+        assert _list_names(app) == []
+
+
+@pytest.mark.asyncio
+async def test_arrow_onto_a_conversation_deleted_elsewhere_does_not_crash(tmp_path, monkeypatch):
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
+    storage = Storage(tmp_path / "history.db")
+    a = storage.create_queue("proj-a", "/tmp/proj-a", "session-aaa")
+    b = storage.create_queue("proj-b", "/tmp/proj-b", "session-bbb")
+    app = await _open(storage, select_queue_id=a.id)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        screen = app.screen
+        screen.query_one("#conversation-queue-list").focus()
+        storage.delete_queue(b.id)  # still listed until the next refresh
+        await pilot.press("down")
+        await pilot.pause()
+        await screen._refresh_current()
+        await pilot.pause()
+        assert screen._current_queue_id == a.id
+        assert _list_names(app) == ["proj-a"]
+
+
+@pytest.mark.asyncio
+async def test_box_is_emptied_when_sent_and_keeps_what_is_typed_meanwhile(tmp_path, monkeypatch):
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
+    storage = Storage(tmp_path / "history.db")
+    storage.create_queue("proj-a", "/tmp/proj-a", "session-aaa")
+    app = await _open(storage)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        screen = app.screen
+        box = screen.query_one("#message-input", MessageBox)
+        sent = []
+
+        async def enqueue(text):
+            if not text.strip():
+                return False
+            sent.append((text, box.text))
+            box.insert("dal")  # typed while the first one is still being sent
+            return True
+
+        monkeypatch.setattr(screen, "_enqueue_text", enqueue)
+        box.focus()
+        await pilot.press(*"ahoj")
+        await pilot.press("enter")
+        await pilot.pause()
+        # The box is already empty while it is being sent (a second Enter has nothing to send) …
+        assert sent == [("ahoj", "")]
+        # … and what was typed meanwhile isn't wiped when the send finishes.
+        assert box.text == "dal"
+
+
+@pytest.mark.asyncio
+async def test_failed_send_puts_the_text_back(tmp_path, monkeypatch):
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
+    storage = Storage(tmp_path / "history.db")
+    q = storage.create_queue("proj-a", "/tmp/proj-a", "session-aaa")
+    app = await _open(storage)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        storage.set_queue_archived(q.id, True)  # archived elsewhere: sending is refused
+        box = app.screen.query_one("#message-input", MessageBox)
+        box.focus()
+        await pilot.press(*"ahoj")
+        await pilot.press("enter")
+        await pilot.pause()
+        assert storage.list_pending_items(q.id) == []
+        assert box.text == "ahoj"
+
+
+@pytest.mark.asyncio
+async def test_alt_digit_character_is_typed_into_the_list_filter(tmp_path, monkeypatch):
+    # "§" (Czech keyboard) is also what Alt+6 arrives as, "•" Alt+8: in the filter
+    # they are letters. ("•" here: the test pilot sends "§" without its character.)
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
+    applied = []
+    monkeypatch.setattr("ccc.cli_input.apply_preset", lambda s, q, n: applied.append(n) or None)
+    storage = Storage(tmp_path / "history.db")
+    q = storage.create_queue("proj-a", "/tmp/proj-a", "session-aaa")
+    monkeypatch.setattr(ConversationsScreen, "_cli_queue", lambda self: q)
+    app = await _open(storage)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        app.screen.query_one("#conversation-queue-list").focus()
+        await pilot.press("f")
+        box = app.screen.query_one("#conversation-filter", Input)
+        assert box.has_focus
+        await pilot.press("•")
+        await pilot.pause()
+        assert (box.value, applied) == ("•", [])
+
+        # In the list it is still the preset's key.
+        app.screen.query_one("#conversation-queue-list").focus()
+        await pilot.press("•")
+        await pilot.pause()
+        assert applied == [8]

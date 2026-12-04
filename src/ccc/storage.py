@@ -1659,6 +1659,22 @@ class Storage:
             conn.execute("UPDATE queue_items SET status = ? WHERE id = ?", (status.value, item_id))
             conn.commit()
 
+    def release_claimed_item(self, item_id: int) -> bool:
+        """Give back an item its claimer could not start on: 'running' → 'pending' again, and its queue from
+        'running' to idle. Only this one item, and only while it is still 'running'. False when it wasn't."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "UPDATE queue_items SET status = ? WHERE id = ? AND status = ? RETURNING queue_id",
+                (ItemStatus.PENDING.value, item_id, ItemStatus.RUNNING.value),
+            ).fetchone()
+            if row is not None:
+                conn.execute(
+                    "UPDATE queues SET status = ? WHERE id = ? AND status = ?",
+                    (QueueStatus.IDLE.value, row["queue_id"], QueueStatus.RUNNING.value),
+                )
+            conn.commit()
+            return row is not None
+
     def reset_running_items_to_pending(self) -> None:
         with closing(self._connect()) as conn:
             conn.execute(

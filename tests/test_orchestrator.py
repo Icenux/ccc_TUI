@@ -1102,3 +1102,143 @@ async def test_a_wait_with_nothing_left_to_send_ends(storage, project_dir, fast_
     storage.skip_item(item.id)  # what removing it in the app does
     assert await _until(lambda: storage.get_queue(queue.id).status == QueueStatus.IDLE)
     await orch.stop_all()
+
+
+# --- --resume only for a session that exists -------------------------------------------------------------------------
+
+
+async def test_a_task_that_never_started_claude_is_not_resumed(storage, project_dir, fast_poll):
+    """The first task failed before Claude ran (a missing folder): there is no session to --resume."""
+    calls = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        calls.append(resume)
+        if len(calls) == 1:
+            raise FileNotFoundError("[Errno 2] No such file or directory: 'projekty'")
+        return RunResult(status=RunStatus.SUCCESS)
+
+    queue = enqueue_prompt(storage, project_dir, "one")
+    orch = Orchestrator(storage, run_fn=fake_run)
+    await orch.start_all()
+    assert await _until(lambda: storage.get_queue(queue.id).status == QueueStatus.BLOCKED_ERROR)
+    assert storage.retry_queue(queue.id)
+    assert await _until(lambda: len(calls) == 2)
+    storage.add_queue_item(queue.id, "two")
+    assert await _until(lambda: len(calls) == 3)
+    await orch.stop_all()
+    assert calls == [False, False, True]  # the session exists only after the run that succeeded
+
+
+async def test_a_failed_run_with_a_transcript_is_resumed(storage, project_dir, fast_poll, monkeypatch, tmp_path):
+    """Claude started (its transcript is there) and then failed: the session id is taken, so --resume."""
+    calls = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        calls.append(resume)
+        if len(calls) == 1:
+            return RunResult(status=RunStatus.ERROR, error_text="tool crashed")
+        return RunResult(status=RunStatus.SUCCESS)
+
+    monkeypatch.setattr("ccc.orchestrator.find_transcript_path", lambda session_id: tmp_path / "t.jsonl")
+    queue = enqueue_prompt(storage, project_dir, "one")
+    orch = Orchestrator(storage, run_fn=fake_run)
+    await orch.start_all()
+    assert await _until(lambda: storage.get_queue(queue.id).status == QueueStatus.BLOCKED_ERROR)
+    assert storage.retry_queue(queue.id)
+    assert await _until(lambda: len(calls) == 2)
+    await orch.stop_all()
+    assert calls == [False, True]
+
+
+async def test_review_runs_do_not_make_a_session(storage, project_dir):
+    from datetime import datetime
+
+    from ccc.models import PromptRun
+    from ccc.orchestrator import QueueRuntime
+
+    queue = enqueue_prompt(storage, project_dir, "one")
+    now = datetime.now()
+    storage.insert_prompt_run(PromptRun(id=0, queue_id=queue.id, queue_item_id=None, prompt_text="review", started_at=now,
+                                        finished_at=now, status=RunStatus.SUCCESS, review_id=1))
+    assert not QueueRuntime(storage, queue)._has_run_before()
+
+
+# --- a claimed task is given back when the runtime fails before starting on it ---------------------------------------
+
+
+async def test_a_locked_database_right_after_claiming_gives_the_task_back(storage, project_dir, fast_poll, monkeypatch):
+    import sqlite3
+
+    sent = []
+
+    async def ok(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        sent.append(prompt)
+        return RunResult(status=RunStatus.SUCCESS)
+
+    real = storage.update_queue_status
+    failed = []
+
+    def flaky(queue_id, status, **kwargs):
+        if status == QueueStatus.RUNNING and not failed:
+            failed.append(True)
+            raise sqlite3.OperationalError("database is locked")
+        return real(queue_id, status, **kwargs)
+
+    monkeypatch.setattr(storage, "update_queue_status", flaky)
+    queue = enqueue_prompt(storage, project_dir, "one")
+    orch = Orchestrator(storage, run_fn=ok)
+    await orch.start_all()
+    assert await _until(lambda: sent == ["one"])  # not left 'running' for good: it ran on the next pass
+    assert await _until(lambda: storage.get_item(storage.runs_for_queue(queue.id)[0].queue_item_id).status == ItemStatus.DONE)
+    await orch.stop_all()
+    assert failed
+
+
+async def test_a_crash_right_after_claiming_gives_the_task_back(storage, project_dir, tmp_path, monkeypatch):
+    from ccc.orchestrator import QueueRuntime
+
+    queue = enqueue_prompt(storage, project_dir, "one")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    other = storage.create_queue("b", str(elsewhere), "s-other")
+    theirs = storage.add_queue_item(other.id, "theirs")
+    assert storage.claim_next_pending_item(other.id).id == theirs.id  # legitimately running elsewhere
+    storage.update_queue_status(other.id, QueueStatus.RUNNING)
+    runtime = QueueRuntime(storage, queue, None)
+
+    def boom(queue, item):
+        raise RuntimeError("notifier broke")
+
+    monkeypatch.setattr(runtime, "_announce_start", boom)
+    with pytest.raises(RuntimeError):
+        await runtime._loop()
+    [item] = storage.list_pending_items(queue.id)
+    assert item.prompt_text == "one"
+    assert storage.get_queue(queue.id).status == QueueStatus.IDLE
+    assert storage.get_item(theirs.id).status == ItemStatus.RUNNING  # nobody else's task was touched
+    assert storage.get_queue(other.id).status == QueueStatus.RUNNING
+
+
+async def test_a_task_deleted_between_two_looks_does_not_crash_the_runtime(storage, project_dir, fast_poll, monkeypatch):
+    from ccc.orchestrator import QueueRuntime
+
+    sent = []
+
+    async def ok(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        sent.append(prompt)
+        return RunResult(status=RunStatus.SUCCESS)
+
+    queue = enqueue_prompt(storage, project_dir, "one")
+    real = storage.next_pending_item
+    looks = []
+
+    def every_other(queue_id):  # as if the TUI deleted it right after the runtime saw it
+        looks.append(queue_id)
+        return real(queue_id) if len(looks) % 2 else None
+
+    monkeypatch.setattr(storage, "next_pending_item", every_other)
+    runtime = QueueRuntime(storage, queue, ok)
+    runtime.start()
+    assert await _until(lambda: sent == ["one"])
+    assert not runtime.crashed
+    await runtime.stop()

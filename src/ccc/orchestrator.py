@@ -317,6 +317,8 @@ class QueueRuntime:
         # whether the trust dialog may still be accepted for that start.
         self._managed_started_at: float | None = None
         self._trust_confirm_pending = False
+        # The item this runtime claimed ('running') but has not started working on yet — see _release_claimed.
+        self._claimed: QueueItem | None = None
 
     def start(self) -> None:
         self._task = asyncio.create_task(self._loop())
@@ -357,11 +359,29 @@ class QueueRuntime:
         # _on_task_done / crashed).
         while True:
             try:
+                self._release_claimed()  # left over from a pass that failed right after claiming
                 await self._run()
                 return
             except sqlite3.OperationalError as exc:
                 logger.warning("Queue runtime for %s: %s, retrying", self.queue.project_path, exc)
                 await asyncio.sleep(POLL_INTERVAL_SECONDS)
+            except Exception:
+                # The runtime ends here (see crashed); the one started in its place knows nothing of the claim.
+                try:
+                    self._release_claimed()
+                except Exception:
+                    logger.exception("Could not give back the claimed task of '%s'", self.queue.name)
+                raise
+
+    def _release_claimed(self) -> None:
+        """An exception between claiming an item and starting to work on it (a locked database while announcing
+        it or marking the queue running) would leave the item 'running' for good — only a daemon start resets
+        those. Give back exactly the item this runtime claimed, nothing else: it is ours by id, so no task
+        another conversation is legitimately running can be taken by this."""
+        if self._claimed is None:
+            return
+        self.storage.release_claimed_item(self._claimed.id)
+        self._claimed = None
 
     async def _run(self) -> None:
         while True:
@@ -416,13 +436,14 @@ class QueueRuntime:
                     self._notify(_("▶ {name}: usage limit reset — continuing.").format(name=queue.name), CAT_LIMITS)
                 continue
 
-            if self.storage.next_pending_item(queue.id) is None:
+            # Read once: the TUI / API may delete the item between two reads.
+            upcoming = self.storage.next_pending_item(queue.id)
+            if upcoming is None:
                 if queue.status != QueueStatus.IDLE:
                     self.storage.update_queue_status(queue.id, QueueStatus.IDLE)
                 await self._wait_for_wake_or_poll(POLL_INTERVAL_SECONDS)
                 continue
 
-            upcoming = self.storage.next_pending_item(queue.id)
             if upcoming.not_before is not None:
                 remaining = (upcoming.not_before - datetime.now()).total_seconds()
                 if remaining > 0:
@@ -459,8 +480,11 @@ class QueueRuntime:
             if item is None:
                 continue
 
+            # Until _process_item starts, a failure must give the item back (_release_claimed).
+            self._claimed = item
             self._announce_start(queue, item)
             self.storage.update_queue_status(queue.id, QueueStatus.RUNNING)
+            self._claimed = None
 
             try:
                 await self._process_item(queue, item)
@@ -658,7 +682,8 @@ class QueueRuntime:
         attempting delivery — but a session that's genuinely gone, or a
         tmux send-keys failure, is a real (non-retryable) error."""
         while True:
-            sessions = discover_sessions()
+            # Off the event loop: both run subprocesses with timeouts (as the managed mode does).
+            sessions = await asyncio.to_thread(discover_sessions)
             session = next((s for s in sessions if s.session_id == queue.session_id), None)
             if session is None:
                 self._record_error_run(queue, item, _("session is no longer running (closed or crashed)"))
@@ -667,7 +692,7 @@ class QueueRuntime:
                 break
             await self._wait_for_wake_or_poll(POLL_INTERVAL_SECONDS)
 
-        result = deliver_to_live_session(queue.session_id, item.prompt_text)
+        result = await asyncio.to_thread(deliver_to_live_session, queue.session_id, item.prompt_text)
         if not result.delivered:
             self._record_error_run(queue, item, result.error or _("delivery to live terminal failed"))
             return
@@ -857,7 +882,15 @@ class QueueRuntime:
             name=queue.name, error=(error_text or _("unknown error"))[:300]), CAT_QUEUE)
 
     def _has_run_before(self) -> bool:
-        return len(self.storage.runs_for_queue(self.queue.id)) > 0
+        """Does the conversation's Claude Code session exist yet (--resume) or not (--session-id)? A task of its
+        own that succeeded made it. A run that failed may never have started Claude at all (a missing folder,
+        an exception before the process): then only a transcript on disk says the session is there — as the
+        managed mode decides. Reviews and workflow agents run in sessions of their own and say nothing."""
+        runs = [run for run in self.storage.runs_for_queue(self.queue.id)
+                if run.review_id is None and run.workflow_run_id is None]
+        if any(run.status == RunStatus.SUCCESS for run in runs):
+            return True
+        return bool(runs) and find_transcript_path(self.queue.session_id) is not None
 
     async def _wait_for_wake_or_poll(self, timeout: float) -> None:
         try:

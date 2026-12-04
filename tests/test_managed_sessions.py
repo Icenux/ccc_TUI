@@ -161,7 +161,7 @@ def test_stop_does_not_signal_a_process_that_exited(calls, monkeypatch):
 NEW_TRUST = """❯ Spusť pomocí nástroje Bash příkaz: echo hi
 ──────────────────────────
  Accessing workspace:
- /mnt/AI/DEV/Kompas
+ /home/user/projekty/proj
  Quick safety check: Is this a project you created or one you trust? (Like your own code)
  Claude Code'll be able to read, edit, and execute files here.
  {no}No, exit

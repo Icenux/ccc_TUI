@@ -722,3 +722,58 @@ async def test_tabs_that_save_at_once_say_so_and_have_just_close(tmp_path):
         await pilot.pause()
         assert app.storage.get_setting("continue_text") != "keep going"
         assert not updates.check_enabled(app.storage)
+
+
+@pytest.mark.asyncio
+async def test_settings_opens_with_stored_values_it_does_not_know(tmp_path):
+    # Written by another version (or by hand): Select must not refuse them and keep Settings shut.
+    from ccc import i18n
+    from ccc.export_paths import SEND_KEY as EXPORT_SEND_KEY
+    from ccc.reviews import MODEL_KEY as REVIEW_MODEL_KEY
+
+    app = _app(tmp_path)
+    app.storage.set_setting(i18n.LANGUAGE_KEY, "xx")
+    app.storage.set_setting(REVIEW_MODEL_KEY, "a-model-of-tomorrow")
+    app.storage.set_setting(EXPORT_SEND_KEY, "carrier-pigeon")
+    async with app.run_test(size=(140, 45)) as pilot:
+        modal = await _open_settings(pilot, app)
+        assert modal.query_one("#settings-language", Select).value == "auto"
+        assert modal.query_one("#settings-review-model", Select).value == "same"
+        assert modal.query_one("#settings-export-send", Select).value == "folder"
+
+
+def test_folder_problem_refuses_relative_paths_and_files(tmp_path):
+    from ccc.tui.settings import folder_problem
+
+    (tmp_path / "notes.txt").write_text("x")
+    assert folder_problem("") is None and folder_problem("  ") is None
+    assert folder_problem(str(tmp_path / "new" / "folder")) is None
+    assert folder_problem("~/my-exports") is None
+    assert "relative" in folder_problem("exports")
+    assert "relative" in folder_problem("./exports")
+    assert "file" in folder_problem(str(tmp_path / "notes.txt"))
+
+
+@pytest.mark.asyncio
+async def test_relative_export_or_archive_folder_is_not_saved(tmp_path):
+    # The window, the daemon and the API each run elsewhere: "exports" would be three folders.
+    from ccc.analytics_archive import FOLDER_KEY
+
+    app = _app(tmp_path)
+    async with app.run_test(size=(140, 45)) as pilot:
+        modal = await _open_settings(pilot, app)
+        modal.query_one("#settings-export-folder", Input).value = "exports"
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert app.screen is modal  # still open, nothing saved
+        assert not app.storage.get_setting("export_folder")
+
+        modal.query_one("#settings-export-folder", Input).value = ""
+        (tmp_path / "a-file").write_text("x")
+        modal.query_one("#settings-archive-folder", Input).value = str(tmp_path / "a-file")
+        modal._archive_now()
+        assert "file" in modal.query_one("#archive-result", Static).render().plain
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert app.screen is modal
+        assert not app.storage.get_setting(FOLDER_KEY)

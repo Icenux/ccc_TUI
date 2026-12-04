@@ -383,6 +383,7 @@ CS: dict[str, str] = {
     "send": "odeslat",
     "insert": "vložit",
     "New preset prompt": "Nový přednastavený prompt",
+    "Fill in both the name and the prompt.": "Vyplň název i prompt.",
     "Name (shown in the bar under the message box)": "Název (zobrazí se v liště pod polem pro zprávu)",
     "e.g. Tests": "např. Testy",
     "The text is sent to the conversation": "Text se odešle do konverzace",
@@ -464,6 +465,9 @@ CS: dict[str, str] = {
     "Bot token": "Token bota",
     "saved — type a new one to replace it": "uložen — napiš nový, pokud ho chceš nahradit",
     "123456:ABC… from @BotFather": "123456:ABC… od @BotFather",
+    "Sending…": "Odesílám…",
+    "Telegram notifications turned off.": "Notifikace přes Telegram vypnuty.",
+    "Discord notifications turned off.": "Notifikace přes Discord vypnuty.",
     "Chat ID": "ID chatu",
     "e.g. 123456789": "např. 123456789",
     "Create a bot with @BotFather, send it any message, then open\n"
@@ -558,6 +562,9 @@ CS: dict[str, str] = {
     "Choose a preset first.": "Nejdřív vyber předvolbu.",
     "Preset “{name}” deleted.": "Předvolba „{name}“ smazána.",
     "Fill in a folder first.": "Nejdřív vyplň složku.",
+    "“{folder}” is a relative path — give the whole one (starting with / or ~).":
+        "„{folder}“ je relativní cesta — zadej celou (začínající / nebo ~).",
+    "“{folder}” is a file, not a folder.": "„{folder}“ je soubor, ne složka.",
     "✖ Archiving failed: {error}": "✖ Archivace selhala: {error}",
     "nothing new to archive": "nic nového k archivaci",
     "Backup failed: {error}": "Záloha selhala: {error}",

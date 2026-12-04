@@ -55,6 +55,29 @@ def _section(title: str, *children) -> Vertical:
     return box
 
 
+def _stored(value: str | None, options: list[tuple[str, str]], default: str) -> str:
+    """A stored setting if it is one of the Select's choices, else the
+    default: a value this ccc doesn't know (written by another version, or
+    by hand) would make Select raise — and Settings could not be opened."""
+    return value if value in {choice for _label, choice in options} else default
+
+
+def folder_problem(raw: str) -> str | None:
+    """Why a typed export / archive folder can't be used; None when it can
+    (empty = the default). ccc's window, its daemon and the API each run in
+    a different working directory: a relative path would mean a different
+    folder to each."""
+    raw = raw.strip()
+    if not raw:
+        return None
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        return _("“{folder}” is a relative path — give the whole one (starting with / or ~).").format(folder=raw)
+    if path.exists() and not path.is_dir():
+        return _("“{folder}” is a file, not a folder.").format(folder=raw)
+    return None
+
+
 def _row(label: str, widget) -> Horizontal:
     return Horizontal(Static(label, classes="settings-label"), widget, classes="settings-row")
 
@@ -155,12 +178,15 @@ class SettingsModal(CccModal):
         token_set = bool(s.get_setting(TELEGRAM_TOKEN_KEY))
         reserve = usage_reserve(s)
         reserve_values = sorted(set(RESERVE_CHOICES) | ({reserve} if reserve else set()))
+        languages = [(_("Auto (system)"), "auto")] + [(name, code) for code, name in i18n.LANGUAGES]
+        review_models = [(_(label) if not value else label, value or "same") for value, label in REVIEW_MODELS]
+        send_choices = [(_(label), value or "folder") for value, label in SEND_CHOICES]
 
         appearance = _section(
             _("Appearance"),
             _row(_("Language"), Select(
-                [(_("Auto (system)"), "auto")] + [(name, code) for code, name in i18n.LANGUAGES],
-                value=s.get_setting(i18n.LANGUAGE_KEY) or "auto", allow_blank=False, id="settings-language",
+                languages, value=_stored(s.get_setting(i18n.LANGUAGE_KEY), languages, "auto"),
+                allow_blank=False, id="settings-language",
             )),
             Static(_("Auto follows the system language (LANG). Saving another one restarts ccc's window."),
                    classes="settings-hint"),
@@ -238,8 +264,8 @@ class SettingsModal(CccModal):
             )),
             Static(_("Queued tasks wait while a usage window (5 h / weekly) is at or above this."), classes="settings-hint"),
             _row(_("Reviewer model"), Select(
-                [(_(label) if not value else label, value or "same") for value, label in REVIEW_MODELS],
-                value=s.get_setting(REVIEW_MODEL_KEY) or "same", allow_blank=False, id="settings-review-model",
+                review_models, value=_stored(s.get_setting(REVIEW_MODEL_KEY), review_models, "same"),
+                allow_blank=False, id="settings-review-model",
             )),
             Static(_("The model of reviews (v in Conversations). A strong one pays off: a missed bug costs more."),
                    classes="settings-hint"),
@@ -301,8 +327,8 @@ class SettingsModal(CccModal):
                      "inside it. Empty = ccc in your documents folder (~/ccc-exports where there is none)."),
                    classes="settings-hint"),
             _row(_("After export"), Select(
-                [(_(label), value or "folder") for value, label in SEND_CHOICES],
-                value=s.get_setting(EXPORT_SEND_KEY) or "folder", allow_blank=False, id="settings-export-send",
+                send_choices, value=_stored(s.get_setting(EXPORT_SEND_KEY), send_choices, "folder"),
+                allow_blank=False, id="settings-export-send",
             )),
             Static(_("Sending puts the file on your phone when ccc runs elsewhere (server, tmux over SSH).\n"
                      "Uses the Telegram / Discord set up above."),
@@ -601,7 +627,7 @@ class SettingsModal(CccModal):
         if not token or not chat:
             result.update(Text(_("Fill in the bot token and chat id first."), style="yellow"))
             return
-        result.update(Text("Sending…", style="dim"))
+        result.update(Text(_("Sending…"), style="dim"))
         self._send_test_worker(token, chat)
 
     @work(thread=True, exclusive=True)
@@ -638,7 +664,7 @@ class SettingsModal(CccModal):
         if not is_discord_webhook(url):
             result.update(Text(_("Paste a Discord webhook URL (https://discord.com/api/webhooks/…) first."), style="yellow"))
             return
-        result.update(Text("Sending…", style="dim"))
+        result.update(Text(_("Sending…"), style="dim"))
         self._send_discord_test_worker(url)
 
     @work(thread=True, exclusive=True, group="discord-test")
@@ -663,16 +689,16 @@ class SettingsModal(CccModal):
         field.value = ""
         field.placeholder = DISCORD_PLACEHOLDER
         self._refresh_discord_state()
-        self.query_one("#discord-test-result", Static).update(Text("Discord notifications turned off.", style="dim"))
+        self.query_one("#discord-test-result", Static).update(Text(_("Discord notifications turned off."), style="dim"))
 
     def _telegram_off(self) -> None:
         self.storage.set_setting(TELEGRAM_TOKEN_KEY, "")
         self.storage.set_setting(TELEGRAM_CHAT_KEY, "")
         self.query_one("#settings-telegram-token", Input).value = ""
-        self.query_one("#settings-telegram-token", Input).placeholder = "123456:ABC… from @BotFather"
+        self.query_one("#settings-telegram-token", Input).placeholder = _("123456:ABC… from @BotFather")
         self.query_one("#settings-telegram-chat", Input).value = ""
         self._refresh_telegram_state()
-        self.query_one("#telegram-test-result", Static).update(Text("Telegram notifications turned off.", style="dim"))
+        self.query_one("#telegram-test-result", Static).update(Text(_("Telegram notifications turned off."), style="dim"))
 
     def _delete_preset(self) -> None:
         select = self.query_one("#settings-preset", Select)
@@ -701,6 +727,10 @@ class SettingsModal(CccModal):
         if not self._archive_folder_value():
             result.update(Text(_("Fill in a folder first."), style="yellow"))
             return
+        problem = folder_problem(self.query_one("#settings-archive-folder", Input).value)
+        if problem:
+            result.update(Text(problem, style="yellow"))
+            return
         folder = Path(self._archive_folder_value())
         try:
             added = archive(self.storage, folder)
@@ -728,6 +758,11 @@ class SettingsModal(CccModal):
             self.notify(_("That isn't a Discord webhook URL (https://discord.com/api/webhooks/…)."),
                         title=_("Not saved"), severity="error")
             return
+        for field in ("#settings-export-folder", "#settings-archive-folder"):
+            problem = folder_problem(self.query_one(field, Input).value)
+            if problem:
+                self.notify(problem, title=_("Not saved"), severity="error")
+                return
         editor = self.query_one("#settings-editor", Select).value
         s.set_setting(external_editor.SETTING_KEY, "" if editor == "auto" else str(editor))
         s.set_setting(groups.MODE_KEY, str(self.query_one("#settings-groups", Select).value))

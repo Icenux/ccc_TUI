@@ -92,7 +92,19 @@ def _serial(function):
 
 
 def _tmux(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(tmux.own(*args), capture_output=True, text=True, timeout=5)
+    command = tmux.own(*args)
+    try:
+        return subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=5)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        # A tmux that hangs or is gone is a failed command, like any other:
+        # callers run in the TUI's worker threads, where an exception ends ccc.
+        return subprocess.CompletedProcess(command, 1, "", f"{type(error).__name__}: {error}")
+
+
+def _tmux_quoted(text: str) -> str:
+    """`text` as one double-quoted word of a tmux command line (tmux's own
+    quoting: inside "…" it reads \\, \" and $)."""
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
 
 
 def _tmux_all(commands: list[tuple[str, ...]]) -> None:
@@ -659,7 +671,8 @@ def key_bindings(main: str, db_path: str, keys: dict[str, str] | None = None) ->
     # From ccc back into the tile you came from: tmux's last pane, at once; only when that isn't a tile
     # (the board just opened) board_cli picks one.
     last_is_tile = f"#{{P:#{{?#{{&&:#{{pane_last}},#{{{TILE_OPTION}}}}},1,}}}}"
-    into_board = f"if-shell -F '{last_is_tile}' 'last-pane' \"{run('focus')}\""
+    # run() quotes for the shell with ' and "…" pieces: quoted again as a whole for tmux.
+    into_board = f"if-shell -F '{last_is_tile}' 'last-pane' {_tmux_quoted(run('focus'))}"
     bindings = [("bind-key", "-n", switch, "if-shell", "-F", in_ccc, into_board, f"select-pane -t {main}")]
     for number in range(1, 10):
         preset_key = key(f"conversations.preset{number}")

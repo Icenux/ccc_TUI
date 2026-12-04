@@ -210,3 +210,34 @@ def test_the_keyboard_stays_in_ccc_or_goes_on_into_a_tile(server, storage):
     board_tmux.show(storage, night.id, storage.db_path)  # Ctrl+PgDn in a tile
     window = board_tmux.board_windows()[night.id]
     assert board_tmux.active_tile(window) == storage.board_tiles(night.id)[0].id
+
+
+def test_a_tmux_that_hangs_or_is_gone_is_a_failed_command(monkeypatch):
+    def hangs(*args, **kwargs):
+        raise subprocess.TimeoutExpired("tmux", 5)
+
+    monkeypatch.setattr(board_tmux.subprocess, "run", hangs)
+    assert board_tmux._tmux("list-panes").returncode != 0
+    assert board_tmux._out("list-panes") == ""
+    monkeypatch.undo()
+    monkeypatch.setattr(board_tmux.tmux, "binary", lambda: "/nonexistent/tmux")
+    assert board_tmux._tmux("list-panes").returncode != 0
+
+
+NASTY = """/tmp/my "quoted" dir/it's $HOME \\ here.db"""
+
+
+def test_a_command_quoted_for_tmux_survives_being_parsed_twice(server):
+    import shlex
+
+    # As key_bindings nests them: a command line inside a command line.
+    inner = f"set-option -s @ccc-test {shlex.quote(NASTY)}"
+    assert board_tmux._tmux("if-shell", "-F", "1", f"if-shell -F 1 {board_tmux._tmux_quoted(inner)}").returncode == 0
+    assert tmux("show-option", "-sv", "@ccc-test") == NASTY
+
+
+def test_the_switch_key_binds_with_a_path_that_needs_quoting(server):
+    main, _strip = server
+    binding = board_tmux.key_bindings(main, NASTY)[0]
+    assert board_tmux._tmux(*binding).returncode == 0
+    assert "focus" in tmux("list-keys", "-T", "root", binding[2])

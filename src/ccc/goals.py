@@ -19,6 +19,9 @@ The daemon runs it (tick(), every few seconds); the TUI (g) and
 from __future__ import annotations
 
 import asyncio
+import logging
+import os
+import signal
 import subprocess
 from datetime import datetime, timedelta
 
@@ -26,6 +29,8 @@ from ccc import gitops, reviews
 from ccc.i18n import N_, _
 from ccc.notify import CAT_RESULTS
 from ccc.models import Goal, GoalPhase, GoalStatus, ItemStatus, ReviewStatus, Verdict
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_ROUNDS = 5
 MAX_ROUNDS = 20
@@ -163,18 +168,36 @@ def _next_round(storage, goal: Goal, reason: str, details: str = "", notifier=No
     return storage.get_goal(goal.id)
 
 
-def run_check(command: str, cwd: str) -> tuple[bool, str]:
+def run_check(command: str, cwd: str, timeout: int = CHECK_TIMEOUT_SECONDS) -> tuple[bool, str]:
     """Run the goal's check command in the project: (passed, the end of
     its output). It's a command line the user wrote for this goal (like a
     CI step: `pytest -q && ruff check .`), hence the shell; advance() runs
     it only where Claude may run any command anyway."""
     try:
-        result = subprocess.run(command, shell=True, cwd=cwd, capture_output=True, text=True,
-                                timeout=CHECK_TIMEOUT_SECONDS)
+        # Its own session: on a timeout the whole process group goes, not just the shell.
+        proc = subprocess.Popen(command, shell=True, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                stdin=subprocess.DEVNULL, start_new_session=True)
+    except (OSError, ValueError) as error:  # e.g. the project folder is gone
+        return False, _("the check couldn't start: {error}").format(error=getattr(error, "strerror", None) or error)
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        return False, _("timed out after {n} min").format(n=CHECK_TIMEOUT_SECONDS // 60)
-    output = (result.stdout + result.stderr).strip()
-    return result.returncode == 0, output[-CHECK_OUTPUT_CHARS:]
+        _kill_group(proc)
+        return False, _("timed out after {n} min").format(n=timeout // 60)
+    # The output needn't be text at all.
+    output = (stdout + stderr).decode("utf-8", errors="replace").strip()
+    return proc.returncode == 0, output[-CHECK_OUTPUT_CHARS:]
+
+
+def _kill_group(proc: subprocess.Popen) -> None:
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        proc.kill()
+    try:
+        proc.communicate(timeout=5)
+    except (subprocess.TimeoutExpired, OSError, ValueError):
+        pass  # something that left the group still holds the pipes: don't wait for it
 
 
 async def advance(storage, goal: Goal, notifier=None, check_fn=run_check) -> Goal:
@@ -227,7 +250,11 @@ async def tick(storage, notifier=None, check_fn=run_check) -> list[Goal]:
     """Advance every running goal; returns the ones that finished."""
     finished = []
     for goal in storage.list_goals(status=GoalStatus.RUNNING):
-        after = await advance(storage, goal, notifier, check_fn)
+        try:
+            after = await advance(storage, goal, notifier, check_fn)
+        except Exception:  # one goal's failure mustn't hold up the others
+            logger.exception("goal %d failed to advance", goal.id)
+            continue
         if after.status != GoalStatus.RUNNING:
             finished.append(after)
     return finished

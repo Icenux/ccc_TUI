@@ -189,3 +189,49 @@ def test_cli_start_list_stop_and_wait(storage, queue, capsys):
     assert goals_cli.wait(storage, goal.id, lambda _s: None) == 1  # stopped
     storage.update_goal(goal.id, status=GoalStatus.PASSED)
     assert goals_cli.wait(storage, goal.id, lambda _s: None) == 0
+
+
+def test_run_check_fails_instead_of_raising(tmp_path):
+    passed, output = goals.run_check("echo fine", str(tmp_path / "gone"))
+    assert not passed and "couldn't start" in output
+    passed, output = goals.run_check("printf 'caf\\351\\n'", str(tmp_path))  # not UTF-8
+    assert passed and output.startswith("caf")
+
+
+def test_a_check_that_times_out_takes_its_children_with_it(tmp_path):
+    import os
+    import time
+
+    started = time.monotonic()
+    passed, output = goals.run_check("sleep 30 & echo $! > pid; wait", str(tmp_path), timeout=1)
+    assert not passed and "timed out" in output and time.monotonic() - started < 10
+    pid = int((tmp_path / "pid").read_text())
+    for _attempt in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        pytest.fail("the check's child process survived the timeout")
+
+
+@pytest.mark.asyncio
+async def test_one_failing_goal_doesnt_hold_up_the_others(storage, queue, tmp_path):
+    other = storage.create_queue("blog", str(tmp_path), "s2")
+    first = goals.start(storage, queue.id, "tests pass", "pytest -q")
+    second = goals.start(storage, other.id, "tests pass", "pytest -q")
+    _finish_task(storage, first)
+    _finish_task(storage, second)
+    seen = []
+
+    def check(command, cwd):
+        seen.append(command)
+        if len(seen) == 1:
+            raise RuntimeError("boom")
+        return True, "ok"
+
+    assert await goals.tick(storage, check_fn=check) == []
+    assert len(seen) == 2
+    phases = {storage.get_goal(g.id).phase for g in (first, second)}
+    assert phases == {goals.GoalPhase.CHECKING, goals.GoalPhase.REVIEWING}

@@ -1124,7 +1124,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _body(self) -> dict:
         length = self._declared_length()
-        if length is None or length > MAX_BODY:  # chunked bodies are not read: the app never sends one
+        if length is None or length > MAX_BODY:  # a chunked body was never read either: refused, not taken for empty
             raise ApiError(HTTPStatus.BAD_REQUEST, _("Bad request body."))
         raw = self.rfile.read(length) if length else b"{}"
         self._body_read = True

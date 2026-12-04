@@ -10,15 +10,15 @@ from ccc.tui.settings import SettingsModal
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """A home with the default ~/.claude and a second, signed-in ~/.claude-chemix."""
+    """A home with the default ~/.claude and a second, signed-in ~/.claude-team."""
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.delenv("CCC_PROFILES_FILE", raising=False)
     (home / ".claude").mkdir()
-    (home / ".claude-chemix").mkdir()
-    (home / ".claude-chemix" / ".credentials.json").write_text("{}")
+    (home / ".claude-team").mkdir()
+    (home / ".claude-team" / ".credentials.json").write_text("{}")
     (home / ".claude-empty").mkdir()  # nothing of Claude Code in it: not offered
     return home
 
@@ -31,8 +31,8 @@ def _offline(monkeypatch, tmp_path):
 
 
 def test_found_folders_are_claude_folders_not_yet_added(home):
-    assert profiles.found_folders() == [("chemix", home / ".claude-chemix")]
-    profiles.add("chemix", str(home / ".claude-chemix"))
+    assert profiles.found_folders() == [("team", home / ".claude-team")]
+    profiles.add("team", str(home / ".claude-team"))
     assert profiles.found_folders() == []
 
 
@@ -55,37 +55,41 @@ async def test_add_a_found_account_and_make_it_the_default(home, tmp_path):
         await pilot.pause()
         panel = app.screen.query_one(AccountsPanel)
         found = panel.query_one("#accounts-found", Select)
-        found.value = str(home / ".claude-chemix")
+        found.value = str(home / ".claude-team")
         await pilot.pause()
-        assert panel.query_one("#accounts-name", Input).value == "chemix"
+        assert panel.query_one("#accounts-name", Input).value == "team"
         panel._add()
         await pilot.pause()
-        added = profiles.get("chemix")
-        assert added is not None and added.config_dir == home / ".claude-chemix"
+        added = profiles.get("team")
+        assert added is not None and added.config_dir == home / ".claude-team"
         assert found.disabled  # nothing more to offer
         table = panel.query_one("#accounts-table", DataTable)
         assert table.row_count == 2 and table.cursor_row == 1
         assert "✓" in [str(c) for c in table.get_row_at(1)]
         panel._make_default()
-        assert profiles.default_name() == "chemix"
-        panel._remove()
-        assert profiles.get("chemix") is None and (home / ".claude-chemix").is_dir()
+        assert profiles.default_name() == "team"
+        panel._remove()  # asks first
+        await pilot.pause()
+        assert profiles.get("team") is not None
+        await pilot.press("y")
+        await pilot.pause()
+        assert profiles.get("team") is None and (home / ".claude-team").is_dir()
 
 
 
 def test_account_colours_are_stored_and_kept(home):
-    profiles.add("chemix", str(home / ".claude-chemix"))
-    profiles.set_color("chemix", "blue")
+    profiles.add("team", str(home / ".claude-team"))
+    profiles.set_color("team", "blue")
     profiles.set_color("", "orange")  # the account ccc was started with
     profiles.add("other", str(home / ".claude-other"))  # rewriting the file keeps both
-    profiles.set_default("chemix")
-    assert profiles.color("chemix") == "blue" and profiles.color("") == "orange"
-    assert profiles.color_hex("chemix") == "#5f87ff" and profiles.color_hex(None) == "#ff8700"
+    profiles.set_default("team")
+    assert profiles.color("team") == "blue" and profiles.color("") == "orange"
+    assert profiles.color_hex("team") == "#5f87ff" and profiles.color_hex(None) == "#ff8700"
     assert profiles.color_hex("other") == "" and profiles.color_hex("gone") == ""
-    profiles.set_color("chemix", "")
-    assert profiles.color_hex("chemix") == ""
+    profiles.set_color("team", "")
+    assert profiles.color_hex("team") == ""
     with pytest.raises(profiles.ProfileError):
-        profiles.set_color("chemix", "beige")
+        profiles.set_color("team", "beige")
     with pytest.raises(profiles.ProfileError):
         profiles.set_color("gone", "red")
 
@@ -94,9 +98,9 @@ def test_conversation_name_has_its_accounts_colour(home):
     from ccc.models import Queue
     from ccc.tui.layout import queue_label
 
-    profiles.add("chemix", str(home / ".claude-chemix"))
-    profiles.set_color("chemix", "purple")
-    queue = Queue(id=1, name="Kompas", project_path="/p", session_id="s1", profile="chemix")
+    profiles.add("team", str(home / ".claude-team"))
+    profiles.set_color("team", "purple")
+    queue = Queue(id=1, name="Kompas", project_path="/p", session_id="s1", profile="team")
     name = queue_label(queue, unseen=True)
     span = [s for s in name.spans if name.plain[s.start:s.end] == "Kompas"][0]
     assert "#af5fff" in str(span.style) and "bold" in str(span.style)
@@ -106,7 +110,7 @@ def test_conversation_name_has_its_accounts_colour(home):
 
 @pytest.mark.asyncio
 async def test_colour_is_chosen_for_the_selected_account(home, tmp_path):
-    profiles.add("chemix", str(home / ".claude-chemix"))
+    profiles.add("team", str(home / ".claude-team"))
     app = CCContinueApp(str(tmp_path / "history.db"))
     async with app.run_test(size=(140, 50)) as pilot:
         await pilot.pause()
@@ -121,10 +125,10 @@ async def test_colour_is_chosen_for_the_selected_account(home, tmp_path):
         await pilot.pause()
         color.value = "green"
         await pilot.pause()
-        assert profiles.color("chemix") == "green" and profiles.color("") == ""
+        assert profiles.color("team") == "green" and profiles.color("") == ""
         table.move_cursor(row=0)
         await pilot.pause()
-        assert color.value == Select.NULL and profiles.color("chemix") == "green"
+        assert color.value == Select.NULL and profiles.color("team") == "green"
         table.move_cursor(row=1)
         await pilot.pause()
         assert color.value == "green"
@@ -222,3 +226,30 @@ async def test_add_an_agent_api_from_settings(home, tmp_path, monkeypatch):
         table = panel.query_one("#accounts-table", DataTable)
         assert table.get_row_at(table.cursor_row)[0].plain == "local"
         assert panel.query_one("#accounts-login", Button).disabled
+
+
+@pytest.mark.asyncio
+async def test_forgetting_an_agent_api_asks_first_it_cant_be_undone(home, tmp_path, monkeypatch):
+    from textual.widgets import Button
+
+    from ccc.tui.layout import ConfirmModal
+
+    monkeypatch.setenv("CCC_PROFILES_FILE", str(tmp_path / "profiles.json"))
+    profiles.add_command("local", run="agent -p {prompt}", key="sk-123")
+    app = CCContinueApp(str(tmp_path / "history.db"))
+    async with app.run_test(size=(140, 50)) as pilot:
+        panel = await _accounts_panel(pilot, app)
+        table = panel.query_one("#accounts-table", DataTable)
+        table.move_cursor(row=1)
+        await pilot.pause()
+        panel.query_one("#accounts-remove", Button).press()
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmModal)
+        await pilot.press("n")
+        await pilot.pause()
+        assert profiles.get("local") is not None and profiles.get("local").key == "sk-123"
+        panel.query_one("#accounts-remove", Button).press()
+        await pilot.pause()
+        await pilot.press("y")
+        await pilot.pause()
+        assert profiles.get("local") is None

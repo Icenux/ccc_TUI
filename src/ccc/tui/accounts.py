@@ -17,7 +17,7 @@ from textual.widgets import Button, DataTable, Input, Select, Static, TextArea
 
 from ccc import keymap, profiles, statusline
 from ccc.i18n import _
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS
 
 DEFAULT_KEY = "-default-"  # the row of the account ccc was started with (profiles.DEFAULT)
 
@@ -203,9 +203,21 @@ class AccountsPanel(Vertical):
 
     def _remove(self) -> None:
         name = self._selected()
-        if name and profiles.remove(name):
-            self.refresh_list(select=DEFAULT_KEY)
-            self._info(Text(_("Account '{name}' forgotten; its folder was left alone.").format(name=name), style="green"))
+        profile = profiles.get(name) if name else None
+        if profile is None:
+            return
+
+        def answered(yes: bool) -> None:
+            if yes and profiles.remove(name):
+                self.refresh_list(select=DEFAULT_KEY)
+                self._info(Text(_("Account '{name}' forgotten; its folder was left alone.").format(name=name), style="green"))
+
+        # An agent / API has no folder to come back to: its command and the
+        # file with its key go for good.
+        question = (_("Forget '{name}'? Its command, its settings and the API key kept for it are deleted "
+                      "and can't be brought back.") if profile.is_command else
+                    _("Forget account '{name}'? Its folder (login, history) is left alone."))
+        self.app.push_screen(ConfirmModal(_("Forget account"), question.format(name=name)), answered)
 
     def _login(self) -> None:
         """`claude auth login` for the selected account (`ccc profile login`): it's interactive, so ccc steps aside."""

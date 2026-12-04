@@ -585,7 +585,6 @@ CS: dict[str, str] = {
     "Screenshot of ccc (an SVG in the export folder, see Settings)":
         "Snímek obrazovky ccc (SVG do složky exportů, viz Nastavení)",
     "Close ccc (it keeps running; `ccc` opens it again)": "Zavřít ccc (běží dál; `ccc` ho zase otevře)",
-    "Back": "Zpět",
     "Open the queue detail": "Otevřít detail fronty",
     "Close ccc (same as Ctrl+Q)": "Zavřít ccc (stejně jako Ctrl+Q)",
     "Send the selected session a prompt": "Poslat vybrané relaci prompt",
@@ -1533,9 +1532,7 @@ CS: dict[str, str] = {
     "Nothing logged yet.": "Zatím nic nezaznamenáno.",
     "Device activity": "Aktivita zařízení",
     "Activity": "Aktivita",
-    "When": "Kdy",
     "Request": "Požadavek",
-    "Result": "Výsledek",
     "The API may not use this folder. Allow it on the computer: ccc api roots --add {path}": "API tuhle složku nesmí použít. Povol ji na počítači: ccc api roots --add {path}",
     "Starting a conversation that skips every permission check is not allowed from the app. Allow it on the computer: ccc api skip-permissions on": "Z appky se nesmí zakládat konverzace, které přeskočí všechny kontroly oprávnění. Povol to na počítači: ccc api skip-permissions on",
     "Folders the app may start conversations in (none set: only those ccc already knows)": "Složky, ve kterých smí appka zakládat konverzace (nenastaveno: jen ty, které ccc už zná)",
@@ -1671,6 +1668,11 @@ CS: dict[str, str] = {
     "Forget an account (its folder and login stay on disk)": "Zapomene účet (jeho složka a přihlášení zůstanou na disku)",
     "Account '{name}' added ({folder}). Sign in: ccc profile login {name}": "Účet „{name}“ přidán ({folder}). Přihlášení: ccc profile login {name}",
     "Account '{name}' forgotten; its folder was left alone.": "Účet „{name}“ zapomenut; jeho složka zůstala nedotčená.",
+    "Forget account": "Zapomenout účet",
+    "Forget account '{name}'? Its folder (login, history) is left alone.":
+        "Zapomenout účet „{name}“? Jeho složka (přihlášení, historie) zůstane nedotčená.",
+    "Forget '{name}'? Its command, its settings and the API key kept for it are deleted and can't be brought back.":
+        "Zapomenout „{name}“? Jeho příkaz, nastavení i uložený API klíč se smažou a nejdou vrátit.",
     "The claude command was not found.": "Příkaz claude nebyl nalezen.",
     "No account '{name}'.": "Účet „{name}“ neexistuje.",
     "The Claude login expired. Sign in again: run claude and type /login": "Přihlášení ke Claude vypršelo. Přihlas se znovu: spusť claude a napiš /login",
@@ -1954,7 +1956,6 @@ CS: dict[str, str] = {
     "Where the Android app may start conversations and whether it may skip permission checks. Changes here apply at once.":
         "Kde smí appka pro Android zakládat konverzace a jestli smí přeskočit kontrolu oprávnění. Změny tady platí hned.",
     "e.g. ~/DEV — this folder and everything inside it": "např. ~/DEV — tahle složka a všechno v ní",
-    "Allow": "Povolit",
     "Stop allowing": "Přestat povolovat",
     "No longer allowed: {path}": "Už nepovoleno: {path}",
     "none yet — allow a folder below": "zatím žádná — povol složku níže",
@@ -2008,7 +2009,7 @@ CS: dict[str, str] = {
     "BOARDS": "BOARDY",
     "ccc ↔ board": "ccc ↔ board",
     "closed": "zavřený",
-    "open": "otevřený",
+    "opened": "otevřený",
     "Close tab": "Zavřít záložku",
     "Close tab ({key})": "Zavřít záložku ({key})",
     "Close the board's tab (its conversations go on)": "Zavřít záložku boardu (konverzace běží dál)",
@@ -2046,6 +2047,8 @@ CS: dict[str, str] = {
     "{prev}/{next} switch": "{prev}/{next} přepnout",
     "shell": "shell",
     "Take the tile off the board (back to Conversations)": "Sundat dlaždici z boardu (zpět do Konverzací)",
+    "Close shell": "Zavřít shell",
+    "Close this shell? Whatever is running in it ends.": "Zavřít tento shell? Co v něm běží, skončí.",
     "The board needs a name.": "Board potřebuje název.",
     "The terminal is {w} × {h} now: with this layout the smallest tile would be {tw} × {th} (Claude Code wants at least {mw} × {mh}). Saving works, the tiles will just be cramped: make the terminal bigger, use z, another layout or another board.":
         "Terminál má teď {w} × {h} znaků: s tímhle rozložením by nejmenší dlaždice měla {tw} × {th} (Claude Code chce aspoň {mw} × {mh}). Uložit jde, jen budou stísněné: zvětši terminál, použij z, jiné rozložení nebo další board.",

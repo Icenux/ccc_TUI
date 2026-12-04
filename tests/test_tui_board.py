@@ -112,3 +112,71 @@ async def test_conversations_on_a_board_are_not_listed(storage):
         assert 1 not in listed and {2, 3, 4} <= set(listed)
         table = app.screen.query_one("#conversation-queue-list", DataTable)
         assert all("shop-api" not in str(table.get_row_at(i)[0]) for i in range(table.row_count))
+
+
+class FakeTmux:
+    """ccc.board_tmux for the Board view: one board shown, nothing really run."""
+
+    def __init__(self, board_id):
+        self.board_id = board_id
+        self.removed = []
+
+    def available(self):
+        return True
+
+    def show(self, *args):
+        return True
+
+    def shown_board(self):
+        return self.board_id
+
+    def board_windows(self):
+        return {self.board_id: "@1"}
+
+    def remove_tile(self, storage, tile_id):
+        self.removed.append(tile_id)
+        storage.remove_board_tile(tile_id)
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: None
+
+
+async def test_delete_on_a_shell_tile_asks_first_a_conversation_just_goes_back(storage, tmp_path, monkeypatch):
+    # Del on a shell ends the shell and what runs in it: not without a question.
+    from ccc.tui.board import BoardScreen
+    from ccc.tui.layout import ConfirmModal
+
+    board = storage.create_board("shop", 1)
+    conversation, shell = storage.set_board_tiles(board.id, [(None, 1, None), (None, None, str(tmp_path))])
+    fake = FakeTmux(board.id)
+    monkeypatch.setattr("ccc.tui.board.board_tmux", fake)
+    app = Host(BoardScreen(storage, board.id))
+    async with app.run_test(size=(160, 50)) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        screen = app.screen
+        tiles = screen.query_one("#board-tiles", DataTable)
+        tiles.focus()
+        tiles.move_cursor(row=screen._tile_rows.index(shell.id))
+        await pilot.press("delete")
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmModal)
+        await pilot.press("n")
+        await pilot.pause()
+        assert fake.removed == [] and storage.find_board_tile(shell.id) is not None
+
+        await pilot.press("delete")
+        await pilot.pause()
+        await pilot.press("y")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert fake.removed == [shell.id]
+
+        tiles.move_cursor(row=screen._tile_rows.index(conversation.id))
+        await pilot.press("delete")
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        assert app.screen is screen  # no question: the conversation goes on in Conversations
+        assert fake.removed == [shell.id, conversation.id]

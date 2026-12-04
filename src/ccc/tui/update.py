@@ -34,6 +34,12 @@ class UpdateModal(CccModal):
         super().__init__()
         self.storage = storage
         self._busy = False
+        # Why it can't be updated now (updates.refusal): asked in a thread,
+        # None/False until the answer is here.
+        self._reason: str | None = None
+        self._reason_known = False
+        self._message: Text | None = None
+        self._generation = 0
 
     def compose(self):
         box = Container(
@@ -49,11 +55,38 @@ class UpdateModal(CccModal):
         yield box
 
     def on_mount(self) -> None:
+        self._ask_reason()
         self._show()
 
+    def _ask_reason(self) -> None:
+        """updates.refusal runs git in the checkout (seconds on a slow disk):
+        in a thread, the window is drawn meanwhile with Update now switched off."""
+        self._generation += 1
+        generation = self._generation
+        self._reason, self._reason_known = None, False
+        if not updates.load(self.storage).available:
+            self._reason_known = True  # nothing to update: nothing to refuse
+            return
+
+        def work() -> None:
+            reason = updates.refusal(self.storage)
+            try:
+                self.app.call_from_thread(self._set_reason, generation, reason)
+            except Exception:  # the window closed meanwhile
+                pass
+
+        self.run_worker(work, thread=True, group="update-refusal", exclusive=True)
+
+    def _set_reason(self, generation: int, reason: str | None) -> None:
+        if generation != self._generation:
+            return
+        self._reason, self._reason_known = reason, True
+        self._show(self._message)
+
     def _show(self, message: Text | None = None) -> None:
+        self._message = message
         state = updates.load(self.storage)
-        reason = updates.refusal(self.storage) if state.available else None
+        reason = self._reason if state.available else None
         text = Text()
         if state.error:
             text.append(_("Can't look for the update: {error}").format(error=state.error) + "\n", style="red")
@@ -75,7 +108,8 @@ class UpdateModal(CccModal):
         if message is not None:
             text.append("\n").append_text(message)
         self.query_one("#update-info", Static).update(text)
-        self.query_one("#update-apply", Button).disabled = not state.available or bool(reason) or self._busy
+        self.query_one("#update-apply", Button).disabled = (
+            not state.available or bool(reason) or self._busy or not self._reason_known)
         self.query_one("#update-check", Button).disabled = self._busy
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -105,6 +139,7 @@ class UpdateModal(CccModal):
 
     def _done(self, message: Text | None) -> None:
         self._busy = False
+        self._ask_reason()  # what was found (or installed) may have changed it
         self._show(message)
 
     def action_close(self) -> None:

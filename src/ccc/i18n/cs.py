@@ -424,6 +424,7 @@ CS: dict[str, str] = {
         "odpověď se objeví tam, ne v ccc. Pokud zrovna v tu chvíli v tom terminálu "
         "něco píšeš, texty se můžou promíchat.",
     "Send prompt to live session": "Poslat prompt živé relaci",
+    "Prompt is required.": "Prompt je povinný.",
 
     # --- Analytics ----------------------------------------------------------------
     "Claude usage: unavailable (offline, or not logged in via claude.ai OAuth)":

@@ -295,3 +295,28 @@ async def test_long_press_menu_deletes_after_confirming(tmp_path):
         await pilot.press("y")
         await pilot.pause()
         assert app.screen.storage.list_queues() == []
+
+
+@pytest.mark.asyncio
+async def test_git_is_not_asked_again_on_every_redraw_for_a_conversation_without_permissions(tmp_path, monkeypatch):
+    # No git where Claude may not run commands — but its row must still be
+    # remembered as "asked", or each move onto it (each 2 s redraw) starts the worker again.
+    from ccc.storage import Storage
+    from ccc.tui.dashboard import DashboardScreen
+
+    db_path = str(tmp_path / "history.db")
+    queue = Storage(db_path).create_queue("careful", str(tmp_path), "s1", launch_flags=["--model", "haiku"])
+    app = CCContinueApp(db_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        screen = app.screen
+        assert isinstance(screen, DashboardScreen)
+        assert screen._commits == {queue.id: None}
+        started = []
+        monkeypatch.setattr(screen, "_refresh_git_status", lambda: started.append(1))
+        table = screen.query_one("#dashboard-table")
+        screen.post_message(table.RowHighlighted(table, table.cursor_row, next(iter(table.rows))))
+        await pilot.pause()
+        assert started == []

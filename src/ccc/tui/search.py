@@ -56,6 +56,7 @@ class SearchModal(CccModal):
         self.storage = storage
         self.where = where
         self._hit_queue_ids: list[int] = []
+        self._generation = 0
 
     def compose(self):
         box = Container(
@@ -87,8 +88,26 @@ class SearchModal(CccModal):
         self.run_search()
 
     def run_search(self) -> None:
+        """Search in a thread — every transcript is read, which takes a while
+        with many conversations — and show only the newest search's hits."""
         text = self.query_one("#search-input", Input).value
-        hits = search_conversations(self.storage, text, where=self.where, kinds=ALL_KINDS)
+        where = self.where
+        self._generation += 1
+        generation = self._generation
+        self.query_one("#search-status", Static).update(_("Searching…"))
+
+        def work() -> None:
+            hits = search_conversations(self.storage, text, where=where, kinds=ALL_KINDS)
+            try:
+                self.app.call_from_thread(self._show_hits, generation, hits)
+            except Exception:  # the window closed meanwhile
+                pass
+
+        self.run_worker(work, thread=True, group="search", exclusive=True)
+
+    def _show_hits(self, generation: int, hits: list) -> None:
+        if generation != self._generation:
+            return
         table = self.query_one("#search-results", DataTable)
         table.clear()
         self._hit_queue_ids = [h.queue_id for h in hits]

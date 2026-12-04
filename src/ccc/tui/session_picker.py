@@ -42,6 +42,7 @@ class SessionPickerScreen(SidebarScreen):
     def __init__(self, storage: Storage):
         super().__init__(storage)
         self.sessions: list[DiscoveredSession] = []
+        self._generation = 0
 
     def sidebar_buttons(self):
         return [ADD_PROMPT_BUTTON, REFRESH_BUTTON]
@@ -64,7 +65,25 @@ class SessionPickerScreen(SidebarScreen):
         self.refresh_sessions()
 
     def refresh_sessions(self) -> None:
-        self.sessions = discover_sessions()
+        """Ask Claude Code for its live sessions — in a thread: `claude agents`
+        takes seconds (per account), and the view must take keys meanwhile.
+        Only the newest request's answer is shown."""
+        self._generation += 1
+        generation = self._generation
+
+        def work() -> None:
+            sessions = discover_sessions()
+            try:
+                self.app.call_from_thread(self._show_sessions, generation, sessions)
+            except Exception:  # the view closed meanwhile
+                pass
+
+        self.run_worker(work, thread=True, group="session-picker", exclusive=True)
+
+    def _show_sessions(self, generation: int, sessions: list[DiscoveredSession]) -> None:
+        if generation != self._generation:
+            return
+        self.sessions = sessions
         set_live_sessions(len(self.sessions))
         self.refresh_nav_counts()
         table = self.query_one("#session-picker-table", DataTable)
@@ -132,7 +151,7 @@ class AttachSessionModal(CccModal):
         if event.button.id == "attach-prompt-submit":
             prompt = self.query_one("#attach-prompt-text", TextArea).text.strip()
             if not prompt:
-                self.query_one("#attach-prompt-error", Static).update("Prompt is required.")
+                self.query_one("#attach-prompt-error", Static).update(_("Prompt is required."))
                 return
             attach_to_session(
                 self.storage, self.session.session_id, self.session.cwd, self.session.name, prompt

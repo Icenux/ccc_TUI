@@ -53,7 +53,7 @@ def decide(storage: Storage, queue_id: int, tool_name: str, tool_input: dict,
            poll: float = POLL_SECONDS, notifier=None) -> dict:
     if storage.is_tool_always_allowed(queue_id, tool_name):
         return {"behavior": "allow", "updatedInput": tool_input}
-    request = storage.create_permission_request(queue_id, tool_name, tool_input)
+    request = storage.create_permission_request(queue_id, tool_name, tool_input, pid=os.getpid())
     if notifier is not None:
         queue = storage.find_queue(queue_id)
         name = queue.name if queue else _("queue {id}").format(id=queue_id)
@@ -71,6 +71,52 @@ def decide(storage: Storage, queue_id: int, tool_name: str, tool_input: dict,
         if current.status == "denied":
             return {"behavior": "deny", "message": DENY_MESSAGE}
         time.sleep(poll)
+
+
+MODULE = "ccc.permission_mcp"  # as in the server's command line (orchestrator.ccc_mcp_flags)
+
+
+def live_server_pids() -> set[int] | None:
+    """The pids of the ccc MCP servers running on this machine (by their command line in /proc), or None when
+    that can't be told (no /proc): then nothing may be concluded from it."""
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return None
+    pids = set()
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        try:
+            with open(f"/proc/{entry}/cmdline", "rb") as fh:
+                arguments = fh.read().split(b"\0")
+        except OSError:
+            continue  # gone meanwhile, or not ours to read
+        if MODULE.encode() in arguments:
+            pids.add(int(entry))
+    return pids
+
+
+def cancel_orphaned_requests(storage: Storage, queue_id: int | None = None, live_pids=None) -> int:
+    """Deny the approval requests nobody waits for any more: `claude -p` (and with it this server) ended —
+    the daemon restarted, the run was killed — while its request was still 'pending', and it would sit in the
+    TUI and the app for good. A request is left alone while the server that asked may still be alive: the one
+    whose pid it carries, or — a request from before pids were recorded — any ccc MCP server at all.
+    Returns how many were denied."""
+    # The requests first, the processes after: a request made in between has its server in the list.
+    requests = storage.pending_permission_request_pids(queue_id)
+    if not requests:
+        return 0
+    alive = (live_pids or live_server_pids)()
+    if alive is None:
+        return 0
+    cancelled = 0
+    for request_id, pid in requests:
+        if (pid in alive) if pid is not None else bool(alive):
+            continue
+        storage.decide_permission_request(request_id, allow=False)
+        cancelled += 1
+    return cancelled
 
 
 def handle(message: dict, storage: Storage, queue_id: int, notifier=None) -> dict | None:

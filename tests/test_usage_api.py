@@ -242,3 +242,35 @@ def test_the_limits_survive_the_cache(monkeypatch, tmp_path):
     monkeypatch.setattr(usage_api, "fetch_live_usage", lambda t: None)
     assert get_pro_usage() == live  # from the cache
     assert get_pro_usage(force_refresh=True) == live  # the live query failed: the stale cache, limits kept
+
+
+def test_the_cache_is_replaced_whole_never_half_written(monkeypatch, tmp_path):
+    """Written beside the file and moved over it: a reader never sees a part of it, and when writing fails
+    the cache that was there stays."""
+    import json
+    import os
+
+    cache_path = tmp_path / "usage_cache.json"
+    usage_api._write_cache(cache_path, {"timestamp": 1.0, "data": {"a": 1}})
+    assert json.loads(cache_path.read_text()) == {"timestamp": 1.0, "data": {"a": 1}}
+    assert os.listdir(tmp_path) == ["usage_cache.json"]  # nothing left beside it
+
+    seen = []
+    real_replace = os.replace
+
+    def replace(src, dst):
+        seen.append(json.loads(cache_path.read_text()))  # the old cache, whole, until the very move
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    usage_api._write_cache(cache_path, {"timestamp": 2.0, "data": {"a": 2}})
+    assert seen == [{"timestamp": 1.0, "data": {"a": 1}}]
+    assert json.loads(cache_path.read_text())["timestamp"] == 2.0
+
+    def failing(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", failing)
+    usage_api._write_cache(cache_path, {"timestamp": 3.0, "data": {}})  # never raises
+    assert json.loads(cache_path.read_text())["timestamp"] == 2.0
+    assert os.listdir(tmp_path) == ["usage_cache.json"]

@@ -90,11 +90,22 @@ def _events_from_line(data: dict) -> list[TranscriptEvent]:
     timestamp = _parse_timestamp(raw_timestamp)
 
     if line_type == "user":
+        if data.get("isMeta"):
+            return []  # written by Claude Code itself (a caveat, a skill's text), not by the person
         content = message.get("content")
         if isinstance(content, str):
             return [TranscriptEvent(kind="human", text=content, timestamp=timestamp)]
         if isinstance(content, list):
-            return [
+            events = []
+            # A prompt sent with an attachment (an image, a file) is a list too: its text blocks are what the
+            # person wrote. Tool results come the same way, as Claude's own feedback to the model.
+            text = "\n".join(
+                block.get("text", "") for block in content
+                if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
+            )
+            if text:
+                events.append(TranscriptEvent(kind="human", text=text, timestamp=timestamp))
+            events.extend(
                 TranscriptEvent(
                     kind="tool_result",
                     text=_tool_result_text(block.get("content")),
@@ -103,7 +114,8 @@ def _events_from_line(data: dict) -> list[TranscriptEvent]:
                 )
                 for block in content
                 if isinstance(block, dict) and block.get("type") == "tool_result"
-            ]
+            )
+            return events
         return []
 
     if line_type == "assistant":
@@ -139,6 +151,19 @@ def _events_from_line(data: dict) -> list[TranscriptEvent]:
     return []  # system, cost-state, bridge-session, mode, etc.: skipped
 
 
+def _events_from_raw_line(raw_line: bytes) -> list[TranscriptEvent]:
+    """The events of one complete line; none for a line that can't be read — broken JSON, JSON that is no
+    object, a timestamp that is no time. One such line must not make the whole transcript unreadable (the
+    conversation would show nothing, and the offset would never get past it)."""
+    try:
+        data = json.loads(raw_line)
+        if not isinstance(data, dict):
+            return []
+        return _events_from_line(data)
+    except (ValueError, TypeError, AttributeError):  # JSONDecodeError and a bad encoding are ValueErrors
+        return []
+
+
 def parse_transcript_events(path: Path, since_byte_offset: int = 0) -> tuple[list[TranscriptEvent], int]:
     """Incrementally parse a JSONL transcript from a byte offset. Returns
     new events plus the offset to pass next time. The offset only ever
@@ -152,12 +177,7 @@ def parse_transcript_events(path: Path, since_byte_offset: int = 0) -> tuple[lis
         for raw_line in f:
             if not raw_line.endswith(b"\n"):
                 break  # incomplete trailing line — do not consume
-            try:
-                data = json.loads(raw_line)
-            except json.JSONDecodeError:
-                consumed += len(raw_line)
-                continue
-            events.extend(_events_from_line(data))
+            events.extend(_events_from_raw_line(raw_line))
             consumed += len(raw_line)
     return events, consumed
 
@@ -178,7 +198,7 @@ def encode_project_dir(path: str) -> str:
 
 def list_sessions_for_directory(path: str, limit: int = 50, profile: str = "") -> list[SessionSummary]:
     """Claude Code sessions recorded for a directory, newest first. Tries
-    the path as given AND its realpath — ~/DEV is a symlink, and sessions
+    the path as given AND its realpath — a project folder may be a symlink, and sessions
     started from either spelling land in different directories."""
     files: dict[str, Path] = {}
     for root in project_roots(profile):
@@ -240,11 +260,7 @@ def _summarize(path: Path) -> tuple[str | None, int]:
             # aren't messages, and transcripts can be many MB.
             if not _MESSAGE_LINE_RE.search(raw):
                 continue
-            try:
-                data = json.loads(raw)
-            except json.JSONDecodeError:
-                continue
-            for event in _events_from_line(data):
+            for event in _events_from_raw_line(raw):
                 if event.kind not in ("human", "assistant_text"):
                     continue
                 count += 1

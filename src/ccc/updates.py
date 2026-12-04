@@ -358,6 +358,37 @@ def _move_checkout(repo: Path, tag: str) -> str | None:
     return None
 
 
+# Refuse an artifact whose release lists no checksum for it? Not yet: the releases' SHA256SUMS is written by the
+# package build (packaging/package.sh) and lists the system packages only, and it is attached after the release
+# is published — requiring it now would refuse every update. Once SHA256SUMS lists the artifact too, set this.
+# A checksum that is listed and does not match is refused either way.
+REQUIRE_CHECKSUM = False
+
+
+def verify_artifact(artifact: Path, url: str, download=releases.download) -> str | None:
+    """Compare the downloaded artifact with the SHA-256 its own release lists for it (SHA256SUMS, fetched from
+    the same release). None when it may be installed, else why not, in words for the user — the artifact is
+    removed then, so nothing can install it by mistake."""
+    sums = artifact.with_name(releases.CHECKSUMS)
+    sums.unlink(missing_ok=True)  # one left by an earlier update must not vouch for this artifact
+    expected = None
+    try:
+        download(releases.checksums_url(url), sums)
+        expected = releases.parse_checksums(sums.read_text(errors="replace"), releases.asset_name(url))
+    except OSError:
+        pass  # the release has none (404), or it can't be fetched: no checksum to compare with
+    if expected is None:
+        if not REQUIRE_CHECKSUM:
+            return None
+        artifact.unlink(missing_ok=True)
+        return _("The release lists no checksum for {name} (SHA256SUMS) — nothing was installed.").format(
+            name=releases.asset_name(url))
+    if releases.sha256_of(artifact) != expected:
+        artifact.unlink(missing_ok=True)
+        return _("The downloaded update does not match its checksum (SHA256SUMS) — nothing was installed.")
+    return None
+
+
 def apply(storage, repo: Path = PROJECT_DIR, spawn=spawn_install, units=installed_units,
           latest=_latest, download=releases.download) -> tuple[bool, str]:
     """Move to the new release and restart. (True, message) once it's on its
@@ -392,6 +423,9 @@ def apply(storage, repo: Path = PROJECT_DIR, spawn=spawn_install, units=installe
         else:
             artifact = log.parent / "update" / releases.ASSET
             download(state.url, artifact)
+            failed = verify_artifact(artifact, state.url, download)
+            if failed:
+                return False, failed
             command = package_command(artifact, units())
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, _("The update failed: {error}").format(error=type(exc).__name__)

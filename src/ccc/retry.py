@@ -8,6 +8,11 @@ _RESET_RE = re.compile(
     re.IGNORECASE,
 )
 
+# A reset time that passed less than this ago is the one the message meant (the message was written just before
+# it, or read a moment late), not the same hour tomorrow: try again after a short while.
+JUST_PASSED = timedelta(hours=1)
+JUST_PASSED_DELAY = timedelta(minutes=1)
+
 MIN_BACKOFF_SECONDS = 15 * 60
 MAX_BACKOFF_SECONDS = 60 * 60
 
@@ -25,12 +30,15 @@ def parse_reset_time(text: str, now: datetime | None = None) -> datetime | None:
         hour += 12
     if meridiem == "am" and hour == 12:
         hour = 0
-    if hour > 23:
-        return None
+    if hour > 23 or minute > 59:
+        return None  # not a time of day ("resets 9:75")
     candidate = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    if candidate <= now:
-        candidate += timedelta(days=1)
-    return candidate
+    # The latest such time of day that is not in the future (today's, or yesterday's just after midnight).
+    passed = candidate if candidate <= now else candidate - timedelta(days=1)
+    if now - passed < JUST_PASSED:
+        # "resets 3pm" read at 15:00:05: the reset has just happened, it is not tomorrow's.
+        return now + JUST_PASSED_DELAY
+    return passed + timedelta(days=1)
 
 
 def next_backoff_seconds(previous_seconds: int | None) -> int:

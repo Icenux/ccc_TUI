@@ -114,3 +114,87 @@ def test_planted_module_in_project_dir_is_not_loaded(tmp_path):
     finally:
         proc.kill()
     assert not marker.exists()
+
+
+# --- requests nobody waits for any more --------------------------------------------------------------------------
+
+
+def test_requests_of_ended_servers_are_denied_and_live_ones_kept(tmp_path):
+    from ccc.permission_mcp import cancel_orphaned_requests
+
+    storage, q = _storage(tmp_path)
+    other = storage.create_queue("other", "/tmp/o", "s2")
+    dead = storage.create_permission_request(q.id, "Bash", {}, pid=111)
+    alive = storage.create_permission_request(q.id, "Write", {}, pid=222)
+    elsewhere = storage.create_permission_request(other.id, "Bash", {}, pid=333)
+
+    assert cancel_orphaned_requests(storage, q.id, live_pids=lambda: {222}) == 1  # only this conversation's
+    assert storage.get_permission_request(dead.id).status == "denied"
+    assert storage.get_permission_request(alive.id).status == "pending"  # its server still waits: never touched
+    assert storage.get_permission_request(elsewhere.id).status == "pending"
+    assert cancel_orphaned_requests(storage, live_pids=lambda: {222}) == 1  # the daemon's start: all of them
+    assert storage.get_permission_request(elsewhere.id).status == "denied"
+    assert [r.id for r in storage.pending_permission_requests_all()] == [alive.id]
+
+
+def test_a_request_without_a_recorded_process_is_kept_while_any_server_runs(tmp_path):
+    from ccc.permission_mcp import cancel_orphaned_requests
+
+    storage, q = _storage(tmp_path)
+    legacy = storage.create_permission_request(q.id, "Bash", {})  # written before pids were recorded
+    assert cancel_orphaned_requests(storage, live_pids=lambda: {999}) == 0
+    assert cancel_orphaned_requests(storage, live_pids=lambda: None) == 0  # can't tell: conclude nothing
+    assert storage.get_permission_request(legacy.id).status == "pending"
+    assert cancel_orphaned_requests(storage, live_pids=lambda: set()) == 1
+    assert storage.get_permission_request(legacy.id).status == "denied"
+
+
+def test_a_waiting_server_is_found_by_its_pid_and_its_request_survives_a_sweep(tmp_path):
+    """The real thing: a server process blocked on an approval is listed, and its request is not denied — until
+    the process is gone."""
+    import ccc
+    from ccc.permission_mcp import MODULE, cancel_orphaned_requests, live_server_pids
+
+    if not os.path.isdir("/proc"):
+        import pytest
+
+        pytest.skip("needs /proc")
+    storage, q = _storage(tmp_path)
+    # The code under test, not an installed ccc (which `-I -m ccc.permission_mcp` would import); the module's
+    # name is still an argument of its own, as live_server_pids looks for it.
+    source = os.path.dirname(os.path.dirname(ccc.__file__))
+    code = f"import runpy, sys; sys.path.insert(0, {source!r}); runpy.run_module({MODULE!r}, run_name='__main__')"
+    proc = subprocess.Popen([sys.executable, "-c", code, MODULE], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            text=True, env={**os.environ, "CCC_DB": storage.db_path, "CCC_QUEUE_ID": str(q.id)})
+    try:
+        proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "approve", "arguments": {"tool_name": "Bash", "input": {"command": "ls"}}}}) + "\n")
+        proc.stdin.flush()
+        for _ in range(500):
+            if storage.pending_permission_requests(q.id):
+                break
+            time.sleep(0.01)
+        [request] = storage.pending_permission_requests(q.id)
+        assert storage.pending_permission_request_pids(q.id) == [(request.id, proc.pid)]
+        assert proc.pid in live_server_pids()
+        assert cancel_orphaned_requests(storage) == 0
+        assert storage.get_permission_request(request.id).status == "pending"
+    finally:
+        proc.kill()
+        proc.wait()
+    assert cancel_orphaned_requests(storage) == 1
+    assert storage.get_permission_request(request.id).status == "denied"
+
+
+async def test_the_daemon_start_denies_requests_left_by_the_previous_one(tmp_path, monkeypatch):
+    from ccc.orchestrator import Orchestrator
+
+    storage, q = _storage(tmp_path)
+    left = storage.create_permission_request(q.id, "Bash", {}, pid=111)
+    waited = storage.create_permission_request(q.id, "Bash", {}, pid=222)
+    monkeypatch.setattr("ccc.permission_mcp.live_server_pids", lambda: {222})
+    orch = Orchestrator(storage, run_fn=None)
+    await orch.start_all()
+    await orch.stop_all()
+    assert storage.get_permission_request(left.id).status == "denied"
+    assert storage.get_permission_request(waited.id).status == "pending"

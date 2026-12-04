@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from ccc import folders, gitops, managed_sessions, profiles
+from ccc import folders, gitops, managed_sessions, permission_mcp, profiles
 from ccc.i18n import _
 from ccc.launch_options import (
     FORK,
@@ -575,6 +575,12 @@ class QueueRuntime:
             queue.project_path, queue.session_id, text, resume, flags, queue.first_run_flags, **extra
         )
         finished_at = datetime.now()
+        if not git_allowed:
+            # Claude Code ended, and its approval server with it: a request still waiting has nobody to answer.
+            try:
+                await asyncio.to_thread(permission_mcp.cancel_orphaned_requests, self.storage, queue.id)
+            except Exception:
+                logger.exception("Could not clear the approval requests of '%s'", queue.name)
         git_commit = git_note = None
         if not git_allowed and result.status == RunStatus.SUCCESS and _inside_git_repo(queue.project_path):
             git_note = _("not committed: auto-commit only runs in 'Bypass permissions' conversations")
@@ -918,6 +924,13 @@ class Orchestrator:
         Other processes (the TUI, `ccc add`) must only use
         enqueue_prompt() — never construct an Orchestrator and call this."""
         self.storage.reset_running_items_to_pending()
+        try:
+            # Requests of runs that ended with the previous daemon (one whose Claude Code outlived it is kept).
+            cancelled = permission_mcp.cancel_orphaned_requests(self.storage)
+            if cancelled:
+                logger.info("Denied %d approval request(s) nobody waits for any more", cancelled)
+        except Exception:
+            logger.exception("Could not clear the orphaned approval requests")
         for queue in self.storage.list_queues():
             self._start_runtime(queue)
         self._discovery_task = asyncio.create_task(self._discover_new_queues_loop())

@@ -27,7 +27,7 @@ from ccc import board_layout, board_tmux, keymap
 from ccc.i18n import _
 from ccc.models import QueueStatus
 from ccc.tui.board_edit import PRESET_NAMES, PRESET_PICTURES, EditBoardModal, short_path
-from ccc.tui.layout import SidebarButton, SidebarScreen, panel, queue_marker, status_text
+from ccc.tui.layout import ConfirmModal, SidebarButton, SidebarScreen, panel, queue_marker, status_text
 from ccc.tui.prompt_presets import ALT_ZERO_CHAR
 
 REFRESH_SECONDS = 1.0
@@ -158,6 +158,8 @@ class BoardScreen(SidebarScreen):
         self._signature: tuple | None = None
         self._zoomed = False
         self._tmux = board_tmux.available()
+        self._open_ids: set[int] = set()  # the boards tmux has a window for
+        self._polling = False
 
     # --- frame ------------------------------------------------------------------
 
@@ -282,9 +284,6 @@ class BoardScreen(SidebarScreen):
             self._open_ids = open_ids
             self._refresh_lists()
 
-    _open_ids: set[int] = set()
-    _polling = False
-
     def _titles(self, board_id: int) -> dict[int, str]:
         unseen = self.storage.unseen_queue_ids()
         waiting = self.storage.queues_waiting_for_approval()
@@ -322,7 +321,8 @@ class BoardScreen(SidebarScreen):
             row = Text.assemble(("▶ " if board.id == current else "  ", "bold"),
                                 (board.name, "bold" if board.id == current else ""))
             row.append(f"  {count} · ", style="dim")
-            row.append(_("open") if is_open else _("closed"), style="" if is_open else "dim")
+            # "opened", not "open": that one is the verb of the key hints ("↵ open").
+            row.append(_("opened") if is_open else _("closed"), style="" if is_open else "dim")
             if waiting_on.get(board.id):
                 row.append(f" ●{waiting_on[board.id]}", style="bold dodger_blue1")
             board_rows.append((board.id, row))
@@ -433,9 +433,27 @@ class BoardScreen(SidebarScreen):
         tile_id = self._selected("#board-tiles", self._tile_rows)
         if tile_id is None:
             return
+        tile = self.storage.find_board_tile(tile_id)
+        if tile is not None and tile.is_shell and self._tmux:
+            # A conversation only goes back to Conversations; a shell ends,
+            # with whatever runs in it: ask first.
+            def answered(yes: bool) -> None:
+                if yes:
+                    self._remove_tile(tile_id)
+
+            self.app.push_screen(ConfirmModal(
+                _("Close shell"), _("Close this shell? Whatever is running in it ends.")), answered)
+            return
+        self._remove_tile(tile_id)
+
+    def _remove_tile(self, tile_id: int) -> None:
         if self._tmux:
+            # A group of its own: closing the question brings this screen
+            # back (on_screen_resume), whose _show is exclusive in
+            # "board-tmux" and would cancel this one before it started.
+            # board_tmux runs them one after the other anyway.
             self.run_worker(lambda: (board_tmux.remove_tile(self.storage, tile_id),
-                                     self.app.call_from_thread(self._after_tmux)), thread=True, group="board-tmux")
+                                     self.app.call_from_thread(self._after_tmux)), thread=True, group="board-remove")
         else:
             self.storage.remove_board_tile(tile_id)
             self._signature = None
@@ -538,8 +556,3 @@ class BoardScreen(SidebarScreen):
         if self._tmux:
             board_tmux.hide(self.storage)
             self._republish_footer()
-
-
-def boarded_board(storage, queue_id: int) -> int | None:
-    """The board a conversation is on, if any."""
-    return storage.boarded_queues().get(queue_id)

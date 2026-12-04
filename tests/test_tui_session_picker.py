@@ -15,6 +15,19 @@ FAKE_SESSIONS = [
 ]
 
 
+async def _settle(app, pilot, group):
+    """Let the window's thread worker (group) finish and its result arrive."""
+    import asyncio
+
+    await pilot.pause()
+    for _i in range(250):
+        if not [w for w in app.workers if w.group == group and not w.is_finished]:
+            break
+        await asyncio.sleep(0.02)
+    await pilot.pause()
+    await pilot.pause()
+
+
 @pytest.mark.asyncio
 async def test_session_picker_lists_discovered_sessions(tmp_path):
     storage = Storage(tmp_path / "history.db")
@@ -27,7 +40,7 @@ async def test_session_picker_lists_discovered_sessions(tmp_path):
     app = _HostApp()
     with patch("ccc.tui.session_picker.discover_sessions", return_value=FAKE_SESSIONS):
         async with app.run_test() as pilot:
-            await pilot.pause()
+            await _settle(app, pilot, "session-picker")
             table = app.screen.query_one("#session-picker-table", DataTable)
             rows = [str(cell) for row_key in table.rows for cell in table.get_row(row_key)]
             assert any("dev-46" in cell for cell in rows)
@@ -47,7 +60,7 @@ async def test_selecting_a_session_and_sending_a_prompt_attaches_it(tmp_path):
     app = _HostApp()
     with patch("ccc.tui.session_picker.discover_sessions", return_value=FAKE_SESSIONS):
         async with app.run_test() as pilot:
-            await pilot.pause()
+            await _settle(app, pilot, "session-picker")
             table = app.screen.query_one("#session-picker-table", DataTable)
             table.move_cursor(row=1)  # dev-75
             await pilot.press("enter")

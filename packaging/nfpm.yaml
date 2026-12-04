@@ -33,7 +33,7 @@ overrides:
   archlinux:
     depends:
       - python
-      - python-textual
+      - python-textual>=8.0
       - python-pyte
       - tmux
       - systemd

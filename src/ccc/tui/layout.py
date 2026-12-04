@@ -46,7 +46,9 @@ class SidebarButton:
     # key — Button labels are parsed as Rich markup, so use "({key})"
     # rather than "[{key}]" (brackets get silently eaten).
     label: str
-    color: str  # "green" | "teal" | "red" | "warning" | "strip" — see BUTTON_CSS
+    # "green" | "red" | "warning" | "blue" | "strip" — see BUTTON_CSS and BEVEL_COLOURS. "teal" has
+    # no rule of its own on purpose: it is the default face ($ccc-button — teal once, grey since #250).
+    color: str
     action: str  # action name on the screen, without the "action_" prefix
     key_id: str  # keymap action id whose key the label shows
 
@@ -1047,7 +1049,9 @@ class SidebarScreen(Screen):
         for button in [*self.top_sidebar_buttons(), *self.sidebar_buttons()]:
             if event.button.id == button.id:
                 event.stop()
-                getattr(self, f"action_{button.action}")()
+                # run_action, not a plain call: it awaits an async action
+                # (Subagents) — called directly that one never ran.
+                self.call_later(self.run_action, button.action)
                 return
 
     # --- navigation ------------------------------------------------------

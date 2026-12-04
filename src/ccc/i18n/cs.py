@@ -197,6 +197,7 @@ CS: dict[str, str] = {
     # --- Tasks --------------------------------------------------------------------
     "New task": "Nový úkol",
     "Edit task": "Upravit úkol",
+    "The task has started meanwhile — it can't be changed any more.": "Úkol se mezitím spustil — už ho nejde změnit.",
     "Run at (empty = as soon as possible; HH:MM · YYYY-MM-DD HH:MM · reset)":
         "Spustit v (prázdné = co nejdřív; HH:MM · RRRR-MM-DD HH:MM · reset)",
     "as soon as possible": "co nejdřív",
@@ -382,6 +383,7 @@ CS: dict[str, str] = {
     "send": "odeslat",
     "insert": "vložit",
     "New preset prompt": "Nový přednastavený prompt",
+    "Fill in both the name and the prompt.": "Vyplň název i prompt.",
     "Name (shown in the bar under the message box)": "Název (zobrazí se v liště pod polem pro zprávu)",
     "e.g. Tests": "např. Testy",
     "The text is sent to the conversation": "Text se odešle do konverzace",
@@ -423,6 +425,7 @@ CS: dict[str, str] = {
         "odpověď se objeví tam, ne v ccc. Pokud zrovna v tu chvíli v tom terminálu "
         "něco píšeš, texty se můžou promíchat.",
     "Send prompt to live session": "Poslat prompt živé relaci",
+    "Prompt is required.": "Prompt je povinný.",
 
     # --- Analytics ----------------------------------------------------------------
     "Claude usage: unavailable (offline, or not logged in via claude.ai OAuth)":
@@ -462,6 +465,9 @@ CS: dict[str, str] = {
     "Bot token": "Token bota",
     "saved — type a new one to replace it": "uložen — napiš nový, pokud ho chceš nahradit",
     "123456:ABC… from @BotFather": "123456:ABC… od @BotFather",
+    "Sending…": "Odesílám…",
+    "Telegram notifications turned off.": "Notifikace přes Telegram vypnuty.",
+    "Discord notifications turned off.": "Notifikace přes Discord vypnuty.",
     "Chat ID": "ID chatu",
     "e.g. 123456789": "např. 123456789",
     "Create a bot with @BotFather, send it any message, then open\n"
@@ -556,6 +562,9 @@ CS: dict[str, str] = {
     "Choose a preset first.": "Nejdřív vyber předvolbu.",
     "Preset “{name}” deleted.": "Předvolba „{name}“ smazána.",
     "Fill in a folder first.": "Nejdřív vyplň složku.",
+    "“{folder}” is a relative path — give the whole one (starting with / or ~).":
+        "„{folder}“ je relativní cesta — zadej celou (začínající / nebo ~).",
+    "“{folder}” is a file, not a folder.": "„{folder}“ je soubor, ne složka.",
     "✖ Archiving failed: {error}": "✖ Archivace selhala: {error}",
     "nothing new to archive": "nic nového k archivaci",
     "Backup failed: {error}": "Záloha selhala: {error}",
@@ -583,7 +592,6 @@ CS: dict[str, str] = {
     "Screenshot of ccc (an SVG in the export folder, see Settings)":
         "Snímek obrazovky ccc (SVG do složky exportů, viz Nastavení)",
     "Close ccc (it keeps running; `ccc` opens it again)": "Zavřít ccc (běží dál; `ccc` ho zase otevře)",
-    "Back": "Zpět",
     "Open the queue detail": "Otevřít detail fronty",
     "Close ccc (same as Ctrl+Q)": "Zavřít ccc (stejně jako Ctrl+Q)",
     "Send the selected session a prompt": "Poslat vybrané relaci prompt",
@@ -1531,9 +1539,7 @@ CS: dict[str, str] = {
     "Nothing logged yet.": "Zatím nic nezaznamenáno.",
     "Device activity": "Aktivita zařízení",
     "Activity": "Aktivita",
-    "When": "Kdy",
     "Request": "Požadavek",
-    "Result": "Výsledek",
     "The API may not use this folder. Allow it on the computer: ccc api roots --add {path}": "API tuhle složku nesmí použít. Povol ji na počítači: ccc api roots --add {path}",
     "Starting a conversation that skips every permission check is not allowed from the app. Allow it on the computer: ccc api skip-permissions on": "Z appky se nesmí zakládat konverzace, které přeskočí všechny kontroly oprávnění. Povol to na počítači: ccc api skip-permissions on",
     "Folders the app may start conversations in (none set: only those ccc already knows)": "Složky, ve kterých smí appka zakládat konverzace (nenastaveno: jen ty, které ccc už zná)",
@@ -1669,6 +1675,11 @@ CS: dict[str, str] = {
     "Forget an account (its folder and login stay on disk)": "Zapomene účet (jeho složka a přihlášení zůstanou na disku)",
     "Account '{name}' added ({folder}). Sign in: ccc profile login {name}": "Účet „{name}“ přidán ({folder}). Přihlášení: ccc profile login {name}",
     "Account '{name}' forgotten; its folder was left alone.": "Účet „{name}“ zapomenut; jeho složka zůstala nedotčená.",
+    "Forget account": "Zapomenout účet",
+    "Forget account '{name}'? Its folder (login, history) is left alone.":
+        "Zapomenout účet „{name}“? Jeho složka (přihlášení, historie) zůstane nedotčená.",
+    "Forget '{name}'? Its command, its settings and the API key kept for it are deleted and can't be brought back.":
+        "Zapomenout „{name}“? Jeho příkaz, nastavení i uložený API klíč se smažou a nejdou vrátit.",
     "The claude command was not found.": "Příkaz claude nebyl nalezen.",
     "No account '{name}'.": "Účet „{name}“ neexistuje.",
     "The Claude login expired. Sign in again: run claude and type /login": "Přihlášení ke Claude vypršelo. Přihlas se znovu: spusť claude a napiš /login",
@@ -1952,7 +1963,6 @@ CS: dict[str, str] = {
     "Where the Android app may start conversations and whether it may skip permission checks. Changes here apply at once.":
         "Kde smí appka pro Android zakládat konverzace a jestli smí přeskočit kontrolu oprávnění. Změny tady platí hned.",
     "e.g. ~/projekty — this folder and everything inside it": "např. ~/projekty — tahle složka a všechno v ní",
-    "Allow": "Povolit",
     "Stop allowing": "Přestat povolovat",
     "No longer allowed: {path}": "Už nepovoleno: {path}",
     "none yet — allow a folder below": "zatím žádná — povol složku níže",
@@ -2006,7 +2016,7 @@ CS: dict[str, str] = {
     "BOARDS": "BOARDY",
     "ccc ↔ board": "ccc ↔ board",
     "closed": "zavřený",
-    "open": "otevřený",
+    "opened": "otevřený",
     "Close tab": "Zavřít záložku",
     "Close tab ({key})": "Zavřít záložku ({key})",
     "Close the board's tab (its conversations go on)": "Zavřít záložku boardu (konverzace běží dál)",
@@ -2044,6 +2054,8 @@ CS: dict[str, str] = {
     "{prev}/{next} switch": "{prev}/{next} přepnout",
     "shell": "shell",
     "Take the tile off the board (back to Conversations)": "Sundat dlaždici z boardu (zpět do Konverzací)",
+    "Close shell": "Zavřít shell",
+    "Close this shell? Whatever is running in it ends.": "Zavřít tento shell? Co v něm běží, skončí.",
     "The board needs a name.": "Board potřebuje název.",
     "The terminal is {w} × {h} now: with this layout the smallest tile would be {tw} × {th} (Claude Code wants at least {mw} × {mh}). Saving works, the tiles will just be cramped: make the terminal bigger, use z, another layout or another board.":
         "Terminál má teď {w} × {h} znaků: s tímhle rozložením by nejmenší dlaždice měla {tw} × {th} (Claude Code chce aspoň {mw} × {mh}). Uložit jde, jen budou stísněné: zvětši terminál, použij z, jiné rozložení nebo další board.",

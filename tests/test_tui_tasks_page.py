@@ -80,3 +80,21 @@ async def test_capital_t_opens_one_conversations_queue_and_routines_are_listed(t
         await pilot.pause()
         assert isinstance(app.screen, TasksModal)
         assert app.screen.queue_id == blog.id
+
+
+@pytest.mark.asyncio
+async def test_task_started_since_the_list_was_drawn_is_not_deleted_or_edited(tmp_path):
+    # The list is a snapshot: the check must be made on the task as it is now.
+    app, storage, shop, blog = _app(tmp_path)
+    item = storage.add_queue_item(blog.id, "publish")
+    async with app.run_test(size=(140, 45)) as pilot:
+        await pilot.pause()
+        await pilot.press("t")
+        await pilot.pause()
+        storage.set_item_status(item.id, ItemStatus.RUNNING)  # the daemon took it
+        await pilot.press("delete")
+        await pilot.pause()
+        assert storage.get_item(item.id).status == ItemStatus.RUNNING
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, TasksRoutinesScreen)  # no editor

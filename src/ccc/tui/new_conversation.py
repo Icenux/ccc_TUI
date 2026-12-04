@@ -12,7 +12,7 @@ from ccc import agents, folder_browse as fb, keymap, mcp_servers, plugins, profi
 from ccc.i18n import _
 from ccc.launch_options import (
     AGENT_PREFIX, AGENT_SELECT, FORK, GROUP_COLORS, GROUPS, MCP_PREFIX, MCP_SELECT, PLUGIN_PREFIX, PLUGINS_SELECT, SESSION_CONTINUE,
-    SESSION_FROM_PR, SESSION_NEW, SESSION_RESUME, group_of, is_agent, is_mcp_server, is_plugin, session_mode, toggle,
+    SESSION_FROM_PR, SESSION_NEW, SESSION_RESUME, is_agent, is_mcp_server, is_plugin, session_mode, toggle,
 )
 from ccc.orchestrator import start_conversation
 from ccc.presets import (
@@ -486,6 +486,8 @@ class NewConversationModal(CccModal):
         self._agents_shown: list[str] | None = None  # agent names currently listed
         self._agent_generation = 0
         self._suggest_seq = 0
+        # The folder the path-dependent widgets were last brought up to date for (False: not yet).
+        self._synced_folder: str | bool = False
 
     def _preset_options(self) -> list[tuple[str, str]]:
         default = default_preset_name(self.storage)
@@ -719,9 +721,16 @@ class NewConversationModal(CccModal):
         if event.input.id == "launch-path":
             self._follow_typed_path(event.value)
             self._suggest(event.value)
-            self._sync_session_widgets()
-            self._refresh_mcp()
-            self._refresh_agents()
+            # These read the folder's earlier conversations, MCP servers and
+            # agents from the disk, and show the same for every text that
+            # isn't an existing folder: only when the folder itself changes,
+            # not on each key typed on the way to it.
+            folder = self._existing_path()
+            if folder != self._synced_folder:
+                self._synced_folder = folder
+                self._sync_session_widgets()
+                self._refresh_mcp()
+                self._refresh_agents()
 
     def _follow_typed_path(self, value: str) -> None:
         """A folder typed with its closing slash opens in the tree, so the disk

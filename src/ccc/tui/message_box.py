@@ -53,18 +53,32 @@ class MessageBox(FileMentions, TextArea):
             return False
         return super().check_consume_key(key, character)
 
+    def _take_text(self) -> str:
+        """The text being sent; the box is emptied at once, so a second Enter
+        while the first is still being sent doesn't send it again, and what
+        is typed meanwhile isn't wiped when the send finishes."""
+        text = self.text
+        self.text = ""
+        return text
+
+    def restore(self, text: str) -> None:
+        """A send failed: its text back — unless something new was typed meanwhile."""
+        if not self.text:
+            self.text = text
+            self.move_cursor(self.document.end)
+
     async def _on_key(self, event: events.Key) -> None:
         if self.mention_key(event):
             return
         if event.key == "enter":
             event.stop()
             event.prevent_default()
-            self.post_message(self.Submitted(self, self.text))
+            self.post_message(self.Submitted(self, self._take_text()))
             return
         if event.key in SEND_NOW_KEYS:
             event.stop()
             event.prevent_default()
-            self.post_message(self.SubmittedNow(self, self.text))
+            self.post_message(self.SubmittedNow(self, self._take_text()))
             return
         if event.key in NEWLINE_KEYS:
             event.stop()

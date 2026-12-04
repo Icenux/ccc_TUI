@@ -7,9 +7,7 @@ from datetime import datetime, timedelta
 
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
-from textual.message import Message
 from textual.widgets import DataTable, Static
 
 from ccc import subagent_runs
@@ -138,10 +136,7 @@ def timeline(run: Run, begin: datetime, span_ms: int, window_from_ms: int = 0, w
 
 
 class SubagentsPanel(Vertical):
-    """Closed is posted by the screen's own Back (Esc) — see ConversationsScreen.action_back."""
-
-    class Closed(Message):
-        pass
+    """Closed by the screen's own Back (Esc) — see ConversationsScreen.action_back."""
 
     DEFAULT_CSS = """
     SubagentsPanel { width: 1fr; height: 1fr; border: round $ccc-frame; border-title-color: $ccc-title; }
@@ -338,7 +333,8 @@ class SubagentsPanel(Vertical):
             self.selected = step.agent_id
             table = self.query_one("#sa-table", DataTable)
             if step.agent_id in {r.id for r in self.rows}:
-                table.move_cursor(row=[r.id for r in self.rows].index(step.agent_id))
+                # By its key: row 0 is the conversation itself, so self.rows is one off.
+                table.move_cursor(row=table.get_row_index(step.agent_id))
             self._draw_detail()
             table.focus()
 

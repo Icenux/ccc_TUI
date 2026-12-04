@@ -236,6 +236,21 @@ class TasksRoutinesScreen(SidebarScreen):
         row = self.query_one("#tr-tasks-table", DataTable).cursor_row
         return self._items[row] if row is not None and 0 <= row < len(self._items) else None
 
+    def _waiting_task_at_cursor(self) -> QueueItem | None:
+        """The task under the cursor as it is in the database now, if it
+        still waits. The list is a snapshot: the daemon may have started the
+        task since — then it says so (or just redraws) and returns None."""
+        shown = self._task_at_cursor()
+        if shown is None:
+            return None
+        item = self.storage.get_item(shown.id)
+        if item is not None and item.status == ItemStatus.PENDING:
+            return item
+        if item is not None and item.status == ItemStatus.RUNNING:
+            self.notify(_("This task is being handed to Claude right now."), severity="warning")
+        self._refresh_tasks()
+        return None
+
     def _routine_at_cursor(self) -> Routine | None:
         row = self.query_one("#tr-routines-table", DataTable).cursor_row
         return self._routines[row] if row is not None and 0 <= row < len(self._routines) else None
@@ -305,16 +320,19 @@ class TasksRoutinesScreen(SidebarScreen):
             if r is not None:
                 self.app.push_screen(RoutineEditModal(self.storage, r), lambda _id: self._refresh_routines(r.id))
             return
-        item = self._task_at_cursor()
+        item = self._waiting_task_at_cursor()
         if item is None:
-            return
-        if item.status == ItemStatus.RUNNING:
-            self.notify(_("This task is being handed to Claude right now."), severity="warning")
             return
         from ccc.tui.tasks import TaskEdit, TaskEditModal
 
         def edited(edit: TaskEdit | None) -> None:
             if edit is None:
+                return
+            current = self.storage.get_item(item.id)
+            if current is None or current.status != ItemStatus.PENDING:
+                # Started while the editor was open: Claude has the old text.
+                self.notify(_("The task has started meanwhile — it can't be changed any more."), severity="warning")
+                self._refresh_tasks()
                 return
             self.storage.update_item_text(item.id, edit.text)
             self.storage.update_item_schedule(item.id, edit.not_before)
@@ -338,11 +356,8 @@ class TasksRoutinesScreen(SidebarScreen):
             self.app.push_screen(ConfirmModal(_("Delete routine"), _("Delete the routine “{name}”? Tasks it already "
                                                                       "queued stay.").format(name=r.name)), answered)
             return
-        item = self._task_at_cursor()
+        item = self._waiting_task_at_cursor()
         if item is None:
-            return
-        if item.status == ItemStatus.RUNNING:
-            self.notify(_("This task is being handed to Claude right now."), severity="warning")
             return
         self.storage.skip_item(item.id)
         self._refresh_tasks()

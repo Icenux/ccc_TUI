@@ -111,7 +111,7 @@ class PromptPresetModal(CccModal):
         name = self.query_one("#preset-name", Input).value.strip()
         text = self.query_one("#preset-text", TextArea).text
         if not name or not text.strip():
-            self.query_one("#preset-error", Static).update("Fill in both the name and the prompt.")
+            self.query_one("#preset-error", Static).update(_("Fill in both the name and the prompt."))
             return
         self.dismiss(PromptPreset(name, text, self.query_one("#preset-send-now", Checkbox).value))
 

@@ -42,7 +42,7 @@ def add_root(storage, path: str) -> Path:
         raise ValueError(_("'{path}' is not an existing directory").format(path=path))
     if too_wide(real):
         raise ValueError(_("'{path}' is too wide: allowing it allows the whole account. "
-                           "Allow a project folder inside it instead, e.g. ~/DEV.").format(path=path))
+                           "Allow a project folder inside it instead, e.g. ~/projekty.").format(path=path))
     current = [str(r) for r in roots(storage)]
     if str(real) not in current:
         storage.set_setting(ROOTS_KEY, "\n".join(current + [str(real)]))

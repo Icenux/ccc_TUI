@@ -50,7 +50,7 @@ def test_named_secrets(text, expected):
     "password: <your password>",
     "token=true",
     "Fixed the login redirect; the password field now validates.",
-    "author=Luquas95",
+    "author=User",
     "max_tokens=4096",
     "passed=123456",
 ])

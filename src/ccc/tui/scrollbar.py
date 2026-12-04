@@ -1,6 +1,6 @@
 """The app's main scrollbar: a green 3D (bevelled) thumb on a flat track.
 
-Taken from item 513 of the scrollbar gallery (DEV/pytemp/posuvniky_demo.py):
+Taken from item 513 of the scrollbar gallery (posuvniky_demo.py):
 shape 5 = narrow thumb, track 1 = flat. Recoloured to #00aa00 and drawn like the
 green 3D buttons (layout.py): solid face, thin light top line, thin dark bottom line.
 Installed for every scrollbar by `install()`.

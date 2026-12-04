@@ -833,6 +833,18 @@ def test_pairing_code_is_good_once_and_only_until_it_runs_out(storage):
     assert pairing.redeem(storage, newer, "Phone") is None  # only the last code counts
 
 
+def test_a_discarded_pairing_code_no_longer_pairs(storage):
+    from ccc import pairing
+
+    code, _ = pairing.new_code(storage)
+    stored = storage.get_setting(pairing.CODE_KEY)
+    newer, _ = pairing.new_code(storage)
+    assert not pairing.discard_code(storage, stored)  # a newer code took its place: that one stays
+    assert not pairing.discard_code(storage, None)
+    assert pairing.discard_code(storage, storage.get_setting(pairing.CODE_KEY))
+    assert pairing.redeem(storage, newer, "Phone") is None
+
+
 def test_http_pair_needs_no_token_but_a_good_code(server, storage):
     from ccc import pairing
 

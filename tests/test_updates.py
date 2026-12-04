@@ -232,6 +232,24 @@ def test_the_daemon_tells_once_per_new_version(repos, storage):
     assert len(notifier.sent) == 2
 
 
+def test_a_notice_that_was_not_sent_is_sent_at_the_next_look(repos, storage):
+    ccc, _other = repos
+
+    class Flaky(_Notifier):
+        down = True
+
+        def send_now(self, text, category=None):
+            return False if self.down else super().send_now(text, category)
+
+    notifier = Flaky()
+    assert daemon.update_tick(storage, notifier, ccc, github("0.2.0")) is None  # Telegram was down
+    assert updates.load(storage).notified_version != "0.2.0"
+    notifier.down = False
+    assert "0.2.0" in daemon.update_tick(storage, notifier, ccc, github("0.2.0"))
+    assert daemon.update_tick(storage, notifier, ccc, github("0.2.0")) is None  # told once
+    assert len(notifier.sent) == 1
+
+
 def test_the_check_can_be_turned_off(repos, storage):
     ccc, _other = repos
     storage.set_setting(updates.CHECK_KEY, "off")

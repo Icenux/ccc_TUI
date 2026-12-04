@@ -60,9 +60,10 @@ def run(storage, db_path: str, args: argparse.Namespace) -> int:
         return 0
     if args.api_command == "log":
         entries = storage.list_audit(args.n)
-        for e in reversed(entries):
-            e = {k: api_audit.clean(str(v), 400) for k, v in e.items()}  # rows written before the cleaning, too
-            who = f"{e['device_name']} ({e['device_id']})" if e["device_id"] is not None else "—"
+        for entry in reversed(entries):
+            e = {k: api_audit.clean(str(v), 400) for k, v in entry.items()}  # rows written before the cleaning, too
+            # Asked of the row itself: cleaned, a missing device is the text "None".
+            who = f"{e['device_name']} ({e['device_id']})" if entry["device_id"] is not None else "—"
             print(f"{e['at'][:19].replace('T', ' ')}  {e['status']}  {e['method']:<6} {e['path']}  {e['detail']}  ·  {who}  {e['ip']}".rstrip())
         if not entries:
             print(_("Nothing logged yet."))

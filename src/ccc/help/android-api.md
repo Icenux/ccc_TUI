@@ -81,7 +81,7 @@ usage limit or a finished reply. No push server is involved; on Xiaomi
 / HyperOS allow the app to run in the background, or the system stops
 it.
 
-**Updates:** `GET /status` has `update` (the newer GitHub release: `version`, `installed`, `notes`, `can_apply`, why not; `behind`, `remote_head` and `commits` are kept for older apps: 1, the version and the first lines of the notes); `GET /status` also has `restart_needed` (ccc was upgraded under its running processes) and `POST /restart` restarts ccc's services — only while no task runs (409 with the reason); admin role. `POST /update/check` looks now, `POST /update` updates ccc (move to the release, install, restart; 409 with the reason when it can't) — see [Settings](settings.md#updating-ccc). The app shows a banner with an *Update* button; the events stream says `update` when a new version appears.
+**Updates:** `GET /status` has `update` (the newer GitHub release: `version`, `installed`, `notes`, `can_apply`, why not; `behind`, `remote_head` and `commits` are kept for older apps: 1, the version and the first lines of the notes); `GET /status` also has `restart_needed` (ccc was upgraded under its running processes) and `POST /restart` restarts ccc's services — only while no task runs (409 with the reason). `POST /update/check` looks now, `POST /update` updates ccc (move to the release, install, restart; 409 with the reason when it can't) — see [Settings](settings.md#updating-ccc). The app shows a banner with an *Update* button; the events stream says `update` when a new version appears.
 
 ## Updating the app
 
@@ -178,10 +178,11 @@ settings it shows are the ones that apply to both sides.
 | `GET /status` | the daemon running?, how many conversations, running, waiting for approval |
 | `GET /conversations` | the list in the TUI's order, with groups, states (`status` is the queue's; `live_busy` is true while an interactive Claude Code works in its terminal, so the TUI and the app show it as running; `context`: how full its context window is — `percent`, `tokens`, `window` — as Claude Code's status line reports it via [`ccc statusline`](command-line.md#status-line), `null` until it did), queued messages and markers, and its git state (`git`: branch, added, removed, ahead, behind; `null` where Claude may not run commands) and its latest [goal loop](goal.md) (`goal`: id, status, status_label, phase_label, round, max_rounds, finished_at; while it runs and for a day after it ended, else `null`); `?archived=1` the archive |
 | `GET /conversations/{id}` | one, with its queued messages (`queued`; `sending` is true for the one ccc has taken and is waiting for Claude Code to be free) and approvals waiting |
-| `GET /conversations/{id}/messages` | its transcript, each message with an `index`; `?after=N` only newer ones, `?before=N` older ones, `?limit=` how many (200) |
+| `GET /conversations/{id}/messages` | its transcript, each message with an `index`; `?after=N` only newer ones, `?before=N` older ones, `?limit=` how many (200, at most 1000) |
 | `POST /conversations/{id}/messages` | `{"text": "…"}` queues a message, as the message box does |
 | `POST /conversations/{id}/retry` | retry / resume a blocked or paused conversation (`r`) |
 | `POST /conversations/{id}/seen` | mark it read |
+| `POST /conversations/{id}/rename` | `{"name": "…"}` — its new name in ccc (`F2`); answers with the conversation |
 | `POST /conversations/{id}/archive` | `{"archived": true \| false}` — into the [Archive](archive.md) / back |
 | `DELETE /conversations/{id}` | delete it from ccc (not while Claude works on it); Claude Code's transcript stays |
 | `POST /conversations/{id}/group` | `{"name": "…"}` into an own group (made if new), `null` out of it |
@@ -211,9 +212,9 @@ settings it shows are the ones that apply to both sides.
 | `POST /accounts/statusline` | connect ccc's status line in an account's Claude Code: `{"account"}`; its conversations then report how full their context is; a status line of the user's own stays (handed over with `--then`) |
 | `GET /allowed-folders` | `{folders, roots}`: where the app may start a conversation (those folders and everything inside them); `roots` false = none set, the folders are those ccc has conversations in |
 | `GET /projects` | recently used folders |
-| `GET /plugins` | `{installed, enabled}`: ids of installed Claude Code plugins and those on by default (tick them as `plugin:<id>` in `options`, together with `plugins_select`) |
-| `GET /agents?path=` | the Claude Code [agents](agents.md) of a folder (its project's and the user's) without their prompts: `name`, `description`, `scope` (`project` / `user`), `tools` (`null` = every tool), `model`, `problem` (why Claude Code would skip the file, else empty), `overridden`, `file`. A folder outside the allowed ones gets `403` |
-| `GET /agents/{scope}/{name}?path=` | one agent with its `prompt` and a `version`; `POST` on the same path changes it `{"path", "description", "tools", "model", "prompt", "version"}` (`409` when the file changed since that `version`; the name and the file's other fields stay), `DELETE` removes it (the file moves to ccc's own folder). Admin; an agent of a parent folder or behind a link that leads out of the folder is not changed (`403`) |
+| `GET /plugins` | `{installed, enabled}`: ids of installed Claude Code plugins and those on by default (tick them as `plugin:<id>` in `options`, together with `plugins_select`); `?account=` as for `GET /agents` |
+| `GET /agents?path=` | the Claude Code [agents](agents.md) of a folder (its project's and the user's) without their prompts: `name`, `description`, `scope` (`project` / `user`), `tools` (`null` = every tool), `model`, `problem` (why Claude Code would skip the file, else empty), `overridden`, `file`. A folder outside the allowed ones gets `403`. `?account=` (a name from `GET /accounts`; left out or empty: the one ccc was started with) says whose own agents are meant — each Claude account has its own; an unknown one gets `404`. The agent requests below take it too (`POST`: `"account"` in the body) |
+| `GET /agents/{scope}/{name}?path=` | one agent with its `prompt` and a `version`; `POST` on the same path changes it `{"path", "description", "tools", "model", "prompt", "version"}` (`409` when the file changed since that `version`; the name and the file's other fields stay), `DELETE` removes it (the file moves to ccc's own folder). An agent of a parent folder or behind a link that leads out of the folder is not changed (`403`) |
 | `POST /agents` | creates `{"scope", "path", "name", "description", "tools", "model", "prompt"}`; `name` is lowercase letters, digits and hyphens, an existing file is never overwritten (`400`). Answers `201` with the agent, `version` and `new_folder` (Claude Code needs a restart to see the first agent of a new folder) |
 | `GET /notes?q=` | ccc's own notes (Markdown files), the newest first, without text: `path`, `title`, `size`, `modified`, `version`; `q` keeps those with it in the path or the text |
 | `GET /notes/item?path=` | one note with its `content` and `version`; `POST` on the same path changes it `{"path", "content", "version"}` (`409` when the note changed since that `version`), `DELETE` removes it (the file moves to ccc's own folder) |
@@ -222,8 +223,8 @@ settings it shows are the ones that apply to both sides.
 | `POST /notes/archive` | `{"path", "archived": true}` into the notes' archive (out of the list, kept in `archived-notes/`), `false` back; `GET /notes`, `GET` and `DELETE /notes/item` with `archived=1` work on the archived ones |
 | `GET /agent-options` | the templates (key, title, description, tools, model, prompt — in the request's language) and the wizard's choices: `access` (what the agent may do → tools), `effort` (→ model), the allowed `models` |
 | `POST /agents/prompt` | `{"description", "access", "claude"}` → `{"prompt", "by"}`: a short outline, or with `"claude": true` instructions written by Claude (one call without tools, one at a time: `429` when another is running, `502` with the reason when Claude could not) |
-| `GET /mcp-servers?path=` | names of the MCP servers configured for a folder (tick them as `mcp:<name>` in `options`, together with `mcp_select`) |
-| `GET /sessions?path=` | Claude Code sessions recorded in a folder, newest first (to resume one: `session_id` in `POST /conversations` with `session_resume`) |
+| `GET /mcp-servers?path=` | names of the MCP servers configured for a folder (tick them as `mcp:<name>` in `options`, together with `mcp_select`); `?account=` as for `GET /agents` |
+| `GET /sessions?path=` | Claude Code sessions recorded in a folder, newest first (to resume one: `session_id` in `POST /conversations` with `session_resume`); `?account=` as for `GET /agents` |
 | `GET /launch-presets` | the New conversation presets and the last choice |
 | `GET /prompt-presets` | the preset prompts (Alt+1 … 9 in ccc) |
 | `POST /pair` | `{"code", "name"}` — no token needed: trades a pairing code from the QR for a new device; answers `{"token", "device_id", "name", "version"}`, 401 when the code is wrong, used or run out |
@@ -233,5 +234,5 @@ settings it shows are the ones that apply to both sides.
 | `GET /waiting` | conversations that need you, most urgent first (Alt+N in ccc) |
 | `GET /permissions` | every [approval](approvals.md) waiting |
 | `POST /permissions/{id}` | `{"decision": "allow" \| "always" \| "deny"}` |
-| `GET /usage?account=` | the [usage limits](limits.md) of an account (left out: the default one of new conversations; null when unknown), as Anthropic reports them: `account`, `plan` and `tier` (from its login, e.g. `max`, `default_claude_max_20x`), `limits` (`kind`, `percent`, `resets_at`, `active` — whether it applies now —, `severity`, `model` for a single model's limit) and `credits` (usage credits carry it on past them); `five_hour`, `seven_day`, `per_model` as before |
+| `GET /usage?account=` | the [usage limits](limits.md) of an account (left out: the default one of new conversations, empty: the one ccc was started with; null when unknown), as Anthropic reports them: `account`, `plan` and `tier` (from its login, e.g. `max`, `default_claude_max_20x`), `limits` (`kind`, `percent`, `resets_at`, `active` — whether it applies now —, `severity`, `model` for a single model's limit) and `credits` (usage credits carry it on past them); `five_hour`, `seven_day`, `per_model` as before |
 | `GET /events` | Server-Sent Events: `changed` with `{"conversations": [ids], "removed": [ids]}` whenever one changes |

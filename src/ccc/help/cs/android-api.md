@@ -74,7 +74,7 @@ o schválení — odpovíš přímo v oznámení —, chybě, limitu využití n
 hotové odpovědi. Žádný push server se nepoužívá; na Xiaomi / HyperOS
 aplikaci povol běh na pozadí, jinak ji systém zastaví.
 
-**Aktualizace:** `GET /status` má `update` (novější vydání na GitHubu: `version`, `installed`, `notes`, `can_apply`, proč ne; `behind`, `remote_head` a `commits` zůstávají pro starší aplikace: 1, verze a první řádky poznámek); `GET /status` má také `restart_needed` (ccc bylo aktualizováno pod běžícími procesy) a `POST /restart` restartuje služby ccc — jen když neběží žádný úkol (jinak 409 s důvodem); role admin. `POST /update/check` zjistí hned, `POST /update` aktualizuje ccc (přepnutí na vydání, instalace, restart; 409 s důvodem, když to nejde) — viz [Nastavení](settings.md#aktualizace-ccc). Aplikace ukáže banner s tlačítkem *Aktualizovat*; proud událostí hlásí `update`, když se objeví nová verze.
+**Aktualizace:** `GET /status` má `update` (novější vydání na GitHubu: `version`, `installed`, `notes`, `can_apply`, proč ne; `behind`, `remote_head` a `commits` zůstávají pro starší aplikace: 1, verze a první řádky poznámek); `GET /status` má také `restart_needed` (ccc bylo aktualizováno pod běžícími procesy) a `POST /restart` restartuje služby ccc — jen když neběží žádný úkol (jinak 409 s důvodem). `POST /update/check` zjistí hned, `POST /update` aktualizuje ccc (přepnutí na vydání, instalace, restart; 409 s důvodem, když to nejde) — viz [Nastavení](settings.md#aktualizace-ccc). Aplikace ukáže banner s tlačítkem *Aktualizovat*; proud událostí hlásí `update`, když se objeví nová verze.
 
 ## Aktualizace aplikace
 
@@ -169,10 +169,11 @@ jen to, co platí pro obě strany.
 | `GET /status` | běží daemon?, kolik konverzací, kolik běží, kolik čeká na schválení |
 | `GET /conversations` | seznam v pořadí jako v TUI, se skupinami, stavy (`status` je stav fronty; `live_busy` je true, dokud v terminálu pracuje interaktivní Claude Code, takže ho TUI i appka ukážou jako běžící; `context`: jak je zaplněné jeho kontextové okno — `percent`, `tokens`, `window` — podle stavového řádku Claude Code přes [`ccc statusline`](command-line.md#stavovy-radek), do té doby `null`), zprávami ve frontě a značkami, a stavem gitu (`git`: větev, přidané, odebrané, před, za; `null`, kde Claude nesmí spouštět příkazy) a její poslední [smyčkou k cíli](goal.md) (`goal`: id, status, status_label, phase_label, round, max_rounds, finished_at; za běhu a den po skončení, jinak `null`); `?archived=1` archiv |
 | `GET /conversations/{id}` | jedna konverzace s jejími zprávami ve frontě (`queued`; `sending` je true u té, kterou ccc převzalo a čeká, až bude Claude Code volný) a čekajícími schváleními |
-| `GET /conversations/{id}/messages` | její přepis, každá zpráva s `index`; `?after=N` jen novější, `?before=N` starší, `?limit=` kolik (200) |
+| `GET /conversations/{id}/messages` | její přepis, každá zpráva s `index`; `?after=N` jen novější, `?before=N` starší, `?limit=` kolik (200, nejvýš 1000) |
 | `POST /conversations/{id}/messages` | `{"text": "…"}` zařadí zprávu do fronty, jako pole pro zprávu |
 | `POST /conversations/{id}/retry` | zopakovat / obnovit zablokovanou nebo pozastavenou konverzaci (`r`) |
 | `POST /conversations/{id}/seen` | označit jako přečtenou |
+| `POST /conversations/{id}/rename` | `{"name": "…"}` — její nové jméno v ccc (`F2`); odpoví konverzací |
 | `POST /conversations/{id}/archive` | `{"archived": true \| false}` — do [Archivu](archive.md) / zpět |
 | `DELETE /conversations/{id}` | smazat ji z ccc (ne, když na ní Claude pracuje); přepis Claude Code zůstane |
 | `POST /conversations/{id}/group` | `{"name": "…"}` do vlastní skupiny (vznikne, je-li nová), `null` ze skupiny ven |
@@ -202,9 +203,9 @@ jen to, co platí pro obě strany.
 | `POST /accounts/statusline` | připojit stavový řádek ccc v Claude Code účtu: `{"account"}`; jeho konverzace pak hlásí, jak plný mají kontext; vlastní stavový řádek uživatele zůstane (předá se přes `--then`) |
 | `GET /allowed-folders` | `{folders, roots}`: kde smí aplikace založit konverzaci (tyto složky a vše v nich); `roots` false = žádné nejsou nastavené, jsou to složky, kde už ccc má konverzace |
 | `GET /projects` | naposledy použité složky |
-| `GET /plugins` | `{installed, enabled}`: id nainstalovaných pluginů Claude Code a těch zapnutých ve výchozím stavu (zaškrtnou se jako `plugin:<id>` v `options`, spolu s `plugins_select`) |
-| `GET /agents?path=` | [agenti](agents.md) Claude Code pro složku (z projektu i uživatelovi) bez promptů: `name`, `description`, `scope` (`project` / `user`), `tools` (`null` = všechny nástroje), `model`, `problem` (proč by Claude Code soubor přeskočil, jinak prázdné), `overridden`, `file`. Složka mimo povolené dostane `403` |
-| `GET /agents/{scope}/{name}?path=` | jeden agent s `prompt` a `version`; `POST` na stejné cestě ho změní `{"path", "description", "tools", "model", "prompt", "version"}` (`409`, když se soubor od té `version` změnil; jméno a ostatní pole souboru zůstanou), `DELETE` ho odstraní (soubor se přesune do složky ccc). Admin; agent z nadřazené složky nebo za odkazem vedoucím ven ze složky se nemění (`403`) |
+| `GET /plugins` | `{installed, enabled}`: id nainstalovaných pluginů Claude Code a těch zapnutých ve výchozím stavu (zaškrtnou se jako `plugin:<id>` v `options`, spolu s `plugins_select`); `?account=` jako u `GET /agents` |
+| `GET /agents?path=` | [agenti](agents.md) Claude Code pro složku (z projektu i uživatelovi) bez promptů: `name`, `description`, `scope` (`project` / `user`), `tools` (`null` = všechny nástroje), `model`, `problem` (proč by Claude Code soubor přeskočil, jinak prázdné), `overridden`, `file`. Složka mimo povolené dostane `403`. `?account=` (jméno z `GET /accounts`; vynechané nebo prázdné: účet, se kterým byl spuštěn ccc) říká, čí vlastní agenti se myslí — každý účet Claude má své; neznámý účet dostane `404`. Berou ho i požadavky na agenty níže (`POST`: `"account"` v těle) |
+| `GET /agents/{scope}/{name}?path=` | jeden agent s `prompt` a `version`; `POST` na stejné cestě ho změní `{"path", "description", "tools", "model", "prompt", "version"}` (`409`, když se soubor od té `version` změnil; jméno a ostatní pole souboru zůstanou), `DELETE` ho odstraní (soubor se přesune do složky ccc). Agent z nadřazené složky nebo za odkazem vedoucím ven ze složky se nemění (`403`) |
 | `POST /agents` | vytvoří `{"scope", "path", "name", "description", "tools", "model", "prompt"}`; `name` jsou malá písmena, číslice a pomlčky, existující soubor se nikdy nepřepíše (`400`). Odpoví `201` s agentem, `version` a `new_folder` (Claude Code potřebuje restart, aby viděl prvního agenta v nové složce) |
 | `GET /notes?q=` | vlastní poznámky ccc (soubory Markdown), nejnovější první, bez textu: `path`, `title`, `size`, `modified`, `version`; `q` nechá ty, které to mají v cestě nebo textu |
 | `GET /notes/item?path=` | jedna poznámka s `content` a `version`; `POST` na stejné cestě ji změní `{"path", "content", "version"}` (`409`, když se od té `version` změnila), `DELETE` ji odstraní (soubor se přesune do vlastní složky ccc) |
@@ -213,8 +214,8 @@ jen to, co platí pro obě strany.
 | `POST /notes/archive` | `{"path", "archived": true}` do archivu poznámek (mimo seznam, uložené v `archived-notes/`), `false` zpět; `GET /notes`, `GET` a `DELETE /notes/item` s `archived=1` pracují s archivovanými |
 | `GET /agent-options` | šablony (key, title, description, tools, model, prompt — v jazyce požadavku) a volby průvodce: `access` (co smí → nástroje), `effort` (→ model), povolené `models` |
 | `POST /agents/prompt` | `{"description", "access", "claude"}` → `{"prompt", "by"}`: stručná osnova, nebo s `"claude": true` instrukce napsané Claudem (jedno volání bez nástrojů, vždy jen jedno: `429`, když už jiné běží, `502` s důvodem, když Claude nemohl) |
-| `GET /mcp-servers?path=` | názvy MCP serverů nastavených pro složku (zaškrtnou se jako `mcp:<název>` v `options`, spolu s `mcp_select`) |
-| `GET /sessions?path=` | relace Claude Code ve složce, nejnovější první (k pokračování: `session_id` v `POST /conversations` se `session_resume`) |
+| `GET /mcp-servers?path=` | názvy MCP serverů nastavených pro složku (zaškrtnou se jako `mcp:<název>` v `options`, spolu s `mcp_select`); `?account=` jako u `GET /agents` |
+| `GET /sessions?path=` | relace Claude Code ve složce, nejnovější první (k pokračování: `session_id` v `POST /conversations` se `session_resume`); `?account=` jako u `GET /agents` |
 | `GET /launch-presets` | předvolby okna Nová konverzace a poslední volba |
 | `GET /prompt-presets` | přednastavené prompty (Alt+1 … 9 v ccc) |
 | `POST /pair` | `{"code", "name"}` — bez tokenu: vymění párovací kód z QR za nové zařízení; vrátí `{"token", "device_id", "name", "version"}`, 401 při špatném, použitém nebo prošlém kódu |
@@ -224,5 +225,5 @@ jen to, co platí pro obě strany.
 | `GET /waiting` | konverzace, které tě potřebují, nejnaléhavější první (Alt+N v ccc) |
 | `GET /permissions` | všechna čekající [schválení](approvals.md) |
 | `POST /permissions/{id}` | `{"decision": "allow" \| "always" \| "deny"}` |
-| `GET /usage?account=` | [limity využití](limits.md) účtu (vynechaný: výchozí účet nových konverzací; null, když nejsou známé), jak je hlásí Anthropic: `account`, `plan` a `tier` (z přihlášení účtu, např. `max`, `default_claude_max_20x`), `limits` (`kind`, `percent`, `resets_at`, `active` — jestli teď platí —, `severity`, `model` u limitu jednoho modelu) a `credits` (kredity nesou účet dál za limity); `five_hour`, `seven_day`, `per_model` jako dosud |
+| `GET /usage?account=` | [limity využití](limits.md) účtu (vynechaný: výchozí účet nových konverzací, prázdný: účet, se kterým byl spuštěn ccc; null, když nejsou známé), jak je hlásí Anthropic: `account`, `plan` a `tier` (z přihlášení účtu, např. `max`, `default_claude_max_20x`), `limits` (`kind`, `percent`, `resets_at`, `active` — jestli teď platí —, `severity`, `model` u limitu jednoho modelu) a `credits` (kredity nesou účet dál za limity); `five_hour`, `seven_day`, `per_model` jako dosud |
 | `GET /events` | Server-Sent Events: `changed` s `{"conversations": [id], "removed": [id]}`, kdykoli se nějaká změní |

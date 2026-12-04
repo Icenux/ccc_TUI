@@ -17,7 +17,7 @@ Standard library only (http.server), like the ccc MCP server: no web
 framework to install for a handful of JSON endpoints.
 
 GET  /api/v1/health                       {"ok": true} — the one other request without a token: tells the pairing (ccc.pairing) the API is up
-GET  /api/v1/status                       daemon, counts, language, the update found, the Android build
+GET  /api/v1/status                       daemon, counts, language, the update found, whether a restart is needed
 GET  /api/v1/conversations[?archived=1]   the list, with groups
 GET  /api/v1/conversations/{id}           one, with its queued messages and approvals
 GET  /api/v1/conversations/{id}/messages  the transcript (?after=N new ones, ?before=N older, ?limit=)
@@ -41,7 +41,7 @@ POST /api/v1/restart                      restart ccc's services (GET /status sa
 GET  /api/v1/waiting                      conversations that need you (Alt+N)
 GET  /api/v1/prompt-presets               the preset prompts (Alt+1 … 9)
 POST /api/v1/pair                         {"code", "name"}: the one request without a token — trades a pairing code (ccc.pairing) for a device and its token
-GET  /api/v1/audit                        what the devices did (admin): the newest first, ?limit= (100); changes, refusals and pairings only — see ccc.api_audit
+GET  /api/v1/audit                        what the devices did: the newest first, ?limit= (100); changes, refusals and pairings only — see ccc.api_audit
 GET  /api/v1/devices                      the devices signed in; "current" marks the caller; ?all=1 adds the signed-out ones (history, with revoked_at / revoked_by)
 POST /api/v1/conversations/{id}/rename   {"name"}: rename a conversation
 GET  /api/v1/notes (and POST, /notes/item, /notes/rename)   ccc's own Markdown notes (#223) — see ccc.api_notes

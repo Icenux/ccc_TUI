@@ -1159,3 +1159,101 @@ def test_usage_is_the_accounts_own_as_anthropic_reports_it(storage, tmp_path, mo
     with pytest.raises(api.ApiError) as error:
         api.Api(storage).usage("gone")
     assert error.value.status == 404
+
+
+# --- found in a review of the API ------------------------------------------------------------
+
+
+def _raw(base, request: bytes) -> bytes:
+    """Everything the server answers to `request` on one connection, until it closes (or 2 s of silence)."""
+    import socket
+
+    host, port = base.removeprefix("http://").split(":")
+    answer = b""
+    with socket.create_connection((host, int(port)), timeout=2) as conn:
+        conn.sendall(request)
+        try:
+            while chunk := conn.recv(65536):
+                answer += chunk
+        except TimeoutError:
+            pass
+    return answer
+
+
+@pytest.mark.parametrize("first", [
+    "POST /api/v1/conversations/1/seen HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n{body}",  # no token: 401
+    "GET /api/v1/status HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Length: {n}\r\n\r\n{body}",
+    "DELETE /api/v1/devices/999 HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Length: {n}\r\n\r\n{body}",
+    "GET /api/v1/health HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n{body}",
+    "POST /api/v1/restart HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Length: 9999999\r\n\r\n{body}",
+    "POST /api/v1/restart HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Length: abc\r\n\r\n{body}",
+    "POST /api/v1/restart HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nTransfer-Encoding: chunked\r\n\r\n"
+    "{n:x}\r\n{body}\r\n0\r\n\r\n",
+])
+def test_http_a_body_left_unread_is_never_taken_for_the_next_request(server, storage, monkeypatch, first):
+    """On a kept-alive connection the bytes of a body nobody read would be parsed as a request of their own."""
+    base, token = server
+    restarted = []
+    monkeypatch.setattr("ccc.updates.restart", lambda storage: (restarted.append(1), (True, "ok"))[1])
+    smuggled = f"POST /api/v1/restart HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\n\r\n"
+    answer = _raw(base, first.format(token=token, n=len(smuggled), body=smuggled).encode())
+
+    assert answer.count(b"HTTP/1.1 ") == 1  # one request, one answer
+    assert b"Connection: close" in answer
+    assert restarted == []
+
+
+def test_http_a_connection_is_kept_for_requests_that_were_read_whole(server, storage, tmp_path):
+    base, token = server
+    q = _queue(storage, tmp_path)
+    auth = f"Host: x\r\nAuthorization: Bearer {token}\r\n"
+    body = b'{"text": "hello"}'
+    answer = _raw(base, (
+        f"POST /api/v1/conversations/{q.id}/messages HTTP/1.1\r\n{auth}Content-Length: {len(body)}\r\n\r\n".encode() + body
+        + f"POST /api/v1/conversations/{q.id}/seen HTTP/1.1\r\n{auth}\r\n".encode()
+        + f"GET /api/v1/status HTTP/1.1\r\n{auth}Connection: close\r\n\r\n".encode()))
+    import re
+
+    assert re.findall(rb"HTTP/1\.1 (\d+)", answer) == [b"201", b"200", b"200"]
+    assert answer.count(b"Connection: close") == 0
+
+
+def test_http_an_empty_account_is_the_one_ccc_runs_under_not_the_default(server, storage, tmp_path, monkeypatch):
+    from ccc import profiles
+
+    profiles.add("work", str(tmp_path / "claude-work"))
+    profiles.set_default("work")
+    asked = []
+
+    def usage(force_refresh=False, profile=""):
+        asked.append(profile)
+        return ProUsage(None, None, [], [])
+
+    monkeypatch.setattr("ccc.usage_api.get_pro_usage", usage)
+    base, token = server
+    assert _call(f"{base}/api/v1/usage?account=", token)[1]["account"] == ""
+    assert _call(f"{base}/api/v1/usage", token)[1]["account"] == "work"
+    assert asked == ["", "work"]
+    # Other numbers and switches left blank are still "not given".
+    assert _call(f"{base}/api/v1/audit?limit=", token)[0] == 200
+    assert _call(f"{base}/api/v1/conversations?archived=", token) == (200, [])
+
+
+def test_http_events_stream_ends_quietly_when_ccc_fails_in_its_middle(server, storage, monkeypatch, caplog):
+    import sqlite3
+
+    monkeypatch.setattr(api, "EVENTS_POLL_SECONDS", 0.05)
+    base, token = server
+    looks = []
+
+    def snapshot(self):
+        looks.append(1)
+        if len(looks) > 1:
+            raise sqlite3.OperationalError("database is locked")
+        return {}
+
+    monkeypatch.setattr(api.Api, "snapshot", snapshot)
+    request = urllib.request.Request(f"{base}/api/v1/events", headers={"Authorization": f"Bearer {token}"})
+    with urllib.request.urlopen(request, timeout=5) as stream:
+        assert stream.read() == b": connected\n\n"  # and nothing after it: no HTTP 500 written into the stream
+    assert "event stream" in caplog.text

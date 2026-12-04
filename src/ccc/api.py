@@ -1008,7 +1008,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _handle(self, method: str) -> None:
         url = urlsplit(self.path)
-        query = {k: v[-1] for k, v in parse_qs(url.query).items() if k != CALLER}
+        # Blank values kept: `?account=` is the account ccc was started with, not "no account given".
+        query = {k: v[-1] for k, v in parse_qs(url.query, keep_blank_values=True).items() if k != CALLER}
         # The phone's language (Accept-Language) for this request only; an app that doesn't say gets the
         # language set in the TUI, as before.
         asked = i18n.from_accept_language(self.headers.get("Accept-Language", ""))
@@ -1016,6 +1017,7 @@ class _Handler(BaseHTTPRequestHandler):
         body: dict = {}
         denied_folder = ""
         self._device = None
+        self._body_read = False
         try:
             if method == "GET" and url.path == PREFIX + "/health":  # no token, no database, not audited: only "the process answers"
                 self._send(HTTPStatus.OK, {"ok": True})
@@ -1079,14 +1081,25 @@ class _Handler(BaseHTTPRequestHandler):
             self.api.storage.touch_device(device.id, self._client_ip())
         return True
 
+    def _declared_length(self) -> int | None:
+        """The body's Content-Length; None when it can't be told (not a plain number, or a chunked body)."""
+        declared = (self.headers.get("Content-Length") or "0").strip()
+        if self.headers.get("Transfer-Encoding") or not (declared.isascii() and declared.isdigit()):
+            return None
+        return int(declared)
+
+    def _body_left_unread(self) -> bool:
+        """A request body that was not read off the connection (a refused request, a body too long or of
+        unknown length, one sent with GET / DELETE): the next request on a kept-alive connection would be
+        parsed out of it, so the connection has to close with this answer."""
+        return not self._body_read and self._declared_length() != 0
+
     def _body(self) -> dict:
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = -1
-        if length < 0 or length > MAX_BODY:
+        length = self._declared_length()
+        if length is None or length > MAX_BODY:  # chunked bodies are not read: the app never sends one
             raise ApiError(HTTPStatus.BAD_REQUEST, _("Bad request body."))
         raw = self.rfile.read(length) if length else b"{}"
+        self._body_read = True
         try:
             body = json.loads(raw or b"{}")
         except (ValueError, UnicodeDecodeError) as exc:
@@ -1100,6 +1113,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
+        if self._body_left_unread():
+            self.send_header("Connection", "close")  # also makes the server close it (close_connection)
         self.end_headers()
         self.wfile.write(data)
 
@@ -1107,16 +1122,18 @@ class _Handler(BaseHTTPRequestHandler):
         """Server-Sent Events: "changed" whenever a conversation changes
         (status, queued messages, approvals, a new transcript line);
         the app then fetches what it shows."""
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Cache-Control", "no-cache")
-        self.end_headers()
+        # Once the stream's headers are out nothing else may be written into it: whatever fails from here on
+        # (the app gone, a locked database, …) ends the stream — never _handle's JSON error in its middle.
         self.close_connection = True
-        self.api.storage.mark_streaming(self._device.id, self._client_ip())
-        before = self.api.snapshot()
-        quiet = 0.0
-        touched = time.monotonic()
         try:
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.api.storage.mark_streaming(self._device.id, self._client_ip())
+            before = self.api.snapshot()
+            quiet = 0.0
+            touched = time.monotonic()
             self.wfile.write(b": connected\n\n")
             self.wfile.flush()
             while True:
@@ -1139,8 +1156,10 @@ class _Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b": keepalive\n\n")
                     quiet = 0.0
                 self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError):
-            pass  # the app went away
+        except OSError:
+            pass  # the app went away (a broken pipe, a reset or aborted connection, a timeout)
+        except Exception:
+            logger.exception("the event stream of device %s failed", self._device.id)  # the app connects again
 
     def log_message(self, format: str, *args) -> None:
         logger.debug("%s " + format, self.address_string(), *args)

@@ -34,7 +34,7 @@ def text_of(body: dict, key: str) -> str:
 
 def int_of(query: dict[str, str], key: str) -> int | None:
     raw = query.get(key)
-    if raw is None:
+    if raw is None or raw == "":  # `?limit=` is "not given", as before blank values were kept
         return None
     if not re.fullmatch(r"-?\d+", raw):
         raise ApiError(HTTPStatus.BAD_REQUEST, _("{name} must be a number.").format(name=key))

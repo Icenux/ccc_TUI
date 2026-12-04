@@ -236,7 +236,9 @@ def build_command(
     flags = LEGACY_FLAGS if launch_flags is None else list(launch_flags)
     if project_path is not None:
         flags = plugins.resolve_flags(mcp_servers.resolve_flags(flags, project_path, profile), profile)
-    return ["claude", *session_flag, *first, "-p", prompt, "--output-format", "json", *flags]
+    # The prompt goes last, after "--": one that starts with a dash ("- item") would otherwise be read as an
+    # option ("error: unknown option") and the task would fail before Claude starts.
+    return ["claude", *session_flag, *first, "-p", "--output-format", "json", *flags, "--", prompt]
 
 
 async def _execute_command(agent, project_path, session_id, prompt, resume, env) -> RunResult:

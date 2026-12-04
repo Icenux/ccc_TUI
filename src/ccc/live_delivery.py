@@ -49,11 +49,12 @@ def deliver_to_live_session(session_id: str, prompt_text: str) -> DeliveryResult
 
 def _send_keys(pane: str, text: str) -> DeliveryResult:
     try:
+        # "--": a prompt that starts with a dash ("- item") is text, not a flag of send-keys.
         # -l: literal — don't let tmux interpret the prompt text as key
         # names/sequences. Sent as a separate call from Enter so a prompt
         # containing e.g. "C-c"-looking substrings is never misread.
         text_result = subprocess.run(
-            ["tmux", "send-keys", "-t", pane, "-l", text],
+            ["tmux", "send-keys", "-t", pane, "-l", "--", text],
             capture_output=True,
             text=True,
             timeout=5,

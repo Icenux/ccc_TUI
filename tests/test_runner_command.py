@@ -5,7 +5,7 @@ from ccc.runner import build_command
 
 def test_legacy_queue_command_unchanged():
     assert build_command("sid", "hi", False) == [
-        "claude", "--session-id", "sid", "-p", "hi", "--output-format", "json", "--dangerously-skip-permissions",
+        "claude", "--session-id", "sid", "-p", "--output-format", "json", "--dangerously-skip-permissions", "--", "hi",
     ]
     assert build_command("sid", "hi", True)[1:3] == ["--resume", "sid"]
 
@@ -13,7 +13,12 @@ def test_legacy_queue_command_unchanged():
 def test_launch_flags_replace_legacy_permission_flag():
     cmd = build_command("sid", "hi", True, ["--permission-mode", "plan", "--model", "haiku"])
     assert "--dangerously-skip-permissions" not in cmd
-    assert cmd[-4:] == ["--permission-mode", "plan", "--model", "haiku"]
+    assert cmd[-6:] == ["--permission-mode", "plan", "--model", "haiku", "--", "hi"]
+
+
+def test_a_prompt_that_starts_with_a_dash_is_not_an_option():
+    cmd = build_command("sid", "- item one\n- item two", False, ["--model", "haiku"])
+    assert cmd[-2:] == ["--", "- item one\n- item two"] and cmd.count("--") == 1
 
 
 def test_first_run_flags_that_pick_the_session_drop_own_session_flag():

@@ -482,7 +482,13 @@ class QueueRuntime:
 
             # Until _process_item starts, a failure must give the item back (_release_claimed).
             self._claimed = item
-            self._announce_start(queue, item)
+            try:
+                self._announce_start(queue, item)
+            except sqlite3.OperationalError:
+                raise  # a locked database: _loop gives the item back and tries again
+            except Exception:
+                # Telling about the start is a courtesy: its failure must not keep the task from running.
+                logger.exception("Could not announce the start of a task of '%s'", queue.name)
             self.storage.update_queue_status(queue.id, QueueStatus.RUNNING)
             self._claimed = None
 

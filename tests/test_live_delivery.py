@@ -90,10 +90,11 @@ def test_a_prompt_that_starts_with_a_dash_reaches_a_real_tmux_pane(tmp_path):
         assert result.delivered, result.error
         shown = ""
         for _ in range(50):
-            shown = subprocess.run(["tmux", "capture-pane", "-p", "-t", "t:0.0"], capture_output=True, text=True).stdout
+            shown = subprocess.run(["tmux", "capture-pane", "-p", "-t", "t:0.0"], capture_output=True, text=True,
+                                   check=False).stdout
             if shown.count("- item one") >= 2:  # typed, and echoed by cat after Enter
                 break
             time.sleep(0.05)
         assert shown.count("- item one") >= 2
     finally:
-        subprocess.run(["tmux", "kill-server"], capture_output=True)
+        subprocess.run(["tmux", "kill-server"], capture_output=True, check=False)

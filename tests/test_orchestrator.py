@@ -1206,17 +1206,39 @@ async def test_a_crash_right_after_claiming_gives_the_task_back(storage, project
     storage.update_queue_status(other.id, QueueStatus.RUNNING)
     runtime = QueueRuntime(storage, queue, None)
 
-    def boom(queue, item):
-        raise RuntimeError("notifier broke")
+    def boom(queue_id, status, **kwargs):
+        raise RuntimeError("disk I/O error")
 
-    monkeypatch.setattr(runtime, "_announce_start", boom)
+    monkeypatch.setattr(storage, "update_queue_status", boom)
     with pytest.raises(RuntimeError):
         await runtime._loop()
+    monkeypatch.undo()
     [item] = storage.list_pending_items(queue.id)
     assert item.prompt_text == "one"
     assert storage.get_queue(queue.id).status == QueueStatus.IDLE
     assert storage.get_item(theirs.id).status == ItemStatus.RUNNING  # nobody else's task was touched
     assert storage.get_queue(other.id).status == QueueStatus.RUNNING
+
+
+async def test_a_failed_start_announcement_does_not_keep_the_task_from_running(storage, project_dir, fast_poll, monkeypatch):
+    from ccc.orchestrator import QueueRuntime
+
+    sent = []
+
+    async def ok(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        sent.append(prompt)
+        return RunResult(status=RunStatus.SUCCESS)
+
+    def boom(self, queue, item):
+        raise RuntimeError("notifier broke")
+
+    monkeypatch.setattr(QueueRuntime, "_announce_start", boom)
+    queue = enqueue_prompt(storage, project_dir, "one")
+    runtime = QueueRuntime(storage, queue, ok)
+    runtime.start()
+    assert await _until(lambda: sent == ["one"])
+    assert not runtime.crashed
+    await runtime.stop()
 
 
 async def test_a_task_deleted_between_two_looks_does_not_crash_the_runtime(storage, project_dir, fast_poll, monkeypatch):

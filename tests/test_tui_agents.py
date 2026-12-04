@@ -336,3 +336,21 @@ async def test_agents_is_a_view_with_the_menu_and_switches_the_folder(tmp_path):
         await pilot.press("n")  # another view's key works from here
         await pilot.pause()
         assert app.screen.VIEW == "notes"
+
+
+@pytest.mark.asyncio
+async def test_agents_opens_without_any_conversation(tmp_path):
+    # No conversation = no folder to choose: the empty Select must not crash the view.
+    from textual.widgets import Select
+
+    db_path = tmp_path / "history.db"
+    Storage(db_path)
+    app = CCContinueApp(str(db_path))
+    async with app.run_test(size=(140, 45)) as pilot:
+        await pilot.pause()
+        await pilot.press("g")
+        await pilot.pause()
+        view = app.screen
+        assert isinstance(view, AgentsScreen)
+        assert view.project_path == ""
+        assert view.query_one("#agents-project", Select).value is Select.NULL

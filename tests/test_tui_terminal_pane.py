@@ -257,3 +257,53 @@ def test_repeat_and_scroll_sequences_of_a_tmux_client():
     assert (screen.cursor.y, screen.cursor.x) == (0, 0)
     stream.feed(b"\x1b[1T")
     assert [line.strip() for line in screen.display] == ["", "3", "4", ""]
+
+
+def test_wide_characters_take_two_columns_and_their_stub_cell_is_not_a_space():
+    from ccc.tui.terminal_pane import row_cells
+
+    screen = Screen(8, 2)
+    ByteStream(screen).feed("a你b".encode())
+    assert row_cells(screen.buffer[0], 8) == ["a", "你", "", "b", " ", " ", " ", " "]
+    # A stub left without its character (half overwritten) is a blank column, not a missing one.
+    screen.buffer[1][3].data  # noqa: B018 — creates the cell
+    screen.buffer[1][3] = screen.buffer[1][3]._replace(data="")
+    assert row_cells(screen.buffer[1], 8) == [" "] * 8
+
+
+@pytest.mark.asyncio
+async def test_a_line_with_wide_characters_is_not_shifted_and_selects_by_column():
+    app = Host(["sh", "-c", "printf '你好ab|'; sleep 5"])
+    async with app.run_test(size=(20, 4)) as pilot:
+        pane = app.query_one(TerminalPane)
+        await wait_for(pane, "ab|")
+        await pilot.pause(0.2)
+        line = pane.render_line(0)
+        assert line.text == "你好ab|" + " " * 13  # 20 columns: no space after each wide character
+        assert line.cell_length == 20
+        assert pane.text().splitlines()[0] == "你好ab|"
+        pane._selection = ((4, 0), (5, 0))  # the columns of "ab"
+        assert pane.selected_text() == "ab"
+        pane._selection = ((0, 0), (19, 0))
+        assert pane.selected_text() == "你好ab|"
+
+
+@pytest.mark.asyncio
+async def test_stop_kills_a_command_that_ignores_the_hangup():
+    app = Host(["sh", "-c", "trap '' HUP; echo ready; sleep 30"])
+    async with app.run_test(size=(20, 4)):
+        pane = app.query_one(TerminalPane)
+        await wait_for(pane, "ready")
+        process = pane._process
+        pane.stop()  # must not raise TimeoutExpired
+        assert process.poll() is not None
+
+
+def test_a_command_that_cannot_start_leaves_no_descriptor_open():
+    import os
+
+    before = len(os.listdir("/proc/self/fd"))
+    pane = TerminalPane(["/nonexistent/ccc-test-command"])
+    with pytest.raises(FileNotFoundError):
+        pane.start()
+    assert len(os.listdir("/proc/self/fd")) == before

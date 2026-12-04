@@ -338,8 +338,12 @@ class DashboardScreen(SidebarScreen):
                     by_path[q.project_path] = gitops.work_status(q.project_path)
                 result[q.id] = by_path[q.project_path]
             commits = {}
-            if selected is not None and gitops.claude_can_run_commands(selected):
-                commits[selected.id] = gitops.last_commit(selected.project_path)
+            if selected is not None:
+                # None too (no git where Claude may not run commands): an id
+                # missing from _commits makes every move onto its row — and
+                # every 2 s redraw — start this worker again.
+                commits[selected.id] = (gitops.last_commit(selected.project_path)
+                                        if gitops.claude_can_run_commands(selected) else None)
             self.app.call_from_thread(self._set_git_status, result, commits)
 
         self.run_worker(work, thread=True, group="dashboard-git", exclusive=True)
@@ -561,8 +565,8 @@ class DashboardScreen(SidebarScreen):
             return
         if widget_id == "dashboard-new":
             self.action_new_conversation()
-            return
-        super().on_click(event)
+        # No super().on_click(): Textual calls the handler of every class in
+        # the MRO itself — calling it here opened Update (or restarted) twice.
 
     def _set_filter(self, name: str) -> None:
         if name in FILTERS:
@@ -692,12 +696,6 @@ class DashboardScreen(SidebarScreen):
             ),
             answered,
         )
-
-    def action_view_conversations(self) -> None:
-        self.action_goto("conversations")
-
-    def action_view_analytics(self) -> None:
-        self.action_goto("analytics")
 
     async def action_quit(self) -> None:
         await self.app.action_quit()

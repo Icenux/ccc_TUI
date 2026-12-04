@@ -31,6 +31,19 @@ def storage(tmp_path, monkeypatch):
     return storage
 
 
+async def _settle(app, pilot, group):
+    """Let the window's thread worker (group) finish and its result arrive."""
+    import asyncio
+
+    await pilot.pause()
+    for _i in range(250):
+        if not [w for w in app.workers if w.group == group and not w.is_finished]:
+            break
+        await asyncio.sleep(0.02)
+    await pilot.pause()
+    await pilot.pause()
+
+
 @pytest.mark.asyncio
 async def test_slash_searches_and_enter_opens_conversation(storage):
     alpha = storage.list_queues()[0]
@@ -44,7 +57,7 @@ async def test_slash_searches_and_enter_opens_conversation(storage):
         assert isinstance(app.screen, SearchModal)
         app.screen.query_one("#search-input", Input).value = "MAGIC"
         await pilot.press("enter")
-        await pilot.pause()
+        await _settle(app, pilot, "search")
         table = app.screen.query_one("#search-results", DataTable)
         assert table.row_count == 1
         assert "[magic]" in "".join(str(c) for c in table.get_row_at(0))
@@ -62,7 +75,7 @@ async def test_no_results_message(storage):
         await pilot.pause()
         app.screen.query_one("#search-input", Input).value = "zzz"
         await pilot.press("enter")
-        await pilot.pause()
+        await _settle(app, pilot, "search")
         assert "No matches" in str(app.screen.query_one("#search-status").render())
 
 

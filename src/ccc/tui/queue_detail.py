@@ -10,7 +10,7 @@ from textual.widgets import Button, Input, Static, TextArea
 from ccc import keymap, overview
 from ccc.i18n import _
 from ccc.launch_options import describe_flags
-from ccc.models import DeliveryMode, QueueStatus
+from ccc.models import DeliveryMode
 from ccc.orchestrator import enqueue_prompt
 from ccc.storage import Storage
 from ccc.tui.layout import (

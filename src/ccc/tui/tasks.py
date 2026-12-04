@@ -13,12 +13,14 @@ from textual.widgets import DataTable, Input, Static, TextArea
 from ccc import keymap
 from ccc.i18n import _
 from ccc.limits import next_reset
+from ccc.models import ItemStatus, QueueItem
 from ccc.schedule import format_when, parse_when
 from ccc.storage import ArchivedConversationError, Storage
 from ccc.tui.layout import CccModal, MODAL_CSS
 from ccc.tui.mentions import MentionArea
 
 PREVIEW_CHARS = 100
+REFRESH_SECONDS = 2.0
 
 
 @dataclass
@@ -148,6 +150,7 @@ class TasksModal(CccModal):
         self.storage = storage
         self.queue_id = queue_id
         self._item_ids: list[int] = []
+        self._drawn: tuple | None = None
 
     def compose(self):
         queue = self.storage.get_queue(self.queue_id)
@@ -169,9 +172,40 @@ class TasksModal(CccModal):
         table.add_columns("#", _("When"), _("Task"))
         self._refresh()
         table.focus()
+        # The daemon starts tasks (and other devices change them) meanwhile.
+        self.set_interval(REFRESH_SECONDS, self._refresh_if_changed)
+
+    def _snapshot(self) -> tuple | None:
+        """What the window shows, to tell whether it changed; None: the conversation is gone."""
+        queue = self.storage.find_queue(self.queue_id)
+        if queue is None:
+            return None
+        return (queue.auto_continue, queue.paused,
+                [(i.id, i.prompt_text, i.not_before) for i in self.storage.list_pending_items(self.queue_id)])
+
+    def _refresh_if_changed(self) -> None:
+        # Only on a change: a rebuild resets the table's scroll and hover.
+        snapshot = self._snapshot()
+        if snapshot is None:
+            if self.app.screen is self:
+                self.dismiss(None)  # deleted elsewhere
+        elif snapshot != self._drawn:
+            self._refresh()
+
+    def _pending_item(self, item_id: int) -> QueueItem | None:
+        """The task as it is now, if it still waits. Otherwise (the daemon
+        started it, it was removed elsewhere) the list is redrawn and None."""
+        item = self.storage.get_item(item_id)
+        if item is not None and item.status == ItemStatus.PENDING:
+            return item
+        self._refresh()
+        return None
 
     def _refresh(self, select_item_id: int | None = None) -> None:
-        queue = self.storage.get_queue(self.queue_id)
+        self._drawn = self._snapshot()
+        queue = self.storage.find_queue(self.queue_id)
+        if queue is None:
+            return
         auto = _("on") if queue.auto_continue else _("off")
         state = _("paused") if queue.paused else _("running")
         self.query_one("#tasks-state", Static).update(
@@ -221,10 +255,16 @@ class TasksModal(CccModal):
         item_id = self._selected_item_id()
         if item_id is None:
             return
-        current = next(i for i in self.storage.list_pending_items(self.queue_id) if i.id == item_id)
+        current = self._pending_item(item_id)
+        if current is None:
+            return
 
         def edited(edit: TaskEdit | None) -> None:
             if edit:
+                if self._pending_item(item_id) is None:
+                    # Started while the editor was open: Claude has the old text.
+                    self.notify(_("The task has started meanwhile — it can't be changed any more."), severity="warning")
+                    return
                 self.storage.update_item_text(item_id, edit.text)
                 self.storage.update_item_schedule(item_id, edit.not_before)
                 self._refresh(select_item_id=item_id)
@@ -239,13 +279,15 @@ class TasksModal(CccModal):
 
     def action_delete(self) -> None:
         item_id = self._selected_item_id()
-        if item_id is not None:
+        # Only one that still waits: a task the daemon started meanwhile
+        # must not be marked skipped under its running Claude.
+        if item_id is not None and self._pending_item(item_id) is not None:
             self.storage.skip_item(item_id)
             self._refresh()
 
     def action_move(self, delta: int) -> None:
         item_id = self._selected_item_id()
-        if item_id is not None and self.storage.move_item(item_id, delta):
+        if item_id is not None and self._pending_item(item_id) is not None and self.storage.move_item(item_id, delta):
             self._refresh(select_item_id=item_id)
 
     def action_toggle_pause(self) -> None:

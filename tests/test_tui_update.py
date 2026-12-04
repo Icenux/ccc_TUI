@@ -21,6 +21,13 @@ def _app(tmp_path):
     return CCContinueApp(str(tmp_path / "history.db"))
 
 
+async def _opened(app, pilot):
+    """The window is up and knows whether it can update (asked in a thread)."""
+    await pilot.pause()
+    await app.workers.wait_for_complete()
+    await pilot.pause()
+
+
 @pytest.mark.asyncio
 async def test_a_new_version_shows_a_line_and_the_key_opens_the_window(tmp_path):
     app = _app(tmp_path)
@@ -30,7 +37,7 @@ async def test_a_new_version_shows_a_line_and_the_key_opens_the_window(tmp_path)
         line = app.screen.query_one("#update-state", Static)
         assert line.display and "0.2.0" in line.render().plain
         await pilot.press("U")
-        await pilot.pause()
+        await _opened(app, pilot)
         assert isinstance(app.screen, UpdateModal)
         info = app.screen.query_one("#update-info", Static).render().plain
         assert "ccc 0.2.0 is out (installed: 0.1.0)" in info
@@ -58,7 +65,7 @@ async def test_the_window_says_why_it_cant_update_and_applies_when_it_can(tmp_pa
         await pilot.pause()
         monkeypatch.setattr(updates, "refusal", lambda storage, *a: "A task is running (shop) — the restart would stop it.")
         await pilot.press("U")
-        await pilot.pause()
+        await _opened(app, pilot)
         assert "shop" in app.screen.query_one("#update-info", Static).render().plain
         assert app.screen.query_one("#update-apply", Button).disabled
         await pilot.press("escape")
@@ -67,7 +74,7 @@ async def test_the_window_says_why_it_cant_update_and_applies_when_it_can(tmp_pa
         applied = []
         monkeypatch.setattr(updates, "apply", lambda storage: applied.append(1) or (True, "Updated to 0.2.0 — ccc is restarting."))
         await pilot.press("U")
-        await pilot.pause()
+        await _opened(app, pilot)
         app.screen.query_one("#update-apply", Button).press()
         await pilot.pause(0.3)
         await app.workers.wait_for_complete()
@@ -86,7 +93,7 @@ async def test_check_again_looks_now(tmp_path, monkeypatch):
     async with app.run_test(size=(140, 40)) as pilot:
         await pilot.pause()
         await pilot.press("U")
-        await pilot.pause()
+        await _opened(app, pilot)
         app.screen.query_one("#update-check", Button).press()
         await pilot.pause(0.3)
         await app.workers.wait_for_complete()
@@ -109,4 +116,41 @@ async def test_a_restart_line_under_the_daemon_state_restarts_when_clicked(tmp_p
         monkeypatch.setattr(updates, "restart", lambda storage: asked.append(1) or (True, "ccc is restarting."))
         await pilot.click("#restart-state")
         await pilot.pause()
-        assert asked
+        assert asked == [1]  # once: the click is not handled twice
+
+
+@pytest.mark.asyncio
+async def test_a_click_on_the_update_line_opens_one_window(tmp_path):
+    # The Dashboard's on_click also called its parent's — which Textual calls itself: two windows.
+    app = _app(tmp_path)
+    updates.save(app.storage, STATE)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.click("#update-state")
+        await pilot.pause()
+        assert [type(s) for s in app.screen_stack].count(UpdateModal) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_window_opens_before_git_has_answered(tmp_path, monkeypatch):
+    # updates.refusal runs git: the window must not wait for it (Update now stays off until it is known).
+    import threading
+
+    app = _app(tmp_path)
+    updates.save(app.storage, STATE)
+    answer = threading.Event()
+
+    def slow_refusal(storage, *a):
+        answer.wait(5)  # then: nothing against updating
+
+    monkeypatch.setattr(updates, "refusal", slow_refusal)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("U")
+        await pilot.pause()
+        assert isinstance(app.screen, UpdateModal)
+        assert "0.2.0 is out" in app.screen.query_one("#update-info", Static).render().plain
+        assert app.screen.query_one("#update-apply", Button).disabled
+        answer.set()
+        await _opened(app, pilot)
+        assert not app.screen.query_one("#update-apply", Button).disabled

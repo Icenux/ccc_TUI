@@ -183,3 +183,63 @@ async def test_reset_uses_usage_and_edit_can_clear_time(tmp_path, monkeypatch):
         await pilot.press("ctrl+s")
         await pilot.pause()
         assert storage.list_pending_items(queue.id)[0].not_before is None
+
+
+@pytest.mark.asyncio
+async def test_task_started_by_the_daemon_meanwhile_is_left_alone(tmp_path):
+    # The window shows a snapshot: Enter / Del on a task the daemon has
+    # started since must neither crash nor mark the running task skipped.
+    from ccc.models import ItemStatus
+
+    storage, queue = _setup(tmp_path, "one", "two")
+    first = storage.list_pending_items(queue.id)[0]
+    app = _host(TasksModal(storage, queue.id))
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        table = app.screen.query_one("#tasks-table", DataTable)
+        storage.set_item_status(first.id, ItemStatus.RUNNING)
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, TasksModal)  # no editor for it
+        assert table.row_count == 1  # the list caught up
+
+        storage.set_item_status(first.id, ItemStatus.PENDING)
+        app.screen._refresh()
+        storage.set_item_status(first.id, ItemStatus.RUNNING)
+        await pilot.press("delete")
+        await pilot.pause()
+        assert storage.get_item(first.id).status == ItemStatus.RUNNING
+        assert _pending(storage, queue) == ["two"]
+
+
+@pytest.mark.asyncio
+async def test_edit_saved_after_the_task_started_changes_nothing(tmp_path):
+    from ccc.models import ItemStatus
+
+    storage, queue = _setup(tmp_path, "one")
+    item = storage.list_pending_items(queue.id)[0]
+    app = _host(TasksModal(storage, queue.id))
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("e")
+        await pilot.pause()
+        assert isinstance(app.screen, TaskEditModal)
+        storage.set_item_status(item.id, ItemStatus.RUNNING)
+        app.screen.query_one("#task-text", TextArea).text = "changed"
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert storage.get_item(item.id).prompt_text == "one"
+
+
+@pytest.mark.asyncio
+async def test_window_follows_changes_made_elsewhere(tmp_path, monkeypatch):
+    monkeypatch.setattr("ccc.tui.tasks.REFRESH_SECONDS", 0.05)
+    storage, queue = _setup(tmp_path, "one")
+    app = _host(TasksModal(storage, queue.id))
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        table = app.screen.query_one("#tasks-table", DataTable)
+        assert table.row_count == 1
+        storage.add_queue_item(queue.id, "two")  # the phone, the daemon…
+        await pilot.pause(0.3)
+        assert table.row_count == 2

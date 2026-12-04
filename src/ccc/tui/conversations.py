@@ -47,6 +47,7 @@ from ccc.tui.layout import (
 from ccc.tui.message_box import MessageBox
 from ccc.tui.pixel_text import PixelBanner
 from ccc.tui.subagents import SubagentsPanel
+from ccc.tui.terminal_pane import TerminalPane
 from ccc.tui.prompt_presets import ALT_DIGIT_CHARS, ALT_DIGIT_TEXT, ALT_ZERO_CHAR, bar_item
 
 GIT_STATUS_SECONDS = 15.0
@@ -700,10 +701,6 @@ class ConversationsScreen(SidebarScreen):
             return
         await self._open_subagents(queue)
 
-    async def on_subagents_panel_closed(self, message: SubagentsPanel.Closed) -> None:
-        message.stop()
-        await self._close_subagents()
-
     def claude_pane(self) -> ClaudePane | None:
         """The Claude Code frame ccc draws itself (CCC_EMBEDDED_TERMINAL), if open."""
         panes = self.query(ClaudePane)
@@ -764,6 +761,13 @@ class ConversationsScreen(SidebarScreen):
         if action in self.CONVERSATION_ACTIONS and self._current_queue_id is None:
             return False
         if action == "approve" and self._current_queue_id not in self._waiting:
+            return False
+        # The character some terminals send for Alt+digit ("§" on a Czech
+        # keyboard is also just a letter): where it would be typed — the
+        # list filter, the embedded Claude Code — it is typed. The message
+        # box hands it over itself (MessageBox.check_consume_key).
+        as_character = action == "prompt_preset" and len(parameters) > 1 and parameters[1]
+        if as_character and isinstance(self.focused, (Input, TerminalPane)):
             return False
         return super().check_action(action, parameters)
 
@@ -889,7 +893,10 @@ class ConversationsScreen(SidebarScreen):
         conversation before its first run) is looked up again each call."""
         cached = self._cache.setdefault(queue_id, {"path": None, "offset": 0, "events": []})
         if cached["path"] is None:
-            cached["path"] = find_transcript_path(self.storage.get_queue(queue_id).session_id)
+            # find_queue: another process (the HTTP API, the phone) may have
+            # deleted it since the list was drawn.
+            queue = self.storage.find_queue(queue_id)
+            cached["path"] = find_transcript_path(queue.session_id) if queue is not None else None
             if cached["path"] is None:
                 return False
         events, offset = parse_transcript_events(cached["path"], since_byte_offset=cached["offset"])
@@ -902,7 +909,9 @@ class ConversationsScreen(SidebarScreen):
         kept from last time, brought up to date, else a new one. Only the
         newest MAX_RENDERED_EVENTS events are mounted — a long resumed
         session has thousands, and mounting each costs ~30ms."""
-        queue = self.storage.get_queue(queue_id)
+        queue = self.storage.find_queue(queue_id)
+        if queue is None:
+            return  # deleted elsewhere: the next refresh picks its neighbour
         pending = self.storage.list_pending_items(queue_id)
         events: list[TranscriptEvent] = self._cache[queue_id]["events"]
         self._update_header(queue)
@@ -1127,6 +1136,14 @@ class ConversationsScreen(SidebarScreen):
             self._update_list_labels(rows)
 
     async def _refresh_current(self) -> None:
+        if self._current_queue_id is not None and self.storage.find_queue(self._current_queue_id) is None:
+            # Deleted by another process (the HTTP API, the phone) while it
+            # was open here: go to its neighbour, like after Del.
+            gone = self._current_queue_id
+            self._cache.pop(gone, None)
+            self._select_neighbour()
+            await self._after_delete(gone)
+            return
         if self._current_queue_id is not None and self.app.screen is self:
             # You're looking at it: replies to it aren't "new".
             self.storage.mark_seen(self._current_queue_id)
@@ -1147,7 +1164,9 @@ class ConversationsScreen(SidebarScreen):
             return
         queue_id = self._current_queue_id
         self._load_transcript(queue_id)
-        queue = self.storage.get_queue(queue_id)
+        queue = self.storage.find_queue(queue_id)
+        if queue is None:
+            return  # deleted just now: the next refresh moves on
         pending = self.storage.list_pending_items(queue_id)
         events = self._cache[queue_id]["events"]
         self._update_header(queue)
@@ -1166,8 +1185,9 @@ class ConversationsScreen(SidebarScreen):
         view.key = key
 
     async def on_message_box_submitted(self, event: MessageBox.Submitted) -> None:
-        if await self._enqueue_text(event.text):
-            event.box.text = ""
+        # The box emptied itself when Enter was pressed (message_box).
+        if not await self._enqueue_text(event.text):
+            event.box.restore(event.text)
 
     async def on_message_box_submitted_now(self, event: MessageBox.SubmittedNow) -> None:
         """Alt+Enter: into the running Claude Code at once, not behind the
@@ -1175,13 +1195,12 @@ class ConversationsScreen(SidebarScreen):
         text = event.text.strip()
         queue = self._cli_queue()
         if not text or queue is None or not managed_sessions.is_running(queue.id):
-            if await self._enqueue_text(event.text):
-                event.box.text = ""
+            if not await self._enqueue_text(event.text):
+                event.box.restore(event.text)
             return
         result = await asyncio.to_thread(managed_sessions.paste_and_submit, queue.id, text, True)
-        if result.delivered:
-            event.box.text = ""
-        else:
+        if not result.delivered:
+            event.box.restore(event.text)
             self.notify(result.error or _("Couldn't type it into Claude Code."), severity="warning")
 
     async def _enqueue_text(self, text: str) -> bool:
@@ -1412,7 +1431,8 @@ class ConversationsScreen(SidebarScreen):
             rest = ids[i + 1:] + list(reversed(ids[:i]))
         else:
             rest = ids
-        self._current_queue_id = rest[0] if rest else None
+        # The list may be stale: skip those deleted elsewhere meanwhile.
+        self._current_queue_id = next((i for i in rest if self.storage.find_queue(i) is not None), None)
         self._shown = None
 
     async def _after_delete(self, *deleted_ids: int) -> None:

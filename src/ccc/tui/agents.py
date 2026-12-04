@@ -419,7 +419,7 @@ class AgentsScreen(SidebarScreen):
     def compose_main(self):
         yield Static(id="agents-head")
         options = [(home_short(Path(f)), f) for f in self._folders]
-        yield Select(options, value=self.project_path if self.project_path else Select.BLANK, allow_blank=not options,
+        yield Select(options, value=self.project_path if self.project_path else Select.NULL, allow_blank=not options,
                      prompt=_("no conversation folder"), id="agents-project")
         yield DataTable(id="agents-table", cursor_type="row")
         yield VerticalScroll(Static("", id="agents-detail"), id="agents-detail-box")  # no `with`: this is not compose()
@@ -436,7 +436,7 @@ class AgentsScreen(SidebarScreen):
         return self.project_path
 
     def on_select_changed(self, event: Select.Changed) -> None:
-        if event.select.id != "agents-project" or event.value in (Select.BLANK, self.project_path):
+        if event.select.id != "agents-project" or event.value in (Select.NULL, self.project_path):
             return
         event.stop()
         self.project_path = str(event.value)

@@ -249,7 +249,7 @@ messages) off; the window shows what failed when GitHub can't be reached.
 
 ### Releasing
 
-`~/skripty/ccc-android-release.sh 0.2.0` (or just pushing the tag
+`ccc-android-release.sh 0.2.0` (or just pushing the tag
 `0.2.0`, no `v`) runs `.github/workflows/release.yml`: it creates the release
 (or keeps one made by hand), runs the tests, stamps the tag into
 `ccc.__version__` and attaches `ccc.tar.gz`. An artifact already on a release is
@@ -258,6 +258,6 @@ never replaced.
 The same run builds and tests the system package (`ccc_all.deb`, for the
 Icenux APT repository) but does not attach it: the signing key stays on the
 maintainer's machine (`~/.config/ccc-release/`, outside the repository). When the
-run is green, `~/skripty/ccc-deb-sign-upload.sh 0.2.0` downloads the
+run is green, `ccc-deb-sign-upload.sh 0.2.0` downloads the
 package, signs `SHA256SUMS` and attaches `ccc_all.deb`, `SHA256SUMS` and
 `SHA256SUMS.asc` to the release; Icenux takes the package from there.

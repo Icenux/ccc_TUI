@@ -28,7 +28,7 @@ It cannot be done in the workflow alone: ccc finds new versions by the exact ass
 2. For a transition period attach **both** the new name and the old `ccc.tar.gz`; otherwise installed
    older versions do not find the new release and never update themselves.
 3. Update the docs that name the old files (`help/*/android-api.md`, README) and
-   `ccc-deb-sign-upload.sh` in `~/skripty`.
+   `ccc-deb-sign-upload.sh` (kept outside the repository).
 
 ## Steps
 
@@ -37,7 +37,7 @@ It cannot be done in the workflow alone: ccc finds new versions by the exact ass
 3. The `Release` workflow (`.github/workflows/release.yml`) builds and tests, attaches the tarball and keeps
    the system package as the artifact `deb`. An artifact already published is never replaced.
 4. The maintainer signs the package on their own computer: `ccc-deb-sign-upload.sh X.Y.Z`
-   (`~/skripty`). It downloads the `deb` artifact, signs `SHA256SUMS` locally and attaches the
+   (kept outside the repository). It downloads the `deb` artifact, signs `SHA256SUMS` locally and attaches the
    package, `SHA256SUMS` and `SHA256SUMS.asc` together. The release key never reaches GitHub. The shared
    APT repository (`Icenux/icenux`) takes the package from there.
 5. Check the release: the files are named with the version, the signature verifies, the release is "Latest".

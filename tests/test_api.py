@@ -630,6 +630,30 @@ def test_a_started_task_cant_be_changed(storage, tmp_path):
     assert error.value.status == 409
 
 
+def test_a_task_the_daemon_took_meanwhile_is_a_conflict(storage, tmp_path, monkeypatch):
+    # Between the API's look and its write the daemon starts the task: the write changes nothing, and says so.
+    from ccc.models import ItemStatus
+
+    q = _queue(storage, tmp_path)
+    item = storage.add_queue_item(q.id, "waiting")
+    served = api.Api(storage)
+    looked = served._pending_item
+
+    def look_then_start(item_id):
+        found = looked(item_id)
+        storage.set_item_status(item_id, ItemStatus.RUNNING)
+        return found
+
+    monkeypatch.setattr(served, "_pending_item", look_then_start)
+    for change in (lambda: served.remove_task(item.id), lambda: served.edit_task(item.id, {"text": "other"}),
+                   lambda: served.edit_task(item.id, {"when": ""})):
+        with pytest.raises(api.ApiError) as error:
+            change()
+        assert error.value.status == 409
+    assert storage.get_item(item.id).prompt_text == "waiting"
+    assert storage.get_item(item.id).status == ItemStatus.RUNNING
+
+
 def _git(cwd, *args):
     import subprocess
 

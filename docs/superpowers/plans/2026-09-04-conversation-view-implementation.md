@@ -454,7 +454,7 @@ REAL_TRANSCRIPT_JSONL = "\n".join(
                 "message": {"role": "user", "content": "Reply with exactly one word: LIVEDELIVERY"},
                 "uuid": "b705e8a4-a01e-4f31-8fea-122ed9d1cb1c",
                 "timestamp": "2026-09-04T07:52:10.929Z",
-                "cwd": "/home/user/projekty/proj",
+                "cwd": "/home/user/projekty/CC-continue",
                 "sessionId": "9219c2bb-c393-4aed-ab94-fdab69a93891",
             }
         ),
@@ -904,7 +904,7 @@ a live pane) — so don't skip this step.
 
 ```bash
 tmux kill-session -t cc-debug 2>/dev/null
-tmux new-session -d -s cc-debug -x 200 -y 50 -c /home/user/projekty/proj
+tmux new-session -d -s cc-debug -x 200 -y 50 -c /home/user/projekty/CC-continue
 tmux send-keys -t cc-debug ".venv/bin/cc-continue" Enter
 sleep 2
 tmux send-keys -t cc-debug "c"

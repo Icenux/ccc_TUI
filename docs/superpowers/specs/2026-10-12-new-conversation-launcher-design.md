@@ -27,7 +27,7 @@ rozhraním pro tyto konverzace — ne odkazovat do jiného terminálu.
   `session_id` (původní session zůstane netknutá).
 - Přepisy jsou v `~/.claude/projects/<kódovaný-adresář>/<session_id>.jsonl`,
   kódování = každý znak kromě písmen a číslic → `-`. `~/projekty` je symlink na
-  `/srv/data/projekty`, takže se pro adresář musí zkusit kódování zadané cesty
+  `/mnt/disk/projekty`, takže se pro adresář musí zkusit kódování zadané cesty
   i její `realpath`.
 - Přepis se během `-p` běhu průběžně zapisuje, takže 2s obnovování
   v Conversations ukazuje postup i během dlouhého běhu.

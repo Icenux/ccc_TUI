@@ -151,6 +151,8 @@ def test_analytics_of_a_month(storage):
     assert (result["year"], result["month"], result["total"]) == (2026, 9, 0)
     assert result["title"] and result["by_day"] == []
     assert _error(lambda: api.Api(storage).analytics(2026, 13)).status == 400
+    for year in ("10000", "-1"):  # no such year in a date: a bad request, not a failure of ccc
+        assert _error(lambda: api.Api(storage).route("GET", "/api/v1/analytics", {"year": year}, {})).status == 400
 
 
 def test_settings_read_change_and_refuse(storage):
@@ -167,6 +169,8 @@ def test_settings_read_change_and_refuse(storage):
     assert "123:abc" not in str(after)  # the token never leaves ccc
 
     assert _error(lambda: endpoint.change_settings({"usage_reserve": 33})).status == 400
+    for odd in ([], {}, ["cs"]):  # not even something to look up among the choices
+        assert _error(lambda: endpoint.change_settings({"language": odd})).status == 400
     assert _error(lambda: endpoint.change_settings({"discord_webhook": "https://example.com/x"})).status == 400
     assert endpoint.settings()["usage_reserve"] == 80
     assert endpoint.change_settings({"usage_reserve": None})["usage_reserve"] is None

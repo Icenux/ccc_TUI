@@ -1257,3 +1257,157 @@ def test_http_events_stream_ends_quietly_when_ccc_fails_in_its_middle(server, st
     with urllib.request.urlopen(request, timeout=5) as stream:
         assert stream.read() == b": connected\n\n"  # and nothing after it: no HTTP 500 written into the stream
     assert "event stream" in caplog.text
+
+
+def test_a_number_too_long_to_be_an_id_is_not_found(storage):
+    endpoint = api.Api(storage)
+    for path in ("/conversations/99999999999999999999", "/tasks/99999999999999999999/move",
+                 "/conversations/99999999999999999999999999999999999999999999/messages"):
+        with pytest.raises(api.ApiError) as error:
+            endpoint.route("POST" if path.endswith("/move") else "GET", "/api/v1" + path, {}, {})
+        assert error.value.status == 404
+
+
+def test_a_second_approval_while_one_waits_is_a_change(storage, tmp_path):
+    q = _queue(storage, tmp_path)
+    endpoint = api.Api(storage)
+    first = storage.create_permission_request(q.id, "Bash", {"command": "ls"})
+    before = endpoint.snapshot()
+
+    second = storage.create_permission_request(q.id, "Edit", {})
+    after = endpoint.snapshot()
+    assert endpoint.changes(before, after) == {"conversations": [q.id], "removed": []}
+
+    # One answered and another asked between two looks: still one waiting, but not the same one.
+    storage.decide_permission_request(first.id, allow=True)
+    storage.decide_permission_request(second.id, allow=True)
+    storage.create_permission_request(q.id, "Bash", {"command": "pwd"})
+    storage.create_permission_request(q.id, "Bash", {"command": "id"})
+    assert endpoint.changes(after, endpoint.snapshot()) == {"conversations": [q.id], "removed": []}
+
+
+def test_create_with_a_first_message_for_an_archived_conversation_is_a_conflict(storage, tmp_path):
+    q = _queue(storage, tmp_path)
+    storage.set_queue_archived(q.id, True)
+    with pytest.raises(api.ApiError) as error:
+        api.Api(storage).create({"path": q.project_path, "options": ["session_resume"], "session_id": "s1",
+                                 "interactive": False, "prompt": "go on"})
+    assert error.value.status == 409
+    assert storage.list_pending_items(q.id) == []
+
+
+def test_messages_bounds_are_the_nearest_end_not_a_count_from_the_back(storage, tmp_path, projects):
+    q = _queue(storage, tmp_path)
+    (projects / "s1.jsonl").write_text("".join(_transcript_line("user", f"m{i}", i) for i in range(6)))
+    endpoint = api.Api(storage)
+    index = lambda **kwargs: [m["index"] for m in endpoint.messages(q.id, **kwargs)["messages"]]  # noqa: E731
+
+    assert index(before=-1) == [] and index(before=-1, after=-5) == []
+    assert index(after=-3, limit=2) == [4, 5]
+    assert index(after=99) == [] and index(before=99, limit=1) == [5]
+    assert index(limit=-4) == [5]
+    assert index(limit=10**30) == [0, 1, 2, 3, 4, 5]
+    assert index(limit=100) == [0, 1, 2, 3, 4, 5]  # what the app asks for
+
+
+def test_messages_limit_has_a_ceiling(storage, tmp_path, projects, monkeypatch):
+    assert api.MESSAGES_MAX >= api.MESSAGES_LIMIT >= 100  # the default, and the 100 the app asks for, stay possible
+    monkeypatch.setattr(api, "MESSAGES_MAX", 3)
+    q = _queue(storage, tmp_path)
+    (projects / "s1.jsonl").write_text("".join(_transcript_line("user", f"m{i}", i) for i in range(6)))
+    assert [m["index"] for m in api.Api(storage).messages(q.id, limit=5000)["messages"]] == [3, 4, 5]
+
+
+def test_a_task_edit_with_a_bad_time_changes_nothing(storage, tmp_path):
+    q = _queue(storage, tmp_path)
+    item = storage.add_queue_item(q.id, "keep")
+    with pytest.raises(api.ApiError) as error:
+        api.Api(storage).edit_task(item.id, {"text": "changed", "when": "tomorrow-ish"})
+    assert error.value.status == 400
+    assert storage.get_item(item.id).prompt_text == "keep"
+
+
+def test_of_two_answers_to_an_approval_the_later_one_is_refused_whole(storage, tmp_path):
+    """The other answer lands between this one's look and its write: no "always" may stay behind a denial."""
+    q = _queue(storage, tmp_path)
+    request = storage.create_permission_request(q.id, "Bash", {"command": "ls"})
+    endpoint = api.Api(storage)
+    found = storage.get_permission_request
+
+    def found_then_denied_elsewhere(request_id):
+        seen = found(request_id)
+        storage.get_permission_request = found
+        storage.decide_permission_request(request_id, allow=False)
+        return seen
+
+    storage.get_permission_request = found_then_denied_elsewhere
+    with pytest.raises(api.ApiError) as error:
+        endpoint.decide(request.id, {"decision": "always"})
+    assert error.value.status == 409
+    assert storage.get_permission_request(request.id).status == "denied"
+    assert storage.is_tool_always_allowed(q.id, "Bash") is False
+
+
+def test_a_device_name_is_kept_printable_and_short(storage):
+    from ccc import pairing
+
+    device, _token = api.add_device(storage, "Tablet")
+    endpoint = api.Api(storage)
+    endpoint.rename_device(device.id, {"name": "  Pix\x1b[31mel\n" + "x" * 500})
+    name = storage.list_devices()[0].name
+    assert name.startswith("Pix?[31mel?x") and len(name) == 60
+
+    code, _expires = pairing.new_code(storage)
+    paired = endpoint.pair({"code": code, "name": "My\x07 phone\u202e" + "y" * 100}, "100.1.1.1")
+    assert paired["name"].startswith("My? phone?y") and len(paired["name"]) == 60
+
+
+def test_sessions_mcp_servers_and_plugins_are_those_of_the_account_asked_for(storage, tmp_path):
+    from ccc import profiles
+    from ccc.transcript import encode_project_dir
+
+    work = tmp_path / "claude-work"
+    profiles.add("work", str(work))
+    folder = tmp_path / "shop"
+    folder.mkdir()
+    sessions = work / "projects" / encode_project_dir(str(folder))
+    sessions.mkdir(parents=True)
+    (sessions / "w1.jsonl").write_text(_transcript_line("user", "at work"))
+    (work / ".claude.json").write_text('{"mcpServers": {"work-db": {"command": "x"}}}')
+    (work / "plugins").mkdir()
+    (work / "plugins" / "installed_plugins.json").write_text('{"plugins": {"tool@market": []}}')
+    (work / "settings.json").write_text('{"enabledPlugins": {"tool@market": true}}')
+    endpoint = api.Api(storage)
+    get = lambda route, **query: endpoint.route("GET", "/api/v1" + route, query, {})[1]  # noqa: E731
+
+    assert [s["session_id"] for s in get("/sessions", path=str(folder), account="work")] == ["w1"]
+    assert get("/sessions", path=str(folder)) == [] == get("/sessions", path=str(folder), account="")
+    assert get("/mcp-servers", path=str(folder), account="work") == ["work-db"]
+    assert get("/mcp-servers", path=str(folder)) == []
+    assert get("/plugins", account="work") == {"installed": ["tool@market"], "enabled": ["tool@market"]}
+    assert get("/plugins") == {"installed": [], "enabled": []}
+    for route in ("/sessions", "/mcp-servers", "/plugins"):
+        with pytest.raises(api.ApiError) as error:
+            get(route, path=str(folder), account="gone")
+        assert error.value.status == 404
+
+
+def test_create_looks_for_the_agent_among_those_of_the_account_it_will_run_under(storage, tmp_path):
+    from ccc import profiles
+
+    work = tmp_path / "claude-work"
+    profiles.add("work", str(work))
+    (work / "agents").mkdir(parents=True)
+    (work / "agents" / "helper.md").write_text("---\nname: helper\ndescription: Helps\n---\n\nYou help.\n")
+    folder = tmp_path / "new"
+    folder.mkdir()
+    endpoint = api.Api(storage)
+    body = {"path": str(folder), "interactive": False, "options": ["agent:helper"]}
+
+    assert storage.get_queue(endpoint.create({**body, "account": "work"})["id"]).profile == "work"
+    with pytest.raises(api.ApiError) as error:
+        endpoint.create({**body, "account": ""})  # the account ccc was started with has no such agent
+    assert error.value.status == 400
+    profiles.set_default("work")
+    assert storage.get_queue(endpoint.create(body)["id"]).profile == "work"  # left out: the default account's agents
+

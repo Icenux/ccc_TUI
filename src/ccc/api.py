@@ -51,6 +51,7 @@ GET  /api/v1/launch-presets               New conversation presets and the last 
 GET  /api/v1/sessions?path=               Claude Code sessions of a folder (to resume one)
 GET  /api/v1/mcp-servers?path=            names of the MCP servers configured for a folder (to choose from)
 GET  /api/v1/plugins                      installed Claude Code plugins and which ones are on by default
+                                          (these three and /agents take ?account=: the Claude account asked about)
 GET  /api/v1/agents?path=                 Claude Code subagents (.claude/agents of the folder, ~/.claude/agents); create, change, remove
                                           and the templates: see ccc.api_subagents
 GET  /api/v1/conversations/{id}/subagents[/{agent}]  what the conversation's subagents did (runs, steps, tokens): see
@@ -85,7 +86,7 @@ from ccc.api_notes import NoteEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
 from ccc.api_subagents import SubagentEndpoints
 from ccc import api_audit, api_scope
-from ccc.api_common import ApiError, int_of, iso, route, text_of
+from ccc.api_common import ApiError, account_of, ids_of, int_of, iso, route, text_of
 from ccc.api_views import ViewEndpoints
 from ccc.heartbeat import daemon_alive
 from ccc.i18n import _
@@ -105,6 +106,8 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8737
 MAX_BODY = 1024 * 1024
 MESSAGES_LIMIT = 200
+MESSAGES_MAX = 1000  # however many are asked for (the app asks for 100)
+DEVICE_NAME_LENGTH = 60
 EVENTS_POLL_SECONDS = 1.0
 EVENTS_KEEPALIVE_SECONDS = 15.0
 EVENTS_TOUCH_SECONDS = 30.0  # while the connection is open the device is "seen" this often
@@ -168,6 +171,12 @@ def authenticate(storage: Storage, given: str) -> Device | None:
 
 def token_valid(storage: Storage, given: str) -> bool:
     return authenticate(storage, given) is not None
+
+
+def _device_name(text: str) -> str:
+    """A device's name as it is kept: it comes from the phone and is shown in the TUI, the terminal
+    (`ccc api devices`) and notifications — printable and short (api_audit.clean), as in the log."""
+    return api_audit.clean(text.strip(), DEVICE_NAME_LENGTH).strip()
 
 
 GIT_SECONDS = 15.0
@@ -234,9 +243,9 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/waiting", lambda ids, q, b: self.waiting()),
             ok(r"/usage", lambda ids, q, b: self.usage(q.get("account"))),
             ok(r"/projects", lambda ids, q, b: self.projects()),
-            ok(r"/sessions", lambda ids, q, b: self.sessions(q.get("path", ""))),
-            ok(r"/mcp-servers", lambda ids, q, b: self.mcp_servers(q.get("path", ""))),
-            ok(r"/plugins", lambda ids, q, b: self.plugins()),
+            ok(r"/sessions", lambda ids, q, b: self.sessions(q.get("path", ""), q.get("account"))),
+            ok(r"/mcp-servers", lambda ids, q, b: self.mcp_servers(q.get("path", ""), q.get("account"))),
+            ok(r"/plugins", lambda ids, q, b: self.plugins(q.get("account"))),
             ok(r"/launch-options", lambda ids, q, b: self.launch_options()),
             ok(r"/accounts", lambda ids, q, b: self.accounts()),
             ok(r"/accounts/statusline", lambda ids, q, b: self.connect_statusline(b), "POST"),
@@ -256,7 +265,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         for route_method, pattern, status, handler in self._routes:
             match = pattern.fullmatch(rest)
             if match and route_method == method:
-                return status, handler([int(g) if g.isdigit() else g for g in match.groups()], query, body)
+                ids = ids_of(match)
+                if ids is None:
+                    break
+                return status, handler(ids, query, body)
         raise ApiError(HTTPStatus.NOT_FOUND, _("Not found."))
 
     # --- endpoints ------------------------------------------------------------
@@ -296,7 +308,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         """A phone that scanned the QR: its code for a device of its own."""
         from ccc import pairing
 
-        name = text_of(body, "name").strip()[:60] or _("Phone")
+        name = _device_name(text_of(body, "name")) or _("Phone")
         paired = pairing.redeem(self.storage, text_of(body, "code").strip(), name)
         if paired is None:
             raise ApiError(HTTPStatus.UNAUTHORIZED, _("The pairing code is wrong, used or has run out."))
@@ -305,7 +317,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         return {"token": token, "device_id": device.id, "name": device.name, "version": updates.running_version()}
 
     def rename_device(self, device_id: int, body: dict) -> dict:
-        name = text_of(body, "name").strip()
+        name = _device_name(text_of(body, "name"))
         if not name:
             raise ApiError(HTTPStatus.BAD_REQUEST, _("The device needs a name."))
         if not self.storage.rename_device(device_id, name):
@@ -456,8 +468,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         events = self._events(self._queue(queue_id).session_id)
         start = after + 1 if after is not None else 0
         end = before if before is not None else len(events)
-        start, end = max(start, 0), min(end, len(events))
-        start = max(start, end - max(limit, 1))
+        # A negative or too large number is the nearest end (a negative `end` would count from the back).
+        end = max(0, min(end, len(events)))
+        start = min(max(start, 0), end)
+        start = max(start, end - max(1, min(limit, MESSAGES_MAX)))
         return {
             "total": len(events),
             "messages": [
@@ -552,13 +566,15 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
     def edit_task(self, item_id: int, body: dict) -> dict:
         """{"text"} and / or {"when"} of a task that hasn't started."""
         item = self._pending_item(item_id)
-        if "text" in body:
-            text = text_of(body, "text").strip()
-            if not text:
-                raise ApiError(HTTPStatus.BAD_REQUEST, _("The task is empty."))
+        # Both checked before either is written: a bad `when` must not leave the new text behind its 400.
+        text = text_of(body, "text").strip() if "text" in body else None
+        if text == "":
+            raise ApiError(HTTPStatus.BAD_REQUEST, _("The task is empty."))
+        when = self._when(body, item.queue_id) if "when" in body else None
+        if text is not None:
             self.storage.update_item_text(item.id, text)
         if "when" in body:
-            self.storage.update_item_schedule(item.id, self._when(body, item.queue_id))
+            self.storage.update_item_schedule(item.id, when)
         return self.tasks(item.queue_id)
 
     def remove_task(self, item_id: int) -> dict:
@@ -721,9 +737,14 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             raise ApiError(HTTPStatus.NOT_FOUND, _("No such approval."))
         if request.status != "pending":
             raise ApiError(HTTPStatus.CONFLICT, _("This approval has already been decided."))
+        # Decided first (the storage writes only while it still waits), then read back: of two answers at
+        # once one wins, and the other must neither report its own nor leave an "always" behind a denial.
+        self.storage.decide_permission_request(request.id, allow=decision != "deny")
+        decided = self.storage.get_permission_request(request.id)
+        if decided is None or decided.status != ("denied" if decision == "deny" else "allowed"):
+            raise ApiError(HTTPStatus.CONFLICT, _("This approval has already been decided."))
         if decision == "always":
             self.storage.always_allow_tool(request.queue_id, request.tool_name)
-        self.storage.decide_permission_request(request.id, allow=decision != "deny")
         return {"id": request.id, "decision": decision}
 
     def usage(self, account: str | None = None) -> dict | None:
@@ -763,10 +784,12 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
     def projects(self) -> list[str]:
         return self.storage.recent_project_paths()
 
-    def sessions(self, path: str) -> list[dict]:
-        """Claude Code sessions recorded in a folder, newest first (to resume one)."""
+    def sessions(self, path: str, account: str | None = None) -> list[dict]:
+        """Claude Code sessions recorded in a folder, newest first (to resume one) — those of `account`
+        (api_common.account_of), as each account keeps its own."""
         from ccc.transcript import list_sessions_for_directory
 
+        profile = account_of(account)
         if not path.strip():
             return []
         folder = api_scope.check_folder(self.storage, path)
@@ -775,18 +798,20 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         return [
             {"session_id": s.session_id, "modified": iso(s.modified), "first_prompt": s.first_prompt,
              "messages": s.message_count}
-            for s in list_sessions_for_directory(folder)
+            for s in list_sessions_for_directory(folder, profile=profile)
         ]
 
-    def mcp_servers(self, path: str) -> list[str]:
+    def mcp_servers(self, path: str, account: str | None = None) -> list[str]:
         """Names (never the definitions — they can hold tokens) of the MCP
-        servers Claude Code would load in a folder."""
-        return mcp_servers.names(api_scope.check_folder(self.storage, path)) if path.strip() else []
+        servers Claude Code would load in a folder, under `account`."""
+        profile = account_of(account)
+        return mcp_servers.names(api_scope.check_folder(self.storage, path), profile) if path.strip() else []
 
-    def plugins(self) -> dict:
+    def plugins(self, account: str | None = None) -> dict:
         """Ids of the installed Claude Code plugins and the ones the user has
-        switched on (what a conversation inherits unless it picks its own)."""
-        return {"installed": plugins.installed(), "enabled": plugins.enabled_by_default()}
+        switched on (what a conversation inherits unless it picks its own), in `account`'s Claude Code."""
+        profile = account_of(account)
+        return {"installed": plugins.installed(profile), "enabled": plugins.enabled_by_default(profile)}
 
     def launch_presets(self) -> dict:
         """The New conversation window's presets and the last choice."""
@@ -876,13 +901,14 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         folder = api_scope.check_folder(self.storage, path.strip())
         selection = self._selection(body.get("options"))
         api_scope.check_selection(self.storage, selection)
-        for name in launch_options.agent_names(selection):
-            if agents.find(name, folder) is None:
-                raise ApiError(HTTPStatus.BAD_REQUEST, _("There is no agent “{name}” for this folder.").format(name=name))
         # The account (GET /accounts): left out = the default one, "" = the one ccc was started with.
         account = body.get("account")
         if account is not None and not isinstance(account, str):
             raise ApiError(HTTPStatus.BAD_REQUEST, _("account must be a text."))
+        for name in launch_options.agent_names(selection):
+            # Among the agents of the account the conversation will run under: each has its own ~/.claude/agents.
+            if agents.find(name, folder, profiles.for_new_conversation(account)) is None:
+                raise ApiError(HTTPStatus.BAD_REQUEST, _("There is no agent “{name}” for this folder.").format(name=name))
         try:
             queue = start_conversation(
                 self.storage, folder, selection,
@@ -901,7 +927,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                                              bool(body.get("remote_control", False))))
         prompt = body.get("prompt")
         if isinstance(prompt, str) and prompt.strip():
-            send_message(self.storage, queue.id, prompt)
+            try:
+                send_message(self.storage, queue.id, prompt)
+            except ArchivedConversationError as exc:  # a resumed session whose conversation is in the Archive
+                raise ApiError(HTTPStatus.CONFLICT, str(exc)) from exc
         return self.conversation(queue.id)
 
     def _selection(self, options) -> frozenset[str]:
@@ -935,7 +964,11 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         """What the app shows of each conversation; a difference between
         two snapshots is a change to tell it about."""
         unseen = self.storage.unseen_queue_ids()
-        waiting = self.storage.queues_waiting_for_approval()
+        # Each conversation's waiting approvals as (how many, the newest id): a second one arriving while the
+        # first still waits, or one answered and another asked in between, is a change too.
+        waiting: dict[int, tuple[int, int]] = {}
+        for request in self.storage.pending_permission_requests_all():  # oldest first
+            waiting[request.queue_id] = (waiting.get(request.queue_id, (0, 0))[0] + 1, request.id)
         own = self.storage.conversation_groups()
         result = {}
         for q in self.storage.list_queues():
@@ -946,7 +979,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                 size = 0
             result[q.id] = (
                 q.name, q.status.value, q.archived, q.paused, q.last_error, own.get(q.id),
-                self.storage.count_pending_items(q.id), q.id in waiting, q.id in unseen, size, q.live_busy,
+                self.storage.count_pending_items(q.id), waiting.get(q.id), q.id in unseen, size, q.live_busy,
                 q.context_percent, q.context_tokens, q.context_window, q.context_model,
             )
         # Not a conversation: a new ccc version (updates) — told to the app as "update".

@@ -1,5 +1,5 @@
 """Claude Code subagents over the HTTP API (ccc.api_subagents): reading, creating, changing, removing,
-the templates and the wizard's prompt — and what an admin device may and may not reach."""
+the templates and the wizard's prompt — and what a device may and may not reach."""
 
 import pytest
 
@@ -255,3 +255,33 @@ def test_the_list_says_why_a_file_is_skipped_in_the_requests_language(world):
         assert call(world, "GET", "/agents", {"path": str(world.project)})[1][0]["problem"] == "chybí popis"
     finally:
         i18n.set_language("en")
+
+
+def test_a_name_of_digits_with_leading_zeros_is_still_that_name(world):
+    call(world, "POST", "/agents", body={"scope": "user", "name": "007", "description": "d", "tools": None, "prompt": "p"})
+    assert call(world, "GET", "/agents/user/007")[1]["name"] == "007"
+    assert error_of(world, "GET", "/agents/user/7").status == 404
+    assert call(world, "DELETE", "/agents/user/007")[1] == {"removed": "007"}
+
+
+def test_the_account_says_whose_own_agents_are_meant(world):
+    from ccc import profiles
+
+    work = world.tmp / "claude-work"
+    profiles.add("work", str(work))
+    put(world.home / "agents", "mine.md", GOOD.replace("reviewer", "mine"))
+    body = {"scope": "user", "name": "works", "description": "d", "tools": None, "prompt": "p", "account": "work"}
+
+    assert call(world, "POST", "/agents", body=body)[0] == 201
+    assert (work / "agents" / "works.md").exists() and not (world.home / "agents" / "works.md").exists()
+    names = lambda query: [a["name"] for a in call(world, "GET", "/agents", query)[1]]  # noqa: E731
+    assert names({"account": "work"}) == ["works"]
+    assert names({}) == names({"account": ""}) == ["mine"]  # left out or empty: the account ccc was started with
+    assert call(world, "GET", "/agents/user/works", {"account": "work"})[1]["prompt"].strip() == "p"
+    assert error_of(world, "GET", "/agents/user/works").status == 404
+    assert error_of(world, "GET", "/agents", {"account": "gone"}).status == 404
+    assert call(world, "DELETE", "/agents/user/works", {"account": "work"})[1] == {"removed": "works"}
+
+
+def test_the_wizard_refuses_an_access_that_is_no_text(world):
+    assert error_of(world, "POST", "/agents/prompt", body={"description": "d", "access": ["read"]}).status == 400

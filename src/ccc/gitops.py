@@ -44,8 +44,12 @@ _HARDENING = [
 # config) blocks the daemon from running further git in that repo.
 _SAFE_KEY_PATTERNS = [re.compile(p) for p in (
     r"core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath)",
-    r"remote\.[^.]+\.(url|fetch|pushurl|tagopt|prune)",
-    r"branch\.[^.]+\.(remote|merge|rebase|pushremote)",
+    # The name in the middle may hold dots (branch.release-1.2.merge): git
+    # takes the section up to the first dot and the variable after the last.
+    # gh-* and vscode-merge-base are notes GitHub CLI and VS Code keep; git
+    # itself doesn't know them.
+    r"remote\..+\.(url|fetch|pushurl|tagopt|prune|gh-resolved)",
+    r"branch\..+\.(remote|merge|rebase|pushremote|gh-merge-base|vscode-merge-base)",
     r"user\.(name|email)",
     r"init\.defaultbranch",
     r"pull\.(rebase|ff)",
@@ -70,7 +74,8 @@ def _config_entries(raw: str) -> list[tuple[str, str]]:
 def _git(cwd: str, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["git", *_HARDENING, "-C", cwd, *args],
-        capture_output=True, text=True, timeout=30,
+        # A diff or a file name needn't be UTF-8: never fail on decoding it.
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_PAGER": "cat"},
     )
 
@@ -104,9 +109,24 @@ class CommitOutcome:
 
 def _local_config(cwd: str) -> str | None:
     """The repo-local config (reading runs nothing; --no-includes so include
-    lines are seen, not followed). None when it can't be read."""
+    lines are seen, not followed), with this work tree's own config.worktree
+    after it when the repo turns that on — git reads both, so both are
+    checked and fingerprinted. None when it can't be read."""
     result = _git(cwd, "config", "--local", "--list", "--null", "--no-includes")
-    return result.stdout if result.returncode == 0 else None
+    if result.returncode != 0:
+        return None
+    config = result.stdout
+    if any(key == "extensions.worktreeconfig" for key, _value in _config_entries(config)):
+        where = _git(cwd, "rev-parse", "--git-path", "config.worktree").stdout.strip()
+        if not where:
+            return None
+        # No such file: nothing to read (git config --list fails on that).
+        if os.path.lexists(where if os.path.isabs(where) else os.path.join(cwd, where)):
+            worktree = _git(cwd, "config", "--worktree", "--list", "--null", "--no-includes")
+            if worktree.returncode != 0:
+                return None
+            config += worktree.stdout
+    return config
 
 
 def _config_problem(config: str | None) -> str | None:
@@ -126,6 +146,20 @@ def snapshot(cwd: str) -> Snapshot | None:
         return None
     if inside.returncode != 0 or inside.stdout.strip() != "true":
         return None
+    try:
+        return _snapshot(cwd)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        # Git stopped answering half-way: nothing is known, so nothing is committed.
+        return Snapshot("", False, False, blocked=_git_failure(error))
+
+
+def _git_failure(error: Exception) -> str:
+    if isinstance(error, subprocess.TimeoutExpired):
+        return _("git didn't answer in time")
+    return _("git couldn't run ({error})").format(error=getattr(error, "strerror", None) or type(error).__name__)
+
+
+def _snapshot(cwd: str) -> Snapshot:
     config = _local_config(cwd)
     problem = _config_problem(config)
     if problem:
@@ -145,6 +179,15 @@ def snapshot(cwd: str) -> Snapshot | None:
 def commit_task(cwd: str, before: Snapshot, task_text: str, conversation: str) -> CommitOutcome:
     if before.blocked:
         return CommitOutcome(None, _("not committed: {reason}").format(reason=before.blocked))
+    try:
+        return _commit_task(cwd, before, task_text, conversation)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        # The task itself went well: git failing afterwards is a note, not the task's failure.
+        logger.warning("auto-commit failed in %s (%s)", cwd, type(error).__name__)
+        return CommitOutcome(None, _("not committed: {reason}").format(reason=_git_failure(error)))
+
+
+def _commit_task(cwd: str, before: Snapshot, task_text: str, conversation: str) -> CommitOutcome:
     config = _local_config(cwd)
     if config is None or config != before.config_fingerprint:
         return CommitOutcome(None, _("not committed: the repo's git config changed during the task"))
@@ -212,11 +255,16 @@ def create_worktree(path: str, name: str) -> str:
     top = work_tree_root(path)
     if top is None:
         raise ValueError(_("A worktree needs a git repository — {path} isn't in one.").format(path=path))
-    # The checkout must not run anything: besides the repo-local config,
-    # the per-worktree one (config.worktree) could set a filter program.
-    worktree_config = _git(top, "config", "--worktree", "--list", "--null", "--no-includes")
-    problem = _config_problem(_local_config(top)) or (
-        _config_problem(worktree_config.stdout) if worktree_config.returncode == 0 else None)
+    try:
+        return _create_worktree(top, name)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ValueError(_("No worktree: {reason}.").format(reason=_git_failure(error))) from error
+
+
+def _create_worktree(top: str, name: str) -> str:
+    # The checkout must not run anything (_local_config covers the
+    # per-worktree config too, which could set a filter program).
+    problem = _config_problem(_local_config(top))
     if problem:
         raise ValueError(_("No worktree: {reason}.").format(reason=problem))
     base = _SLUG.sub("-", name.lower()).strip("-.")[:40] or "conversation"
@@ -225,25 +273,38 @@ def create_worktree(path: str, name: str) -> str:
             top, "rev-parse", "--verify", "--quiet", f"refs/heads/worktree-{slug}").returncode == 0:
         n += 1
         slug = f"{base}-{n}"
-    exclude = _git(top, "rev-parse", "--git-path", "info/exclude").stdout.strip()
-    if exclude:
-        exclude_path = Path(exclude) if Path(exclude).is_absolute() else Path(top) / exclude
-        lines = exclude_path.read_text().splitlines() if exclude_path.exists() else []
-        if f"/{WORKTREES_DIR.as_posix()}/" not in lines:
-            exclude_path.parent.mkdir(parents=True, exist_ok=True)
-            with exclude_path.open("a") as handle:
-                handle.write(f"/{WORKTREES_DIR.as_posix()}/\n")
     target = _safe_worktree_dir(top) / slug
     added = _git(top, "worktree", "add", "-q", "-b", f"worktree-{slug}", str(target), "HEAD")
     if added.returncode != 0:
         raise ValueError(_("No worktree: {error}").format(error=added.stderr.strip()[:300]))
+    # From here on the worktree exists: what follows never fails it.
+    try:
+        _exclude_worktrees(top)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        logger.warning("Leaving %s out of git status failed (%s)", WORKTREES_DIR, type(exc).__name__)
     try:
         copied = copy_worktree_include(top, str(target))
         if copied:
             logger.info("Copied %d file(s) listed in %s into the new worktree", copied, WORKTREE_INCLUDE)
-    except OSError as exc:  # never fails the worktree itself
+    except (OSError, subprocess.TimeoutExpired) as exc:
         logger.warning("Copying %s files failed (%s)", WORKTREE_INCLUDE, type(exc).__name__)
     return str(target)
+
+
+def _exclude_worktrees(top: str) -> None:
+    """Add /.claude/worktrees/ to the repo's .git/info/exclude, once."""
+    exclude = _git(top, "rev-parse", "--git-path", "info/exclude").stdout.strip()
+    if not exclude:
+        return
+    path = Path(exclude) if Path(exclude).is_absolute() else Path(top) / exclude
+    pattern = f"/{WORKTREES_DIR.as_posix()}/"
+    text = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+    if pattern in text.splitlines():
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        # A last line without its newline would swallow the pattern.
+        handle.write(("\n" if text and not text.endswith("\n") else "") + pattern + "\n")
 
 
 WORKTREE_INCLUDE = ".worktreeinclude"
@@ -269,7 +330,8 @@ def worktree_include_files(top: str) -> list[str]:
         return []
     ignored = subprocess.run(
         ["git", *_HARDENING, "-C", top, "check-ignore", "-z", "--stdin"],
-        input="\x00".join(paths) + "\x00", capture_output=True, text=True, timeout=30,
+        input="\x00".join(paths) + "\x00", capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=30,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
     )
     return sorted(p for p in ignored.stdout.split("\x00") if p)[:INCLUDE_MAX_FILES]
@@ -485,9 +547,13 @@ def review_diff(cwd: str, commits: list[str]) -> str | None:
     uncommitted changes and the names of new files. None when cwd isn't a
     git work tree or its config isn't safe to run git with."""
     try:
-        inside = _git(cwd, "rev-parse", "--is-inside-work-tree")
+        return _review_diff(cwd, commits)
     except (OSError, subprocess.TimeoutExpired):
         return None
+
+
+def _review_diff(cwd: str, commits: list[str]) -> str | None:
+    inside = _git(cwd, "rev-parse", "--is-inside-work-tree")
     if inside.returncode != 0 or inside.stdout.strip() != "true" or _config_problem(_local_config(cwd)):
         return None
     commits = [c for c in commits if _COMMIT.match(c)]

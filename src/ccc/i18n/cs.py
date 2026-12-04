@@ -692,6 +692,8 @@ CS: dict[str, str] = {
     "repo git config has '{key}', which ccc doesn't run git with":
         "git config repozitáře obsahuje '{key}', se kterým ccc git nespouští",
     "not committed: {reason}": "necommitnuto: {reason}",
+    "git didn't answer in time": "git včas neodpověděl",
+    "git couldn't run ({error})": "git se nepodařilo spustit ({error})",
     "not committed: the repo's git config changed during the task":
         "necommitnuto: git config repozitáře se během úkolu změnil",
     "not committed: there were uncommitted changes before the task":

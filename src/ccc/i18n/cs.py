@@ -197,6 +197,7 @@ CS: dict[str, str] = {
     # --- Tasks --------------------------------------------------------------------
     "New task": "Nový úkol",
     "Edit task": "Upravit úkol",
+    "The task has started meanwhile — it can't be changed any more.": "Úkol se mezitím spustil — už ho nejde změnit.",
     "Run at (empty = as soon as possible; HH:MM · YYYY-MM-DD HH:MM · reset)":
         "Spustit v (prázdné = co nejdřív; HH:MM · RRRR-MM-DD HH:MM · reset)",
     "as soon as possible": "co nejdřív",

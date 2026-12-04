@@ -33,7 +33,7 @@ MESSAGE_KINDS = ("human", "assistant_text")
 ALL_KINDS = (*MESSAGE_KINDS, "tool_call", "tool_result")
 
 
-def _events(storage: Storage, queue) -> list[TranscriptEvent]:
+def _events(queue) -> list[TranscriptEvent]:
     path = find_transcript_path(queue.session_id)
     if path is None:
         return []
@@ -64,7 +64,7 @@ def search_conversations(storage: Storage, query: str, limit: int = MAX_HITS, wh
     for queue in storage.list_queues():
         if (where == ACTIVE and queue.archived) or (where == ARCHIVED and not queue.archived):
             continue
-        for event in _events(storage, queue):
+        for event in _events(queue):
             if event.kind not in kinds:
                 continue
             match = pattern.search(event.text)
@@ -86,7 +86,7 @@ def markdown_export(storage: Storage, queue_id: int) -> tuple[str, str]:
     export is something you share; see ccc.redact."""
     queue = storage.get_queue(queue_id)
     lines = [f"# {queue.name}", "", f"`{queue.project_path}` · session `{queue.session_id}`", ""]
-    for event in _events(storage, queue):
+    for event in _events(queue):
         when = event.timestamp.astimezone().strftime("%Y-%m-%d %H:%M")
         if event.kind == "human":
             lines += [f"## **You** · {when}", "", event.text, ""]

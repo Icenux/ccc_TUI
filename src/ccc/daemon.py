@@ -7,7 +7,6 @@ import time
 from datetime import date
 
 from ccc import i18n, watch
-from ccc.i18n import _
 from ccc.backup import daily_backup, default_backup_dir
 from ccc.heartbeat import HEARTBEAT_SECONDS, beat
 from ccc.notify import CAT_UPDATES, Notifier

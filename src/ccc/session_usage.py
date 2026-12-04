@@ -19,7 +19,6 @@ from datetime import datetime
 from pathlib import Path
 
 from ccc import transcript
-from ccc.models import DeliveryMode
 
 logger = logging.getLogger(__name__)
 

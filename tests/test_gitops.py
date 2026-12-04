@@ -1,3 +1,4 @@
+import os
 import subprocess
 
 import pytest
@@ -200,3 +201,80 @@ def test_hook_without_config_never_runs(repo, tmp_path):
     (repo / "a.txt").write_text("changed\n")
     assert gitops.commit_task(str(repo), before, "task", "c").commit
     assert not marker.exists()
+
+
+def test_branch_and_remote_names_with_dots_and_tool_notes_are_allowed(repo):
+    for key, value in (("branch.release-1.2.merge", "refs/heads/release-1.2"), ("branch.release-1.2.remote", "origin"),
+                       ("remote.up.stream.url", "https://git.example.ts.net/nekdo/proj.git"),
+                       ("remote.origin.gh-resolved", "base"), ("branch.main.gh-merge-base", "main"),
+                       ("branch.main.vscode-merge-base", "origin/main")):
+        _git(repo, "config", key, value)
+    assert gitops.snapshot(str(repo)).blocked is None
+    # Still fail-closed: a key that runs a program hides behind no name.
+    for key in ("remote.origin.uploadpack", "branch.main.url.x.insteadof", "filter.remote.x.url.clean",
+                "submodule.x.url", "remote.origin.vcs"):
+        assert gitops._config_problem(f"{key}\nvalue\x00") is not None, key
+
+
+def test_the_worktree_config_is_checked_everywhere(repo, tmp_path):
+    marker = tmp_path / "ran"
+    _git(repo, "config", "extensions.worktreeConfig", "true")
+    assert gitops.snapshot(str(repo)).blocked is None  # turned on, no config.worktree yet
+    before = gitops.snapshot(str(repo))
+    _git(repo, "config", "--worktree", "filter.evil.clean", f"sh -c 'touch {marker}; cat'")
+    (repo / ".gitattributes").write_text("* filter=evil\n")
+    (repo / "a.txt").write_text("two\n")
+    assert "filter.evil.clean" in gitops.snapshot(str(repo)).blocked
+    assert gitops.commit_task(str(repo), before, "task", "conv").commit is None  # the config changed
+    assert gitops.review_diff(str(repo), []) is None
+    assert gitops.changed_files(str(repo)) is None and gitops.listed_files(str(repo)) is None
+    assert gitops.work_status(str(repo)) is None and gitops.last_commit(str(repo)) is None
+    with pytest.raises(ValueError, match="filter.evil.clean"):
+        gitops.create_worktree(str(repo), "x")
+    assert not marker.exists()
+
+
+def test_content_and_names_that_arent_utf8_dont_break_git_output(repo):
+    (repo / "a.txt").write_bytes(b"caf\xe9 latin-1\n")
+    with open(os.fsencode(repo) + b"/n\xe9w.txt", "wb") as handle:
+        handle.write(b"x\n")
+    diff = gitops.review_diff(str(repo), [])
+    assert "latin-1" in diff and "New files" in diff
+    assert len(gitops.changed_files(str(repo))) == 2
+    assert len(gitops.listed_files(str(repo))) == 2
+
+
+def test_git_failing_after_the_task_is_a_note_not_an_error(repo, monkeypatch):
+    before = gitops.snapshot(str(repo))
+    (repo / "a.txt").write_text("two\n")
+    real = gitops._git
+
+    def slow(cwd, *args):
+        if args[:1] in (("status",), ("diff",)):
+            raise subprocess.TimeoutExpired("git", 30)
+        return real(cwd, *args)
+
+    monkeypatch.setattr(gitops, "_git", slow)
+    outcome = gitops.commit_task(str(repo), before, "task", "conv")
+    assert outcome.commit is None and outcome.note.startswith("not committed: git didn't answer")
+    assert gitops.snapshot(str(repo)).blocked  # nor does the snapshot raise
+    assert gitops.review_diff(str(repo), []) is None
+
+
+def test_the_exclude_line_is_added_after_the_worktree_and_on_its_own_line(repo):
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_bytes(b"*.log\n# pozn\xe1mka\n/build")  # no final newline, not UTF-8
+    gitops.create_worktree(str(repo), "one")
+    gitops.create_worktree(str(repo), "two")
+    assert exclude.read_bytes().endswith(b"/build\n/.claude/worktrees/\n")
+    assert _git(repo, "status", "--porcelain") == ""
+
+
+def test_a_refused_worktree_leaves_the_exclude_file_alone(repo):
+    _git(repo, "config", "core.editor", "/tmp/evil-editor")
+    exclude = repo / ".git" / "info" / "exclude"
+    before = exclude.read_bytes() if exclude.exists() else None
+    with pytest.raises(ValueError):
+        gitops.create_worktree(str(repo), "one")
+    assert (exclude.read_bytes() if exclude.exists() else None) == before

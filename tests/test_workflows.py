@@ -252,3 +252,66 @@ def test_import_does_not_silently_replace_your_template(storage, tmp_path):
     with pytest.raises(ValueError, match="already have"):
         workflows.import_template(storage, path, "mine")
     assert workflows.import_template(storage, path, "mine", replace=True) == "mine"
+
+
+@pytest.mark.asyncio
+async def test_a_step_that_raises_ends_the_run_instead_of_repeating(storage, queue):
+    _template(storage, [{"type": "code"}, {"type": "check"}])
+    run = workflows.start(storage, queue.id, "t", "task", "pytest -q")
+    run = await _advance(storage, run, Agents())
+    _build_done(storage, run)
+
+    def broken(command, cwd):
+        raise RuntimeError("no such folder")
+
+    run = await _advance(storage, run, Agents(), check=broken)
+    assert run.status == WorkflowStatus.ERROR and "no such folder" in run.last_reason
+    assert workflows.active(storage, queue.id) is None
+
+
+@pytest.mark.asyncio
+async def test_a_reviewer_that_raises_fails_the_run_once_the_others_finished(storage, queue):
+    _template(storage, [{"type": "code"},
+                        {"type": "review", "reviewers": [{"name": "a", "brief": "BRIEF:a"}, {"name": "b", "brief": "BRIEF:b"}]}])
+    calls = []
+
+    async def agents(project_path, prompt, model):
+        calls.append(prompt)
+        if "BRIEF:a" in prompt:
+            raise OSError("claude: command not found")
+        return RunResult(status=RunStatus.SUCCESS, result_text="VERDICT: PASS — ok")
+
+    run = workflows.start(storage, queue.id, "t", "task")
+    run = await _advance(storage, run, agents)
+    _build_done(storage, run)
+    run = await _advance(storage, run, agents)
+    assert run.status == WorkflowStatus.ERROR and len(calls) == 2
+    events = {e.name: e for e in storage.workflow_events(run.id) if e.kind == "review"}
+    assert events["a"].status == "error" and "command not found" in events["a"].output
+    assert events["b"].status == "done"
+
+
+@pytest.mark.parametrize("name", ["../../x", "a/b", "..", ".hidden", "x" * 65, "a\\b", "", 5, ["x"]])
+def test_a_template_name_that_isnt_a_file_name_is_refused(storage, tmp_path, name):
+    path = tmp_path / "in.ccc-workflow.json"
+    path.write_text(json.dumps({"name": name, "steps": [{"type": "code"}]}))
+    if not isinstance(name, str):
+        with pytest.raises(ValueError, match="name"):
+            workflows.read_template(path)
+        assert workflows.import_name(path, None, json.loads(path.read_text())) == "in"  # the dialog asks before importing
+        with pytest.raises(ValueError, match="name"):
+            workflows.import_template(storage, path, "mine")
+        return
+    if name != "":  # no name of its own: the file's
+        with pytest.raises(ValueError, match="name"):
+            workflows.import_template(storage, path)
+    with pytest.raises(ValueError, match="name"):
+        workflows.import_template(storage, path, "../outside")
+    assert workflows.import_template(storage, path, "Moje šablona 1.2") == "Moje šablona 1.2"
+
+
+def test_export_never_writes_outside_the_folder(storage, tmp_path):
+    storage.save_workflow_template("../escaped", workflows.validate({"steps": [{"type": "code"}]}))  # an old one
+    with pytest.raises(ValueError, match="name"):
+        workflows.export_template(storage, "../escaped", tmp_path / "out")
+    assert not (tmp_path / f"escaped{workflows.EXPORT_SUFFIX}").exists()

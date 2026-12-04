@@ -37,6 +37,8 @@ from ccc.i18n import N_, _
 DEFAULT = ""  # the profile of conversations that name none
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+# A variable of a command profile: its name is written into a file the shell sources (_env_file).
+ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 
 # Credentials from the environment outrank a signed-in profile in Claude
 # Code's order (an API key, a bearer token, a long-lived OAuth token), so a
@@ -196,7 +198,7 @@ def default_name() -> str:
 def set_default(name: str | None) -> None:
     """Make a listed profile the default of new conversations; "" or None
     clears it. Conversations that exist keep their account."""
-    name = (name or "").strip()
+    name = (name or "").strip().lower()  # as add() stores it
     profiles = _read()
     if name and name not in profiles:
         raise ProfileError(_("No account '{name}'.").format(name=name))
@@ -231,9 +233,11 @@ def _env_values(profile: Profile) -> dict[str, str]:
 def fill(template: str, values: dict[str, str]) -> str:
     """Replace the known {placeholders} and nothing else, so braces that
     belong to the user's command (JSON, shell) stay as they are."""
-    for placeholder, value in values.items():
-        template = template.replace(placeholder, value)
-    return template
+    if not values:
+        return template
+    # One pass: a "{model}" inside an inserted value (the prompt) is text, not a placeholder.
+    return re.sub("|".join(re.escape(placeholder) for placeholder in values),
+                  lambda match: values[match.group(0)], template)
 
 
 def command_env(profile: Profile) -> dict[str, str]:
@@ -261,7 +265,9 @@ def _env_file(profile: Profile) -> Path:
     it. Rewritten on every start, so it always matches the profile."""
     path = _registry_path().parent / f"env-{profile.name}"
     path.parent.mkdir(parents=True, exist_ok=True)
-    body = "".join(f"export {name}={shlex.quote(value)}\n" for name, value in command_env(profile).items())
+    # The shell sources this file: a name that isn't a variable's would be run as code.
+    body = "".join(f"export {name}={shlex.quote(value)}\n" for name, value in command_env(profile).items()
+                   if ENV_NAME_RE.match(name))
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(body)
@@ -336,6 +342,9 @@ def add_command(
         raise ProfileError(_("The command to run is required."))
     if "{key}" in run + interactive + resume:
         raise ProfileError(_("{key} may only be used in the environment, not in a command line."))
+    for variable in env or {}:
+        if not ENV_NAME_RE.match(variable):
+            raise ProfileError(_("--env must be NAME=VALUE: {item}").format(item=variable))
     path = _registry_path().parent / "agents" / name
     try:
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -354,6 +363,7 @@ def remove(name: str) -> bool:
     """Forget a profile. Its folder (login, history) is left alone; True when
     there was such a profile. When it was the default one, there is no
     default any more."""
+    name = name.strip().lower()  # as add() stores it
     profiles = _read()
     if name not in profiles:
         return False

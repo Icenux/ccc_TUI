@@ -692,6 +692,8 @@ CS: dict[str, str] = {
     "repo git config has '{key}', which ccc doesn't run git with":
         "git config repozitáře obsahuje '{key}', se kterým ccc git nespouští",
     "not committed: {reason}": "necommitnuto: {reason}",
+    "git didn't answer in time": "git včas neodpověděl",
+    "git couldn't run ({error})": "git se nepodařilo spustit ({error})",
     "not committed: the repo's git config changed during the task":
         "necommitnuto: git config repozitáře se během úkolu změnil",
     "not committed: there were uncommitted changes before the task":
@@ -1215,6 +1217,7 @@ CS: dict[str, str] = {
     "the reviewer judges round {n}": "recenzent posuzuje kolo {n}",
     "the same failure twice: {reason}": "dvakrát stejná chyba: {reason}",
     "timed out after {n} min": "vypršel čas po {n} min",
+    "the check couldn't start: {error}": "kontrolu se nepodařilo spustit: {error}",
     "wait until it ends; exit code 0 when the goal is met": "počkat do konce; návratový kód 0, když je cíl splněný",
     "{icon} {name}: goal {status} after {n} round(s) — {reason}": "{icon} {name}: cíl — {status} po {n} kolech — {reason}",
 
@@ -1264,6 +1267,9 @@ CS: dict[str, str] = {
     "Note for the next step (optional)": "Poznámka pro další krok (volitelné)",
     "Nothing changed — there's nothing to review.": "Nic se nezměnilo — není co recenzovat.",
     "Pick a name that isn't one of the built-in templates.": "Zvol název, který nemá žádná vestavěná šablona.",
+    "A template's name has letters, digits, spaces and . _ - (at most 64), starting with a letter or digit.":
+        "Název šablony tvoří písmena, číslice, mezery a . _ - (nejvýš 64), na začátku písmeno nebo číslice.",
+    "a step failed: {error}": "krok selhal: {error}",
     "Plan → approve → build → review": "Plán → schválení → stavba → recenze",
     "Plan → approve → build → two reviews → arbiter": "Plán → schválení → stavba → dvě recenze → rozhodčí",
     "Reject": "Zamítnout",

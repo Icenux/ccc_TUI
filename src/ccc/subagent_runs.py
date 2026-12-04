@@ -193,8 +193,7 @@ def _scan(path: Path, owner: str, called: dict[str, _Called], by_agent: dict[str
                             DONE if result.get("status") in ("completed", None) else ERROR,
                             _text_of(result.get("content")), int(result.get("totalDurationMs") or 0),
                             int(result.get("totalTokens") or 0), int(result.get("totalToolUseCount") or 0))
-                elif block.get("is_error"):
-                    pass  # a call that never started a run (denied, bad arguments): nothing to show
+                # (A result without an agentId: the call never started a run — denied, bad arguments.)
 
 
 def _notified(row: dict, outcomes: dict[str, _Outcome]) -> None:
@@ -206,7 +205,7 @@ def _notified(row: dict, outcomes: dict[str, _Outcome]) -> None:
         if not task:
             continue
         status = _tag(body, "status")
-        digits = lambda name: int(re.sub(r"\D", "", _tag(body, name)) or 0)  # noqa: E731
+        digits = lambda name, body=body: int(re.sub(r"\D", "", _tag(body, name)) or 0)  # noqa: E731
         outcomes[task] = _Outcome(DONE if status == "completed" else ERROR if status else "",
                                   _tag(body, "result"), digits("duration_ms"), digits("subagent_tokens"),
                                   digits("tool_uses"))
@@ -348,7 +347,7 @@ def _read_all(session_id: str, main: Path, now: float | None) -> list[Run]:
         outcome = outcomes.get(run.id)
         if outcome:
             if outcome.status:
-                run.status = outcome.status if run.status != RUNNING or outcome.status != DONE else DONE
+                run.status = outcome.status
             run.duration_ms = run.duration_ms or outcome.duration_ms  # the notification times only the last stretch of a resumed agent
             run.tokens = outcome.tokens or run.tokens
             run.tool_count = outcome.tool_count or run.tool_count

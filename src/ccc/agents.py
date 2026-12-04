@@ -136,6 +136,9 @@ def parse_fields(lines: list[str]) -> dict[str, str | list[str]]:
             if re.fullmatch(r"[>|][+-]?", value):
                 block = []
                 fields[key] = ""
+            elif value.startswith("[") and value.endswith("]"):
+                # A YAML flow list: `tools: [Read, Grep]`.
+                fields[key] = [item for item in (_unquote(part.strip()) for part in value[1:-1].split(",")) if item]
             else:
                 fields[key] = _unquote(value) if value else []
         elif key is not None and line.lstrip().startswith("- ") and isinstance(fields.get(key), list):

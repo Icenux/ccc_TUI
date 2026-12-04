@@ -128,3 +128,16 @@ def test_resolve_flags_hands_over_only_the_chosen_servers(home, tmp_path):
 
 def test_resolve_flags_for_none_is_strict_without_servers(home, tmp_path):
     assert mcp_servers.resolve_flags(["--ccc-mcp="], str(tmp_path)) == ["--strict-mcp-config"]
+
+
+def test_the_config_file_is_private_complete_and_written_once(tmp_path, monkeypatch):
+    import os
+
+    monkeypatch.setenv("CCC_MCP_DIR", str(tmp_path / "cfg"))
+    config = {"mcpServers": {"docs": {"command": "docs-mcp"}}}
+    path = mcp_servers.write_config(config)
+    assert json.loads(Path(path).read_text()) == config
+    assert os.stat(path).st_mode & 0o777 == 0o600
+    assert os.listdir(tmp_path / "cfg") == [os.path.basename(path)]  # no temporary file left
+    stamp = os.stat(path).st_mtime_ns
+    assert mcp_servers.write_config(config) == path and os.stat(path).st_mtime_ns == stamp

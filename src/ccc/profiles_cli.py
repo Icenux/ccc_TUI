@@ -99,7 +99,7 @@ def run(args: argparse.Namespace) -> int:
         env = {}
         for item in args.env:
             variable, separator, value = item.partition("=")
-            if not separator or not variable:
+            if not separator or not profiles.ENV_NAME_RE.match(variable):
                 print(_("--env must be NAME=VALUE: {item}").format(item=item))
                 return 1
             env[variable] = value

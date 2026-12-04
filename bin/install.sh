@@ -17,6 +17,8 @@
 set -euo pipefail
 
 CCC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# The same path as the replacement of `sed "s#…#…#"`: \, & and # mean something there.
+CCC_DIR_SED="$(printf '%s' "$CCC_DIR" | sed 's/[\\&#]/\\&/g')"
 DEFAULT_UNITS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNITS_DIR="$DEFAULT_UNITS_DIR"
 WITH_TUI=1
@@ -69,7 +71,7 @@ if [ "$UNITS_DIR" = "$DEFAULT_UNITS_DIR" ]; then
     done
     mkdir -p "$DATA_HOME/icons/hicolor/scalable/apps"
     cp "$CCC_DIR/assets/icons/ccc.svg" "$DATA_HOME/icons/hicolor/scalable/apps/ccc.svg"
-    sed "s#@CCC_DIR@#$CCC_DIR#g" "$CCC_DIR/deploy/desktop/ccc.desktop" > "$DATA_HOME/applications/ccc.desktop"
+    sed "s#@CCC_DIR@#$CCC_DIR_SED#g" "$CCC_DIR/deploy/desktop/ccc.desktop" > "$DATA_HOME/applications/ccc.desktop"
     say "Wrote the launcher entry $DATA_HOME/applications/ccc.desktop"
 fi
 
@@ -84,7 +86,7 @@ units=(ccc.service)
 [ "$WITH_TUI" = 1 ] && units+=(ccc-tui.service)
 [ "$WITH_API" = 1 ] && units+=(ccc-api.service)
 for unit in "${units[@]}"; do
-    sed "s#@CCC_DIR@#$CCC_DIR#g" "$CCC_DIR/deploy/systemd/$unit" > "$UNITS_DIR/$unit"
+    sed "s#@CCC_DIR@#$CCC_DIR_SED#g" "$CCC_DIR/deploy/systemd/$unit" > "$UNITS_DIR/$unit"
     say "Wrote $UNITS_DIR/$unit"
 done
 

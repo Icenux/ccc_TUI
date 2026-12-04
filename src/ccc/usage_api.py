@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -312,11 +314,21 @@ def get_pro_usage(force_refresh: bool = False, profile: str = "") -> ProUsage | 
     if usage is None:
         return _stale_cached_usage(cache_path)
 
+    _write_cache(cache_path, {"timestamp": time.time(), "data": _usage_to_cache(usage)})
+    return usage
+
+
+def _write_cache(cache_path: Path, cache: dict) -> None:
+    """Written beside the file and moved over it: the daemon, the TUI and the API read this cache while one of
+    them writes it, and a half-written file reads as "no cache" (a needless request, or usage unknown)."""
+    tmp = cache_path.with_name(f"{cache_path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(cache_path, "w") as f:
-            json.dump({"timestamp": time.time(), "data": _usage_to_cache(usage)}, f)
+        with open(tmp, "w") as f:
+            json.dump(cache, f)
+        os.replace(tmp, cache_path)
     except OSError:
-        pass
-
-    return usage
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass

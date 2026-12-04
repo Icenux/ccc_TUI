@@ -42,12 +42,12 @@ def test_tab_completes_to_what_choices_share(tmp_path):
 
 
 def test_tilde_stays_tilde(tmp_path, monkeypatch):
-    (tmp_path / "DEV" / "ccc").mkdir(parents=True)
+    (tmp_path / "projekty" / "web").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(tmp_path))
-    assert fb.completions("~/DEV/c") == ["~/DEV/ccc/"]
-    assert fb.short(tmp_path / "DEV", home=str(tmp_path)) == "~/DEV"
-    assert fb.breadcrumb(tmp_path / "DEV") == "~ / DEV /"
-    assert fb.breadcrumb("/mnt/samsung") == "/ mnt / samsung /"
+    assert fb.completions("~/projekty/w") == ["~/projekty/web/"]
+    assert fb.short(tmp_path / "projekty", home=str(tmp_path)) == "~/projekty"
+    assert fb.breadcrumb(tmp_path / "projekty") == "~ / projekty /"
+    assert fb.breadcrumb("/mnt/disk") == "/ mnt / disk /"
     assert fb.breadcrumb("/") == "/"
 
 

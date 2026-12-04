@@ -57,8 +57,8 @@ class Cron:
     days: frozenset[int]
     months: frozenset[int]
     weekdays: frozenset[int]  # 0 = Sunday … 6 = Saturday
-    any_day: bool  # day of month is *
-    any_weekday: bool  # day of week is *
+    any_day: bool  # day of month starts with * (also */2)
+    any_weekday: bool  # day of week starts with *
 
     @classmethod
     def parse(cls, text: str) -> "Cron":
@@ -71,7 +71,10 @@ class Cron:
         except ValueError:
             raise ValueError(_("“{text}” isn't a cron pattern ccc can read.").format(text=text)) from None
         weekdays = frozenset(d % 7 for d in fields[4])
-        cron = cls(fields[0], fields[1], fields[2], fields[3], weekdays, parts[2] == "*", parts[4] == "*")
+        # As cron itself (vixie, cronie): a field that starts with * — also
+        # */2 — is "any" for the rule "day of month OR day of week".
+        cron = cls(fields[0], fields[1], fields[2], fields[3], weekdays, parts[2].startswith("*"),
+                   parts[4].startswith("*"))
         if cron.next_after(datetime(2000, 1, 1)) is None:
             raise ValueError(_("“{text}” never runs.").format(text=text))
         return cron

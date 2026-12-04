@@ -75,7 +75,7 @@ def visible_folders(path: str | Path, show_hidden: bool = False) -> list[str]:
 
 def completions(typed: str, limit: int = 12) -> list[str]:
     """The folders the typed text can be completed to, as paths in the form
-    the user types them (~ stays ~). "~/projekty/cc" → "~/projekty/ccc_TUI/" …; a
+    the user types them (~ stays ~). "~/projekty/we" → "~/projekty/web/" …; a
     trailing slash lists the folder's own folders. Hidden ones only when the
     last part starts with a dot."""
     if not typed:
@@ -118,7 +118,7 @@ def nearest_existing(text: str, default: str) -> str:
 
 
 def breadcrumb(path: str | Path) -> str:
-    """"~ / DEV /" — where the tree is, shortened with the home folder."""
+    """"~ / projekty /" — where the tree is, shortened with the home folder."""
     text = short(path)
     if text == "/":
         return "/"

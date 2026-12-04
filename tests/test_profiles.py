@@ -357,3 +357,37 @@ def test_cli_default(work, capsys):
     assert _cli("default", "work", "--clear") == 1
     assert _cli("default", "--clear") == 0
     assert profiles.default_name() == ""
+
+
+def test_a_placeholder_inside_the_prompt_stays_text(agent):
+    from ccc import backends
+    prompt = "explain what {model}, {url} and {project} mean in a template; {prompt} too"
+    argv = backends.run_command(agent, "sid", prompt, False, "/p")
+    assert argv[-1] == prompt and argv[2] == "big-1"
+    assert profiles.fill("{a}{b}", {"{a}": "{b}", "{b}": "x"}) == "{b}x"
+    assert profiles.fill('{"json": 1} {a}', {}) == '{"json": 1} {a}'
+
+
+@pytest.mark.parametrize("variable", ["X; touch /tmp/x #", "1ST", "A-B", "A B", "", "A\n"])
+def test_an_env_name_that_isnt_a_variable_name_is_refused(tmp_path, monkeypatch, variable, capsys):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    with pytest.raises(profiles.ProfileError):
+        profiles.add_command("bad", run="x", env={variable: "1"})
+    assert _cli("add-api", "bad", "--run", "x", "--env", f"{variable}=1") == 1
+    assert profiles.get("bad") is None
+
+
+def test_the_env_file_skips_names_a_hand_edited_registry_could_hold(agent):
+    registry = profiles._registry_path()
+    data = json.loads(registry.read_text())
+    data["profiles"]["nim"]["env"]["X; touch /tmp/x #"] = "1"
+    registry.write_text(json.dumps(data))
+    body = profiles._env_file(profiles.get("nim")).read_text()
+    assert "touch" not in body and "export OPENAI_BASE_URL=" in body
+
+
+def test_remove_and_default_take_the_name_as_add_does(work, capsys):
+    assert _cli("default", " Work ") == 0
+    assert profiles.default_name() == "work"
+    assert _cli("remove", "WORK") == 0
+    assert profiles.get("work") is None

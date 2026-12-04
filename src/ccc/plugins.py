@@ -10,9 +10,7 @@ off; Claude Code lets it override the user's own settings. Without a marker
 nothing changes: the conversation inherits what the user has enabled."""
 from __future__ import annotations
 
-import json
 import logging
-import os
 from pathlib import Path
 
 from ccc import mcp_servers, profiles

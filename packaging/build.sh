@@ -15,7 +15,9 @@ app=dist/ccc
 rm -rf dist/ccc build/src && mkdir -p "$app" build
 
 # Build from a copy so the stamped version never touches the working tree.
-cp -a src build/src && cp pyproject.toml build/ && cp README.md build/ 2>/dev/null || true
+cp -a src build/src
+cp pyproject.toml build/
+cp README.md build/ 2>/dev/null || true  # only the README may be missing
 [ -z "$VERSION" ] || sed -i "s/^__version__ = .*/__version__ = \"$VERSION\"/" build/src/ccc/__init__.py
 
 # Only a wheel (pure Python) goes into the package: the virtualenv is built on the machine by

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import unicodedata
 from collections.abc import Callable
@@ -38,6 +39,9 @@ from ccc.notify import CAT_ATTENTION, CAT_RESULTS
 from ccc.models import (
     ItemStatus, PromptRun, Queue, Review, RunStatus, Verdict, WorkflowRun, WorkflowStatus,
 )
+from ccc.runner import RunResult
+
+logger = logging.getLogger(__name__)
 
 KINDS = ("plan", "gate", "code", "check", "review", "arbiter")
 MAX_REVIEWERS = 4
@@ -212,17 +216,35 @@ def _read_json(path: Path):
         raise ValueError(_("{path} isn't JSON.").format(path=path)) from error
 
 
+# A template's name is also its file's when exported: letters, digits,
+# ". _ -" and spaces — no path separators, no "..".
+_NAME = re.compile(r"\w[\w. -]{0,63}")
+
+
+def valid_name(name) -> str:
+    """The name as it is stored, or ValueError when it couldn't be a file name."""
+    name = name.strip() if isinstance(name, str) else ""
+    if not _NAME.fullmatch(name) or ".." in name:
+        raise ValueError(_("A template's name has letters, digits, spaces and . _ - (at most 64), "
+                           "starting with a letter or digit."))
+    return name
+
+
 def read_template(path: str | Path) -> tuple[dict, dict]:
     """A template file read once: (its data — pass it to import_template —,
     the validated template to show before importing it)."""
     data = _read_json(Path(path).expanduser())
-    return data, validate(data)
+    definition = validate(data)
+    if data.get("name") is not None and not isinstance(data["name"], str):
+        valid_name(data["name"])  # raises: a name that isn't text
+    return data, definition
 
 
 def import_name(path: str | Path, name: str | None, data) -> str:
     """The name a template file is saved under: the one given, else its "name", else the file's."""
     path = Path(path).expanduser()
-    return (name or (data.get("name") if isinstance(data, dict) else None) or path.name.removesuffix(EXPORT_SUFFIX)
+    own = data.get("name") if isinstance(data, dict) else None
+    return (name or (own if isinstance(own, str) else None) or path.name.removesuffix(EXPORT_SUFFIX)
             .removesuffix(".json")).strip()
 
 
@@ -234,9 +256,12 @@ def import_template(storage, path: str | Path, name: str | None = None, data: di
     of yours with the same name is replaced only with `replace`."""
     path = Path(path).expanduser()
     data = _read_json(path) if data is None else data
+    if isinstance(data, dict) and data.get("name") is not None and not isinstance(data["name"], str):
+        valid_name(data["name"])  # raises: a name that isn't text
     name = import_name(path, name, data)
     if not name or name in BUILT_IN:
         raise ValueError(_("Pick a name that isn't one of the built-in templates."))
+    name = valid_name(name)
     if name in storage.workflow_templates() and not replace:
         raise ValueError(_("You already have a template called “{name}” — replace it (--replace) or pick "
                            "another name (--name).").format(name=name))
@@ -251,7 +276,8 @@ def export_template(storage, name: str, folder: str | Path) -> Path:
     definition = dict(found[name], name=name)
     if name in BUILT_IN:
         definition["title"] = _(definition["title"])
-    path = Path(folder).expanduser() / f"{name}{EXPORT_SUFFIX}"
+    # One saved before names were checked must not be written outside the folder.
+    path = Path(folder).expanduser() / f"{valid_name(name)}{EXPORT_SUFFIX}"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(definition, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return path
@@ -415,7 +441,11 @@ async def _agent(storage, queue: Queue, run: WorkflowRun, step_index: int, kind:
                  model: str | None, run_fn) -> tuple[bool, str, Verdict | None, str]:
     """Run one read-only agent: (ok, its output, verdict, the verdict's reason)."""
     event = storage.add_workflow_event(run.id, step_index, run.round, kind, name)
-    result = await run_fn(queue.project_path, prompt, model or reviews.model_for(storage, queue))
+    try:
+        result = await run_fn(queue.project_path, prompt, model or reviews.model_for(storage, queue))
+    except Exception as error:  # e.g. claude isn't installed: this agent failed, the others' answers still count
+        logger.exception("workflow run %d: the agent %s failed to run", run.id, name)
+        result = RunResult(status=RunStatus.ERROR, error_text=f"{type(error).__name__}: {error}")
     _record(storage, queue, run, f"{_(KIND_LABELS[kind])} — {name}", result)
     output = (result.result_text or "").strip()
     if result.status != RunStatus.SUCCESS:
@@ -526,8 +556,12 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
     if kind == "review":
         results = await asyncio.gather(*[
             _agent(storage, queue, run, run.step, "review", r["name"], reviewer_prompt(run, r, text), r.get("model"),
-                   run_fn) for r in step["reviewers"]])
-        if not all(ok for ok, *_rest in results):
+                   run_fn) for r in step["reviewers"]], return_exceptions=True)
+        # Every reviewer finished (and was paid for) before one's failure is acted on.
+        failed = [r for r in results if isinstance(r, BaseException) or not r[0]]
+        if failed:
+            for error in (r for r in failed if isinstance(r, BaseException)):
+                logger.error("workflow run %d: a reviewer failed", run.id, exc_info=error)
             _finish(storage, run, WorkflowStatus.ERROR, _("a reviewer failed"), notifier)
             return False
         reports = "\n\n".join(f"### {r['name']} — {v.value if v else '?'}\n{out}"
@@ -564,7 +598,15 @@ async def advance(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=No
         run = storage.get_workflow_run(run.id)
         if run.status in FINISHED or run.status == WorkflowStatus.WAITING:
             return run
-        if not await step_once(storage, run, run_fn, notifier, usage_fn, check_fn):
+        try:
+            moved = await step_once(storage, run, run_fn, notifier, usage_fn, check_fn)
+        except Exception as error:
+            # Left RUNNING, the step would start again every few seconds —
+            # a review step calling (and paying) all its reviewers each time.
+            logger.exception("workflow run %d failed at step %d", run.id, run.step)
+            return _finish(storage, run, WorkflowStatus.ERROR,
+                           _("a step failed: {error}").format(error=f"{type(error).__name__}: {error}"[:300]), notifier)
+        if not moved:
             return storage.get_workflow_run(run.id)
 
 
@@ -578,7 +620,8 @@ async def tick(storage, notifier=None) -> None:
         if task.done():
             del _working[run_id]
             if not task.cancelled() and task.exception() is not None:
-                raise task.exception()
+                # advance() ends a failing run itself; whatever still gets here mustn't stop the others.
+                logger.error("advancing workflow run %d failed", run_id, exc_info=task.exception())
     for run in storage.list_workflow_runs():
         if run.status == WorkflowStatus.RUNNING and run.id not in _working:
             _working[run.id] = asyncio.create_task(advance(storage, run, notifier=notifier))

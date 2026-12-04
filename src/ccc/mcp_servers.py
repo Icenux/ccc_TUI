@@ -20,6 +20,7 @@ import hashlib
 import json
 import logging
 import os
+import tempfile
 from pathlib import Path
 
 from ccc import profiles
@@ -121,9 +122,18 @@ def write_config(config: dict) -> str:
     os.chmod(directory, 0o700)
     path = directory / f"{hashlib.sha256(text.encode()).hexdigest()[:20]}.json"
     if not path.exists():
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        # Written aside and renamed: a `claude` starting meanwhile never reads half a file.
+        fd, temporary = tempfile.mkstemp(dir=directory, prefix=".tmp-", suffix=".json")  # 0600
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            os.replace(temporary, path)
+        except BaseException:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise
     return str(path)
 
 

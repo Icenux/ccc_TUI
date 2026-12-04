@@ -38,6 +38,14 @@ def test_tools_as_a_yaml_list_and_no_tools(claude_dir):
     assert by_name["b"].tools is None  # inherits every tool
 
 
+def test_tools_as_a_yaml_flow_list(claude_dir):
+    write(claude_dir / "agents", "a.md", "---\nname: a\ndescription: d\ntools: [Read, 'Grep', \"Bash\"]\n---\nx")
+    write(claude_dir / "agents", "b.md", "---\nname: b\ndescription: d\ntools: []\n---\nx")
+    by_name = {a.name: a for a in agents.list_agents()}
+    assert by_name["a"].tools == ("Read", "Grep", "Bash")
+    assert by_name["b"].tools is None
+
+
 def test_block_description_is_joined(claude_dir):
     write(claude_dir / "agents", "a.md", "---\nname: a\ndescription: >\n  First line\n  second line\nmodel: opus\n---\nx")
     [a] = agents.list_agents()

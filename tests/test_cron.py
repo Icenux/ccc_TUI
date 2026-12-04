@@ -19,6 +19,9 @@ TUESDAY = datetime(2026, 10, 20, 17, 30)
     # Both day fields restricted: either one runs (classic cron).
     ("0 9 1 * mon", datetime(2026, 10, 26, 9, 0)),
     ("0,30 9-10/1 * * *", datetime(2026, 10, 21, 9, 0)),
+    # A field that starts with * (also */2) isn't "restricted": both must match, as in cron.
+    ("0 9 */2 * mon", datetime(2026, 11, 9, 9, 0)),
+    ("0 9 1 * */2", datetime(2026, 11, 1, 9, 0)),
 ])
 def test_next_after(pattern, expected):
     assert Cron.parse(pattern).next_after(TUESDAY) == expected

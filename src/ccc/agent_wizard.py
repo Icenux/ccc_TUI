@@ -17,6 +17,7 @@ from ccc import i18n
 from ccc.i18n import N_, _
 from ccc.runner import RunResult, classify_output
 from ccc.models import RunStatus
+from ccc.reviews import fit_argument
 
 MAX_PROMPT_CHARS = 8000
 GENERATE_MODEL = "sonnet"
@@ -85,7 +86,7 @@ def clean(text: str) -> str:
 
 def command(request: str) -> list[str]:
     """`claude -p` with no tools at all and no saved session."""
-    return ["claude", "-p", request, "--output-format", "json", "--no-session-persistence", "--tools", "",
+    return ["claude", "-p", fit_argument(request), "--output-format", "json", "--no-session-persistence", "--tools", "",
             "--permission-mode", "dontAsk", "--setting-sources", "user", "--model", GENERATE_MODEL]
 
 

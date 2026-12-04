@@ -24,6 +24,7 @@ import subprocess
 import termios
 
 import pyte
+from rich.cells import cell_len
 from rich.color import ANSI_COLOR_NAMES
 from rich.segment import Segment
 from rich.style import Style
@@ -111,6 +112,26 @@ def color(value: str) -> str | None:
     if value.startswith("bright"):
         value = "bright_" + _NAMES.get(value[6:], value[6:])
     return value if value in ANSI_COLOR_NAMES else None
+
+
+def row_cells(line, columns: int) -> list[str]:
+    """A row of pyte's buffer as one string per column. pyte follows a wide
+    character (an emoji, CJK) with a stub cell whose data is "": that one
+    stays "" — the character before it already takes its column — and any
+    other empty cell is a space. (pyte's own `display` indexes into the stub
+    and can fail on one left without its character.)"""
+    cells: list[str] = []
+    wide = False
+    for x in range(columns):
+        data = line[x].data
+        if not data and wide:
+            cells.append("")
+            wide = False
+            continue
+        data = data or " "
+        wide = cell_len(data) == 2
+        cells.append(data)
+    return cells
 
 
 def safe_paste(text: str) -> str:
@@ -204,6 +225,9 @@ class TerminalPane(Widget, can_focus=True):
                 self.command, stdin=slave, stdout=slave, stderr=slave, env=env,
                 start_new_session=True,
                 preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
+        except BaseException:
+            os.close(master)  # nothing will read it: don't leak the descriptor
+            raise
         finally:
             os.close(slave)
         self._fd = master
@@ -226,7 +250,19 @@ class TerminalPane(Widget, can_focus=True):
                 os.killpg(process.pid, signal.SIGHUP)
             except ProcessLookupError:
                 pass
-            process.wait(timeout=2)
+            # It may ignore the hangup: kill it then, and never let the
+            # timeout out of here (this runs while the widget is unmounted).
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    pass
 
     def _readable(self) -> None:
         assert self._fd is not None
@@ -313,7 +349,10 @@ class TerminalPane(Widget, can_focus=True):
         cursor_x = screen.cursor.x if (self.has_focus and not screen.cursor.hidden and y == screen.cursor.y) else -1
         segments: list[Segment] = []
         run, run_style = "", None
+        cells = row_cells(line, screen.columns)
         for x in range(min(width, screen.columns)):
+            if not cells[x]:
+                continue  # the second column of a wide character: drawn with it
             char = line[x]
             fg, bg = color(char.fg), color(char.bg)
             reverse = bool(char.reverse) ^ (x == cursor_x) ^ self._is_selected(x, y)
@@ -324,14 +363,15 @@ class TerminalPane(Widget, can_focus=True):
                 segments.append(Segment(run, run_style))
                 run = ""
             run_style = style
-            run += char.data or " "
+            run += cells[x]
         if run:
             segments.append(Segment(run, run_style))
         return Strip(segments).adjust_cell_length(width)
 
     def text(self) -> str:
         """The screen as plain text (for tests)."""
-        return "\n".join(line.rstrip() for line in self.screen_.display)
+        screen = self.screen_
+        return "\n".join("".join(row_cells(screen.buffer[y], screen.columns)).rstrip() for y in range(screen.lines))
 
     # -- input --------------------------------------------------------
 
@@ -468,9 +508,11 @@ class TerminalPane(Widget, can_focus=True):
             return ""
         (x1, y1), (x2, y2) = bounds
         lines = []
+        screen = self.screen_
         for y in range(y1, y2 + 1):
-            row = self.screen_.display[y] if y < self.screen_.lines else ""
+            # By column, not by character: after a wide character the two differ.
+            row = row_cells(screen.buffer[y], screen.columns) if y < screen.lines else []
             start = x1 if y == y1 else 0
             end = x2 + 1 if y == y2 else len(row)
-            lines.append(row[start:end].rstrip())
+            lines.append("".join(row[start:end]).rstrip())
         return "\n".join(lines)

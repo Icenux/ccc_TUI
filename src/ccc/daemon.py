@@ -159,6 +159,7 @@ async def reviews_loop(storage: Storage, notifier: Notifier, interval: float = R
     """Run the reviews that wait (ccc.reviews) once their conversation is idle."""
     from ccc import reviews
 
+    reviews.recover_interrupted(storage)  # this daemon is the only one that runs them: none is running yet
     while True:
         try:
             for review in await reviews.tick(storage, notifier=notifier):

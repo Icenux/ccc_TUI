@@ -21,6 +21,7 @@ reviewer that never saw its reasoning reads the code as it is.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
@@ -33,6 +34,8 @@ from ccc.models import (
     PromptRun, Queue, QueueItem, QueueStatus, Review, ReviewStatus, RunStatus, Verdict,
 )
 from ccc.runner import RunResult, classify_output
+
+logger = logging.getLogger(__name__)
 
 MODEL_KEY = "review_model"  # "" = the conversation's own model
 MODEL_CHOICES = [("", N_("Same as the conversation")), ("opus", "Opus"), ("sonnet", "Sonnet"),
@@ -52,10 +55,31 @@ _VERDICT = re.compile(r"VERDICT\**\s*:\s*\**\s*(PASS|FAIL|PARTIAL)\b\**\s*[—�
 ReviewRunFn = Callable[[str, str, "str | None"], Awaitable[RunResult]]
 
 
+# Linux refuses a single argument over 128 KiB (MAX_ARG_STRLEN) with
+# "Argument list too long"; the prompt is one argument of `claude -p`.
+PROMPT_MAX_BYTES = 120_000
+PROMPT_TAIL_BYTES = 8_000
+
+
+def fit_argument(prompt: str, limit: int = PROMPT_MAX_BYTES, tail: int = PROMPT_TAIL_BYTES) -> str:
+    """The prompt short enough to be one command-line argument: when it's
+    too long its middle is cut, not its end — the end says how to answer
+    (the VERDICT line)."""
+    raw = prompt.encode("utf-8", errors="replace")
+    if len(raw) <= limit:
+        return prompt
+    note = "\n… (cut here: too long for one prompt; read the files for the rest)\n"
+    tail = min(tail, limit // 2)
+    head = limit - tail - len(note.encode("utf-8"))
+    # errors="ignore" drops a character the cut split in half.
+    return (raw[:head].decode("utf-8", errors="ignore") + note
+            + raw[len(raw) - tail:].decode("utf-8", errors="ignore"))
+
+
 def command(prompt: str, model: str | None) -> list[str]:
     """`claude -p` that can only read: a fresh session that isn't saved,
     without the reviewed project's settings."""
-    return ["claude", "-p", prompt, "--output-format", "json", "--no-session-persistence",
+    return ["claude", "-p", fit_argument(prompt), "--output-format", "json", "--no-session-persistence",
             "--tools", TOOLS, "--permission-mode", "dontAsk", "--setting-sources", "user",
             *(["--model", model] if model else [])]
 
@@ -267,7 +291,6 @@ STATUS_LABELS = {
     ReviewStatus.ERROR: N_("failed"),
     ReviewStatus.STOPPED: N_("stopped"),
 }
-VERDICT_ICONS = {Verdict.PASS: "✅", Verdict.FAIL: "❌", Verdict.PARTIAL: "⚠️"}
 
 
 async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=None,
@@ -298,8 +321,12 @@ async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=N
     label, what, last_run_id = found
     storage.update_review(review.id, status=ReviewStatus.RUNNING, scope=label, last_run_id=last_run_id)
     started = datetime.now()
-    result = await run_fn(queue.project_path, prompt(storage, queue, review, what),
-                          review.model or model_for(storage, queue))
+    try:
+        result = await run_fn(queue.project_path, prompt(storage, queue, review, what),
+                              review.model or model_for(storage, queue))
+    except Exception as error:  # e.g. claude isn't installed: a review left RUNNING would block the conversation
+        logger.exception("review %d failed to run", review.id)
+        result = RunResult(status=RunStatus.ERROR, error_text=f"{type(error).__name__}: {error}")
     _record_run(storage, queue, review, result, started)
 
     if result.status == RunStatus.RATE_LIMITED:
@@ -353,8 +380,30 @@ async def tick(storage, run_fn: ReviewRunFn = execute, notifier=None, usage_fn: 
     for review in reversed(storage.list_reviews(status=ReviewStatus.PENDING)):
         if review.not_before is not None and review.not_before > now:
             continue
-        after = await run(storage, review, run_fn, notifier, usage_fn, now)
+        try:
+            after = await run(storage, review, run_fn, notifier, usage_fn, now)
+        except Exception as error:  # one review's failure mustn't stop the others
+            logger.exception("review %d failed", review.id)
+            after = storage.find_review(review.id)
+            if after is None:
+                continue
+            if after.status == ReviewStatus.RUNNING:
+                # Nothing would pick a RUNNING review up again (see recover_interrupted).
+                storage.update_review(review.id, status=ReviewStatus.ERROR, finished_at=datetime.now(),
+                                      error=f"{type(error).__name__}: {error}"[:2000])
+                after = storage.get_review(review.id)
         if after.status != ReviewStatus.PENDING:
             done.append(after)
     return done
+
+
+def recover_interrupted(storage) -> int:
+    """Reviews left RUNNING by a daemon that was stopped mid-review wait
+    again (tick() only runs waiting ones; a review RUNNING for good would
+    keep its conversation "already reviewing"). Only the daemon calls
+    this, once, as it starts. Returns how many."""
+    interrupted = storage.list_reviews(status=ReviewStatus.RUNNING)
+    for review in interrupted:
+        storage.update_review(review.id, status=ReviewStatus.PENDING)
+    return len(interrupted)
 

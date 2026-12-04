@@ -317,3 +317,52 @@ async def test_an_interactive_conversation_is_reviewed_once_claude_is_idle(stora
     status["now"] = "idle"
     await reviews.tick(storage, fake, usage_fn=_no_usage)
     assert storage.get_review(review.id).verdict == Verdict.PASS
+
+
+async def test_a_reviewer_that_raises_ends_the_review_as_an_error(storage, queue):
+    _task_run(storage, queue)
+    reviews.request(storage, queue.id)
+
+    async def broken(project_path, prompt, model):
+        raise OSError("claude: command not found")
+
+    done = await reviews.tick(storage, broken, usage_fn=_no_usage)
+    assert done[0].status == ReviewStatus.ERROR and "command not found" in done[0].error
+    assert reviews.active(storage, queue.id) is None  # the conversation can be reviewed again
+
+
+async def test_one_failing_review_doesnt_stop_the_others(storage, queue, tmp_path, monkeypatch):
+    other = storage.create_queue("blog", str(tmp_path), "s2")
+    _task_run(storage, queue)
+    _task_run(storage, other)
+    first = reviews.request(storage, queue.id)
+    second = reviews.request(storage, other.id)
+    record = reviews._record_run
+
+    def failing_record(storage_, queue_, review, result, started):
+        if review.id == first.id:
+            raise RuntimeError("disk full")
+        record(storage_, queue_, review, result, started)
+
+    monkeypatch.setattr(reviews, "_record_run", failing_record)
+    done = await reviews.tick(storage, FakeReviewer("VERDICT: PASS — fine", "VERDICT: PASS — fine"),
+                              usage_fn=_no_usage)
+    assert {r.id: r.status for r in done} == {first.id: ReviewStatus.ERROR, second.id: ReviewStatus.DONE}
+    assert "disk full" in storage.get_review(first.id).error
+
+
+def test_reviews_a_stopped_daemon_left_running_wait_again(storage, queue):
+    review = reviews.request(storage, queue.id)
+    storage.update_review(review.id, status=ReviewStatus.RUNNING)
+    assert reviews.recover_interrupted(storage) == 1
+    assert storage.get_review(review.id).status == ReviewStatus.PENDING
+    assert reviews.recover_interrupted(storage) == 0
+
+
+def test_a_prompt_too_long_for_one_argument_loses_its_middle_not_its_end():
+    prompt = "start " + "ž" * 200_000 + "\nVERDICT: PASS — what you verified"
+    fitted = reviews.command(prompt, None)[2]
+    assert len(fitted.encode()) <= reviews.PROMPT_MAX_BYTES < 128 * 1024
+    assert fitted.startswith("start ") and fitted.endswith("VERDICT: PASS — what you verified")
+    assert "cut here" in fitted
+    assert reviews.fit_argument("short") == "short"

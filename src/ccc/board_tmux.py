@@ -103,8 +103,11 @@ def _tmux(*args: str) -> subprocess.CompletedProcess:
 
 def _tmux_quoted(text: str) -> str:
     """`text` as one double-quoted word of a tmux command line (tmux's own
-    quoting: inside "…" it reads \\, \" and $)."""
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
+    quoting: inside "…" it reads \\ and \", and expands $NAME). A "$" leaves
+    the quotes for a moment ('$' glued to its neighbours): "\\$" stays a
+    backslash and a dollar in tmux 3.4, only newer ones take it as "$"."""
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\"'$'\"")
+    return '"' + escaped + '"'
 
 
 def _tmux_all(commands: list[tuple[str, ...]]) -> None:

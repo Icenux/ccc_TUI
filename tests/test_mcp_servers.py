@@ -131,13 +131,12 @@ def test_resolve_flags_for_none_is_strict_without_servers(home, tmp_path):
 
 
 def test_the_config_file_is_private_complete_and_written_once(tmp_path, monkeypatch):
-    import json
     import os
 
     monkeypatch.setenv("CCC_MCP_DIR", str(tmp_path / "cfg"))
     config = {"mcpServers": {"docs": {"command": "docs-mcp"}}}
     path = mcp_servers.write_config(config)
-    assert json.loads(open(path).read()) == config
+    assert json.loads(Path(path).read_text()) == config
     assert os.stat(path).st_mode & 0o777 == 0o600
     assert os.listdir(tmp_path / "cfg") == [os.path.basename(path)]  # no temporary file left
     stamp = os.stat(path).st_mtime_ns

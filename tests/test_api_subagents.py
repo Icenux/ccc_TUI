@@ -274,7 +274,10 @@ def test_the_account_says_whose_own_agents_are_meant(world):
 
     assert call(world, "POST", "/agents", body=body)[0] == 201
     assert (work / "agents" / "works.md").exists() and not (world.home / "agents" / "works.md").exists()
-    names = lambda query: [a["name"] for a in call(world, "GET", "/agents", query)[1]]  # noqa: E731
+
+    def names(query):
+        return [a["name"] for a in call(world, "GET", "/agents", query)[1]]
+
     assert names({"account": "work"}) == ["works"]
     assert names({}) == names({"account": ""}) == ["mine"]  # left out or empty: the account ccc was started with
     assert call(world, "GET", "/agents/user/works", {"account": "work"})[1]["prompt"].strip() == "p"

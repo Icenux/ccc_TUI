@@ -836,7 +836,7 @@ def test_pairing_code_is_good_once_and_only_until_it_runs_out(storage):
 def test_a_discarded_pairing_code_no_longer_pairs(storage):
     from ccc import pairing
 
-    code, _ = pairing.new_code(storage)
+    pairing.new_code(storage)
     stored = storage.get_setting(pairing.CODE_KEY)
     newer, _ = pairing.new_code(storage)
     assert not pairing.discard_code(storage, stored)  # a newer code took its place: that one stays
@@ -1187,8 +1187,8 @@ def _raw(base, request: bytes) -> bytes:
     "GET /api/v1/health HTTP/1.1\r\nHost: x\r\nContent-Length: {n}\r\n\r\n{body}",
     "POST /api/v1/restart HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Length: 9999999\r\n\r\n{body}",
     "POST /api/v1/restart HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nContent-Length: abc\r\n\r\n{body}",
-    "POST /api/v1/restart HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nTransfer-Encoding: chunked\r\n\r\n"
-    "{n:x}\r\n{body}\r\n0\r\n\r\n",
+    ("POST /api/v1/restart HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {token}\r\nTransfer-Encoding: chunked\r\n\r\n"
+     "{n:x}\r\n{body}\r\n0\r\n\r\n"),
 ])
 def test_http_a_body_left_unread_is_never_taken_for_the_next_request(server, storage, monkeypatch, first):
     """On a kept-alive connection the bytes of a body nobody read would be parsed as a request of their own."""
@@ -1300,7 +1300,9 @@ def test_messages_bounds_are_the_nearest_end_not_a_count_from_the_back(storage, 
     q = _queue(storage, tmp_path)
     (projects / "s1.jsonl").write_text("".join(_transcript_line("user", f"m{i}", i) for i in range(6)))
     endpoint = api.Api(storage)
-    index = lambda **kwargs: [m["index"] for m in endpoint.messages(q.id, **kwargs)["messages"]]  # noqa: E731
+
+    def index(**kwargs):
+        return [m["index"] for m in endpoint.messages(q.id, **kwargs)["messages"]]
 
     assert index(before=-1) == [] and index(before=-1, after=-5) == []
     assert index(after=-3, limit=2) == [4, 5]
@@ -1378,7 +1380,9 @@ def test_sessions_mcp_servers_and_plugins_are_those_of_the_account_asked_for(sto
     (work / "plugins" / "installed_plugins.json").write_text('{"plugins": {"tool@market": []}}')
     (work / "settings.json").write_text('{"enabledPlugins": {"tool@market": true}}')
     endpoint = api.Api(storage)
-    get = lambda route, **query: endpoint.route("GET", "/api/v1" + route, query, {})[1]  # noqa: E731
+
+    def get(route, **query):
+        return endpoint.route("GET", "/api/v1" + route, query, {})[1]
 
     assert [s["session_id"] for s in get("/sessions", path=str(folder), account="work")] == ["w1"]
     assert get("/sessions", path=str(folder)) == [] == get("/sessions", path=str(folder), account="")

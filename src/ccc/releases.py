@@ -10,7 +10,9 @@ tests/fixtures/release-rules.json — the app keeps a copy — so they must not 
   checkout or build made by hand, `0.0.0-dev`) never asks for an update."""
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -98,6 +100,36 @@ class _TrustedRedirects(urllib.request.HTTPRedirectHandler):
         if not trusted(newurl):
             raise urllib.error.URLError("redirect to an untrusted address")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+# The release's list of checksums (`sha256sum` format), attached next to the artifacts.
+CHECKSUMS = "SHA256SUMS"
+
+
+def checksums_url(asset_url: str) -> str:
+    """Where the checksums of the release that `asset_url` belongs to are: the same release, the same host."""
+    return asset_url.rsplit("/", 1)[0] + "/" + CHECKSUMS
+
+
+def asset_name(asset_url: str) -> str:
+    return urllib.parse.unquote(urllib.parse.urlparse(asset_url).path.rsplit("/", 1)[-1])
+
+
+def parse_checksums(text: str, name: str) -> str | None:
+    """The SHA-256 that `sha256sum` output lists for the file `name`; None when it doesn't list it."""
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].lstrip("*") == name and re.fullmatch(r"[0-9a-fA-F]{64}", parts[0]):
+            return parts[0].lower()
+    return None
+
+
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        while chunk := fh.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def download(url: str, target: Path, check=trusted) -> None:

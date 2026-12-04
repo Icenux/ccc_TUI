@@ -161,7 +161,7 @@ def test_stop_does_not_signal_a_process_that_exited(calls, monkeypatch):
 NEW_TRUST = """❯ Spusť pomocí nástroje Bash příkaz: echo hi
 ──────────────────────────
  Accessing workspace:
- /srv/data/projekty/Proj
+ /home/user/projekty/proj
  Quick safety check: Is this a project you created or one you trust? (Like your own code)
  Claude Code'll be able to read, edit, and execute files here.
  {no}No, exit
@@ -253,7 +253,9 @@ def test_only_allowed_keys_are_pressed(monkeypatch):
 def test_typed_text_is_literal_short_and_plain(monkeypatch):
     calls = _fake_tmux(monkeypatch)
     assert ms.type_text(7, "y").delivered
-    assert calls == [("send-keys", "-t", "=q7:", "-l", "y")]
+    assert calls == [("send-keys", "-t", "=q7:", "-l", "--", "y")]
+    assert ms.type_text(7, "-1").delivered  # a leading dash is text, not a flag of send-keys
+    assert calls.pop() == ("send-keys", "-t", "=q7:", "-l", "--", "-1")
     for bad in ("", "a\nb", "\x1b[A", "x" * 201):
         assert not ms.type_text(7, bad).delivered
     assert len(calls) == 1

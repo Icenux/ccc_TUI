@@ -3,12 +3,15 @@ from __future__ import annotations
 import asyncio
 import os
 import json
+import re
 from dataclasses import dataclass, field
 
 from ccc import mcp_servers, plugins, profiles
 from ccc.i18n import _
 from ccc.models import RunStatus
 
+# The loose wording list command profiles still match their output against (ccc.backends: only after a non-zero
+# exit). Claude Code's own output goes through the narrower RATE_LIMIT_RE below.
 RATE_LIMIT_PATTERNS = (
     "usage limit",
     "session limit",
@@ -16,6 +19,21 @@ RATE_LIMIT_PATTERNS = (
     "resets ",
     "rate limit",
     "quota",
+)
+
+# Wording of a usage/rate limit, looked for only in the text of an error (never in a whole result envelope:
+# its other fields — tool inputs, a reply that talks about limits — are not Claude Code's own message).
+# Deliberately narrow: "Context limit reached" is not a usage limit, and a bare "resets" or "limit reached"
+# anywhere would hold the queue until a reset that never comes.
+RATE_LIMIT_RE = re.compile(
+    r"usage limit"
+    r"|session limit"
+    r"|rate limit"
+    r"|hit your [\w -]*limit"
+    r"|(?<!context )limit reached"
+    r"|limit\b.{0,40}\bresets? (?:at )?\d"
+    r"|\bquota\b",
+    re.IGNORECASE,
 )
 
 # HTTP 429 (Too Many Requests) is Claude Code's own signal for a rate/usage
@@ -101,10 +119,17 @@ def is_connection_error(text: str | None, data: dict | None = None) -> bool:
     return any(p in lowered for p in CONNECTION_ERROR_PATTERNS)
 
 
-def _is_rate_limited(data: dict | None, combined_lower: str) -> bool:
-    if data is not None and data.get("api_error_status") == RATE_LIMIT_API_ERROR_STATUS:
+def _is_rate_limited(data: dict | None, error_text: str) -> bool:
+    """`error_text` is what Claude Code said went wrong (the envelope's `result` of a failed run, stderr), not
+    everything it printed."""
+    status = data.get("api_error_status") if data is not None else None
+    if status == RATE_LIMIT_API_ERROR_STATUS:
         return True
-    return any(p in combined_lower for p in RATE_LIMIT_PATTERNS)
+    if isinstance(status, int) and not isinstance(status, bool):
+        # The API answered with another error (400 prompt too long, 500, ...): the structured signal wins over
+        # whatever its message happens to mention.
+        return False
+    return RATE_LIMIT_RE.search(error_text or "") is not None
 
 
 def classify_output(stdout: str, stderr: str, exit_code: int) -> RunResult:
@@ -122,12 +147,17 @@ def classify_output(stdout: str, stderr: str, exit_code: int) -> RunResult:
         except json.JSONDecodeError:
             data = None
 
+    if not isinstance(data, dict):
+        data = None  # valid JSON that is no result envelope (a bare string, a list): treat as plain text
+
     if data is not None:
         if data.get("is_error"):
-            if not _is_rate_limited(data, combined) and is_login_expired(f"{data.get('result') or ''}\n{stderr}", data):
+            error_text = f"{data.get('result') or ''}\n{stderr}"
+            rate_limited = _is_rate_limited(data, error_text)
+            if not rate_limited and is_login_expired(error_text, data):
                 return RunResult(status=RunStatus.ERROR, error_text=login_expired_message(), session_id=data.get("session_id"),
                                  login_expired=True)
-            status = RunStatus.RATE_LIMITED if _is_rate_limited(data, combined) else RunStatus.ERROR
+            status = RunStatus.RATE_LIMITED if rate_limited else RunStatus.ERROR
             return RunResult(
                 status=status,
                 error_text=data.get("result") or stderr,
@@ -206,7 +236,9 @@ def build_command(
     flags = LEGACY_FLAGS if launch_flags is None else list(launch_flags)
     if project_path is not None:
         flags = plugins.resolve_flags(mcp_servers.resolve_flags(flags, project_path, profile), profile)
-    return ["claude", *session_flag, *first, "-p", prompt, "--output-format", "json", *flags]
+    # The prompt goes last, after "--": one that starts with a dash ("- item") would otherwise be read as an
+    # option ("error: unknown option") and the task would fail before Claude starts.
+    return ["claude", *session_flag, *first, "-p", "--output-format", "json", *flags, "--", prompt]
 
 
 async def _execute_command(agent, project_path, session_id, prompt, resume, env) -> RunResult:

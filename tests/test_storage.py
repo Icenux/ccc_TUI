@@ -607,3 +607,119 @@ def test_claude_stopped_column_is_added_to_an_old_database(tmp_path):
     storage = Storage(path)
     q = storage.create_queue("demo", "/tmp/demo", "session-abc")
     assert not storage.get_queue(q.id).claude_stopped
+
+
+# --- two writers at once ------------------------------------------------------------------------------------------
+
+
+def test_two_writers_never_get_the_same_position(tmp_path):
+    """The position is taken inside the INSERT: threads with connections of their own (as the TUI, the API and
+    the daemon are) must each get one of their own."""
+    import threading
+
+    storage = Storage(tmp_path / "h.db")
+    queue = storage.create_queue("a", "/tmp/a", "s1")
+    start = threading.Barrier(8)
+
+    def add(n):
+        start.wait()
+        for i in range(10):
+            Storage.add_queue_item(storage, queue.id, f"{n}-{i}")
+
+    threads = [threading.Thread(target=add, args=(n,)) for n in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    with _sqlite3.connect(storage.db_path) as conn:
+        positions = [row[0] for row in conn.execute("SELECT position FROM queue_items WHERE queue_id = ?", (queue.id,))]
+    assert len(positions) == 80 and len(set(positions)) == 80
+    front = storage.add_queue_item_front(queue.id, "first")
+    assert storage.next_pending_item(queue.id).id == front.id and front.position == min(positions) - 1
+
+
+def test_tasks_with_the_same_position_go_oldest_first(tmp_path):
+    # Databases written before positions were atomic can hold ties: every listing breaks them the same way.
+    storage = Storage(tmp_path / "h.db")
+    queue = storage.create_queue("a", "/tmp/a", "s1")
+    one = storage.add_queue_item(queue.id, "one")
+    two = storage.add_queue_item(queue.id, "two")
+    with _sqlite3.connect(storage.db_path) as conn:
+        conn.execute("UPDATE queue_items SET position = 0")
+    assert [i.id for i in storage.list_pending_items(queue.id)] == [one.id, two.id]
+    assert [i.id for i in storage.list_undelivered_items(queue.id)] == [one.id, two.id]
+    assert [i.id for i in storage.list_open_items()] == [one.id, two.id]
+    assert storage.next_pending_item(queue.id).id == one.id
+    assert storage.claim_next_pending_item(queue.id).id == one.id
+
+
+def test_only_a_waiting_task_is_edited_rescheduled_or_removed(tmp_path):
+    """The TUI / API look at the status, then write: the daemon may have started the task in between."""
+    storage = Storage(tmp_path / "h.db")
+    queue = storage.create_queue("a", "/tmp/a", "s1")
+    item = storage.add_queue_item(queue.id, "one")
+    when = datetime(2030, 1, 1, 8, 0)
+    assert storage.update_item_text(item.id, "edited") is True
+    assert storage.update_item_schedule(item.id, when) is True
+    assert storage.claim_next_pending_item(queue.id).id == item.id  # the daemon took it
+    assert storage.update_item_text(item.id, "too late") is False
+    assert storage.update_item_schedule(item.id, None) is False
+    assert storage.skip_item(item.id) is False
+    running = storage.get_item(item.id)
+    assert (running.status, running.prompt_text, running.not_before) == (ItemStatus.RUNNING, "edited", when)
+    storage.set_item_status(item.id, ItemStatus.DONE)
+    assert storage.skip_item(item.id) is False and storage.get_item(item.id).status == ItemStatus.DONE
+    other = storage.add_queue_item(queue.id, "two")
+    assert storage.skip_item(other.id) is True and storage.get_item(other.id).status == ItemStatus.SKIPPED
+    assert storage.skip_item(10_000) is False
+
+
+def test_a_column_another_process_added_meanwhile_is_no_error(tmp_path):
+    """After an upgrade the daemon, the TUI and the API open the old file at once: each reads the columns, then
+    adds the missing ones — the slower one finds them there already ("duplicate column name")."""
+    storage = Storage(tmp_path / "h.db")  # every column is there
+
+    class StaleColumns:
+        """A connection whose look at the columns is from before the other process migrated."""
+
+        def __init__(self, conn):
+            self.conn = conn
+
+        def execute(self, sql, *args):
+            if sql.startswith("PRAGMA table_info"):
+                return self.conn.execute("SELECT 1 AS name WHERE 0")
+            return self.conn.execute(sql, *args)
+
+        def commit(self):
+            self.conn.commit()
+
+    queue = storage.create_queue("a", "/tmp/a", "s1")
+    storage.mark_seen(queue.id)
+    seen = storage.get_queue(queue.id).last_seen_at
+    with _sqlite3.connect(storage.db_path) as raw:
+        raw.row_factory = _sqlite3.Row
+        stale = StaleColumns(raw)
+        storage._migrate_add_always_resume_column(stale)
+        storage._migrate_devices_history(stale)
+        storage._migrate_devices_streams(stale)
+    assert storage.get_queue(queue.id).last_seen_at == seen  # the follow-up UPDATE is the adder's alone
+    assert Storage(storage.db_path).list_queues()[0].id == queue.id
+
+
+def test_other_migration_errors_are_not_swallowed(tmp_path):
+    storage = Storage(tmp_path / "h.db")
+    with _sqlite3.connect(storage.db_path) as raw, pytest.raises(_sqlite3.OperationalError):
+        storage._add_column(raw, "no_such_table", "x", "TEXT")
+
+
+def test_an_approval_request_remembers_who_waits_for_it(tmp_path):
+    storage = Storage(tmp_path / "h.db")
+    queue = storage.create_queue("a", "/tmp/a", "s1")
+    other = storage.create_queue("b", "/tmp/b", "s2")
+    old = storage.create_permission_request(queue.id, "Bash", {})
+    new = storage.create_permission_request(queue.id, "Bash", {}, pid=4242)
+    theirs = storage.create_permission_request(other.id, "Bash", {}, pid=7)
+    done = storage.create_permission_request(queue.id, "Bash", {}, pid=4242)
+    storage.decide_permission_request(done.id, allow=True)
+    assert storage.pending_permission_request_pids(queue.id) == [(old.id, None), (new.id, 4242)]
+    assert storage.pending_permission_request_pids() == [(old.id, None), (new.id, 4242), (theirs.id, 7)]

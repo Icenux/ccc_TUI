@@ -338,22 +338,36 @@ class Storage:
         make_private(self.db_path)
 
 
+    @staticmethod
+    def _add_column(conn: sqlite3.Connection, table: str, column: str, declaration: str) -> bool:
+        """ALTER TABLE … ADD COLUMN, a no-op when the column is there already. The list of columns the caller
+        read may be stale: after an upgrade the daemon, the TUI and the API start at once on the old file and
+        each wants to add the same columns — the second one must not fall over "duplicate column name".
+        True when this call added it."""
+        try:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+        except sqlite3.OperationalError as exc:
+            if "duplicate column name" not in str(exc).lower():
+                raise
+            return False
+        conn.commit()
+        return True
+
     def _migrate_devices_history(self, conn: sqlite3.Connection) -> None:
         """Signing a device out keeps its row (history) instead of deleting it.
         Only adds two columns, so an older ccc still runs on the same file
         (it would just list the signed-out rows too, with their dead tokens)."""
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(devices)")}
         if "revoked_at" not in columns:
-            conn.execute("ALTER TABLE devices ADD COLUMN revoked_at TEXT")
-            conn.execute("ALTER TABLE devices ADD COLUMN revoked_by TEXT NOT NULL DEFAULT ''")
-            conn.commit()
+            self._add_column(conn, "devices", "revoked_at", "TEXT")
+        if "revoked_by" not in columns:
+            self._add_column(conn, "devices", "revoked_by", "TEXT NOT NULL DEFAULT ''")
 
     def _migrate_devices_streams(self, conn: sqlite3.Connection) -> None:
         """`streams`: the device has opened the events connection (GET /events); kept for information, nothing signs a device out by it."""
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(devices)")}
         if "streams" not in columns:
-            conn.execute("ALTER TABLE devices ADD COLUMN streams INTEGER NOT NULL DEFAULT 0")
-            conn.commit()
+            self._add_column(conn, "devices", "streams", "INTEGER NOT NULL DEFAULT 0")
 
     def _migrate_api_token_to_device(self, conn: sqlite3.Connection) -> None:
         """The single API token of before devices existed becomes a device,
@@ -402,82 +416,70 @@ class Storage:
         )
 
     def _migrate_add_always_resume_column(self, conn: sqlite3.Connection) -> None:
+        add = self._add_column
         columns = {row[1] for row in conn.execute("PRAGMA table_info(queues)").fetchall()}
         if "always_resume" not in columns:
-            conn.execute("ALTER TABLE queues ADD COLUMN always_resume INTEGER NOT NULL DEFAULT 0")
-            conn.commit()
+            add(conn, "queues", "always_resume", "INTEGER NOT NULL DEFAULT 0")
         if "delivery_mode" not in columns:
-            conn.execute("ALTER TABLE queues ADD COLUMN delivery_mode TEXT NOT NULL DEFAULT 'headless'")
-            conn.commit()
+            add(conn, "queues", "delivery_mode", "TEXT NOT NULL DEFAULT 'headless'")
         for column in ("launch_flags", "first_run_flags"):
             if column not in columns:
-                conn.execute(f"ALTER TABLE queues ADD COLUMN {column} TEXT")
-                conn.commit()
+                add(conn, "queues", column, "TEXT")
         if "remote_control_url" not in columns:
-            conn.execute("ALTER TABLE queues ADD COLUMN remote_control_url TEXT")
-            conn.commit()
-        if "last_seen_at" not in columns:
-            conn.execute("ALTER TABLE queues ADD COLUMN last_seen_at TEXT")
+            add(conn, "queues", "remote_control_url", "TEXT")
+        if "last_seen_at" not in columns and add(conn, "queues", "last_seen_at", "TEXT"):
             # Existing conversations start as seen — otherwise every old one
-            # would show the "new reply" marker after upgrading.
+            # would show the "new reply" marker after upgrading. (Only by the
+            # process that added the column: another one's would mark replies of since then as seen.)
             conn.execute("UPDATE queues SET last_seen_at = ?", (datetime.now().isoformat(),))
             conn.commit()
         if "profile" not in columns:
-            conn.execute("ALTER TABLE queues ADD COLUMN profile TEXT NOT NULL DEFAULT ''")
-            conn.commit()
+            add(conn, "queues", "profile", "TEXT NOT NULL DEFAULT ''")
         for column, default in (("auto_continue", 1), ("paused", 0), ("archived", 0), ("claude_stopped", 0)):
             if column not in columns:
-                conn.execute(f"ALTER TABLE queues ADD COLUMN {column} INTEGER NOT NULL DEFAULT {default}")
-                conn.commit()
+                add(conn, "queues", column, f"INTEGER NOT NULL DEFAULT {default}")
         run_columns = {row[1] for row in conn.execute("PRAGMA table_info(prompt_runs)").fetchall()}
         for column in ("git_commit", "git_note"):
             if column not in run_columns:
-                conn.execute(f"ALTER TABLE prompt_runs ADD COLUMN {column} TEXT")
-                conn.commit()
+                add(conn, "prompt_runs", column, "TEXT")
         if "review_id" not in run_columns:
-            conn.execute("ALTER TABLE prompt_runs ADD COLUMN review_id INTEGER")
-            conn.commit()
+            add(conn, "prompt_runs", "review_id", "INTEGER")
         # The revert feature is gone: drop its column (SQLite 3.35+; an older one keeps the unused column).
         if "reverted_by" in run_columns and sqlite3.sqlite_version_info >= (3, 35, 0):
-            conn.execute("ALTER TABLE prompt_runs DROP COLUMN reverted_by")
-            conn.commit()
+            try:
+                conn.execute("ALTER TABLE prompt_runs DROP COLUMN reverted_by")
+                conn.commit()
+            except sqlite3.OperationalError as exc:
+                if "no such column" not in str(exc).lower():  # another process dropped it meanwhile
+                    raise
         if "workflow_run_id" not in run_columns:
-            conn.execute("ALTER TABLE prompt_runs ADD COLUMN workflow_run_id INTEGER")
-            conn.commit()
+            add(conn, "prompt_runs", "workflow_run_id", "INTEGER")
         item_columns = {row[1] for row in conn.execute("PRAGMA table_info(queue_items)").fetchall()}
         if "not_before" not in item_columns:
-            conn.execute("ALTER TABLE queue_items ADD COLUMN not_before TEXT")
-            conn.commit()
+            add(conn, "queue_items", "not_before", "TEXT")
         if "continue_on_retry" not in item_columns:
-            conn.execute("ALTER TABLE queue_items ADD COLUMN continue_on_retry INTEGER NOT NULL DEFAULT 0")
-            conn.commit()
+            add(conn, "queue_items", "continue_on_retry", "INTEGER NOT NULL DEFAULT 0")
         # Which routine queued an item / started a conversation (ccc.routines).
         if "routine_id" not in item_columns:
-            conn.execute("ALTER TABLE queue_items ADD COLUMN routine_id INTEGER")
-            conn.commit()
+            add(conn, "queue_items", "routine_id", "INTEGER")
         if "model" not in item_columns:
-            conn.execute("ALTER TABLE queue_items ADD COLUMN model TEXT")
-            conn.commit()
+            add(conn, "queue_items", "model", "TEXT")
         review_columns = {row[1] for row in conn.execute("PRAGMA table_info(reviews)").fetchall()}
         for column, kind in (("goal_id", "INTEGER"), ("model", "TEXT")):
             if column not in review_columns:
-                conn.execute(f"ALTER TABLE reviews ADD COLUMN {column} {kind}")
-                conn.commit()
+                add(conn, "reviews", column, kind)
         if "routine_id" not in columns:
-            conn.execute("ALTER TABLE queues ADD COLUMN routine_id INTEGER")
-            conn.commit()
-        if "live_busy" not in columns:
-            conn.execute("ALTER TABLE queues ADD COLUMN live_busy INTEGER NOT NULL DEFAULT 0")
-            conn.execute("ALTER TABLE queues ADD COLUMN live_finished_at TEXT")
-            conn.commit()
-        if "context_percent" not in columns:
-            conn.execute("ALTER TABLE queues ADD COLUMN context_percent REAL")
-            conn.execute("ALTER TABLE queues ADD COLUMN context_tokens INTEGER")
-            conn.execute("ALTER TABLE queues ADD COLUMN context_window INTEGER")
-            conn.commit()
-        if "context_model" not in columns:
-            conn.execute("ALTER TABLE queues ADD COLUMN context_model TEXT")
-            conn.commit()
+            add(conn, "queues", "routine_id", "INTEGER")
+        for column, kind in (("live_busy", "INTEGER NOT NULL DEFAULT 0"), ("live_finished_at", "TEXT"),
+                             ("context_percent", "REAL"), ("context_tokens", "INTEGER"),
+                             ("context_window", "INTEGER"), ("context_model", "TEXT")):
+            if column not in columns:
+                add(conn, "queues", column, kind)
+        # The process (ccc's MCP server) that waits for the answer to a tool approval — see
+        # cancel_orphaned_permission_requests.
+        request_columns = {row[1] for row in conn.execute("PRAGMA table_info(permission_requests)").fetchall()}
+        if "pid" not in request_columns:
+            add(conn, "permission_requests", "pid", "INTEGER")
 
     def _connect(self) -> sqlite3.Connection:
         # timeout: wait for another process's write lock instead of raising
@@ -658,15 +660,14 @@ class Storage:
     def add_queue_item(self, queue_id: int, prompt_text: str, not_before: datetime | None = None,
                        routine_id: int | None = None, model: str | None = None) -> QueueItem:
         with closing(self._connect()) as conn:
-            max_pos = conn.execute(
-                "SELECT COALESCE(MAX(position), -1) FROM queue_items WHERE queue_id = ?", (queue_id,)
-            ).fetchone()[0]
             now = datetime.now().isoformat()
+            # The position is worked out inside the INSERT itself: read in a statement of its own, two writers
+            # (the TUI and the API, a routine) got the same one and the order of their tasks was a toss-up.
             cur = conn.execute(
                 "INSERT INTO queue_items (queue_id, prompt_text, position, status, added_at, not_before, routine_id, "
-                "model) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (queue_id, prompt_text, max_pos + 1, ItemStatus.PENDING.value, now,
-                 not_before.isoformat() if not_before else None, routine_id, model),
+                "model) SELECT ?, ?, COALESCE(MAX(position), -1) + 1, ?, ?, ?, ?, ? FROM queue_items WHERE queue_id = ?",
+                (queue_id, prompt_text, ItemStatus.PENDING.value, now,
+                 not_before.isoformat() if not_before else None, routine_id, model, queue_id),
             )
             conn.execute("UPDATE queues SET claude_stopped = 0 WHERE id = ?", (queue_id,))  # work for it: start again
             conn.commit()
@@ -680,7 +681,7 @@ class Storage:
         claim_next_pending_item() to actually take ownership of one."""
         with closing(self._connect()) as conn:
             row = conn.execute(
-                "SELECT * FROM queue_items WHERE queue_id = ? AND status = ? ORDER BY position LIMIT 1",
+                "SELECT * FROM queue_items WHERE queue_id = ? AND status = ? ORDER BY position, id LIMIT 1",
                 (queue_id, ItemStatus.PENDING.value),
             ).fetchone()
             return self._row_to_item(row) if row else None
@@ -696,7 +697,7 @@ class Storage:
                 "UPDATE queue_items SET status = ? "
                 "WHERE id = ("
                 "  SELECT id FROM queue_items WHERE queue_id = ? AND status = ? "
-                "  ORDER BY position LIMIT 1"
+                "  ORDER BY position, id LIMIT 1"
                 ") AND status = ? "
                 "RETURNING *",
                 (
@@ -732,7 +733,7 @@ class Storage:
         are a message the person wrote and Claude hasn't got yet."""
         with closing(self._connect()) as conn:
             rows = conn.execute(
-                "SELECT * FROM queue_items WHERE queue_id = ? AND status IN (?, ?) ORDER BY position",
+                "SELECT * FROM queue_items WHERE queue_id = ? AND status IN (?, ?) ORDER BY position, id",
                 (queue_id, ItemStatus.PENDING.value, ItemStatus.RUNNING.value),
             ).fetchall()
             return [self._row_to_item(r) for r in rows]
@@ -744,7 +745,7 @@ class Storage:
         with closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT i.* FROM queue_items i JOIN queues q ON q.id = i.queue_id "
-                "WHERE i.status IN (?, ?) AND NOT q.archived ORDER BY q.id, i.position",
+                "WHERE i.status IN (?, ?) AND NOT q.archived ORDER BY q.id, i.position, i.id",
                 (ItemStatus.PENDING.value, ItemStatus.RUNNING.value),
             ).fetchall()
             return [self._row_to_item(r) for r in rows]
@@ -752,7 +753,7 @@ class Storage:
     def list_pending_items(self, queue_id: int) -> list[QueueItem]:
         with closing(self._connect()) as conn:
             rows = conn.execute(
-                "SELECT * FROM queue_items WHERE queue_id = ? AND status = ? ORDER BY position",
+                "SELECT * FROM queue_items WHERE queue_id = ? AND status = ? ORDER BY position, id",
                 (queue_id, ItemStatus.PENDING.value),
             ).fetchall()
             return [self._row_to_item(r) for r in rows]
@@ -805,12 +806,11 @@ class Storage:
         """Queue a prompt ahead of everything pending (e.g. "continue" after
         a usage limit interrupted the current task)."""
         with closing(self._connect()) as conn:
-            min_pos = conn.execute(
-                "SELECT COALESCE(MIN(position), 0) FROM queue_items WHERE queue_id = ?", (queue_id,)
-            ).fetchone()[0]
+            # One statement, as in add_queue_item: no two writers get the same position.
             cur = conn.execute(
-                "INSERT INTO queue_items (queue_id, prompt_text, position, status, added_at) VALUES (?, ?, ?, ?, ?)",
-                (queue_id, prompt_text, min_pos - 1, ItemStatus.PENDING.value, datetime.now().isoformat()),
+                "INSERT INTO queue_items (queue_id, prompt_text, position, status, added_at) "
+                "SELECT ?, ?, COALESCE(MIN(position), 0) - 1, ?, ? FROM queue_items WHERE queue_id = ?",
+                (queue_id, prompt_text, ItemStatus.PENDING.value, datetime.now().isoformat(), queue_id),
             )
             conn.execute("UPDATE queues SET claude_stopped = 0 WHERE id = ?", (queue_id,))
             conn.commit()
@@ -1351,13 +1351,6 @@ class Storage:
             finished_at=datetime.fromisoformat(row["finished_at"]) if row["finished_at"] else None,
         )
 
-    def run_for_item(self, item_id: int) -> PromptRun | None:
-        """The newest run of a queue item."""
-        with closing(self._connect()) as conn:
-            row = conn.execute("SELECT * FROM prompt_runs WHERE queue_item_id = ? ORDER BY id DESC LIMIT 1",
-                               (item_id,)).fetchone()
-            return self._row_to_run(row) if row else None
-
     # --- tool permission requests -------------------------------------------
 
     @staticmethod
@@ -1371,11 +1364,15 @@ class Storage:
             status=row["status"],
         )
 
-    def create_permission_request(self, queue_id: int, tool_name: str, tool_input: dict) -> PermissionRequest:
+    def create_permission_request(self, queue_id: int, tool_name: str, tool_input: dict,
+                                  pid: int | None = None) -> PermissionRequest:
+        """`pid`: the process that waits for the answer (ccc's MCP server), so that a request nobody waits for
+        any more can be told (cancel_orphaned_permission_requests)."""
         with closing(self._connect()) as conn:
             cur = conn.execute(
-                "INSERT INTO permission_requests (queue_id, tool_name, input_json, created_at) VALUES (?, ?, ?, ?)",
-                (queue_id, tool_name, json.dumps(tool_input, ensure_ascii=False), datetime.now().isoformat()),
+                "INSERT INTO permission_requests (queue_id, tool_name, input_json, created_at, pid) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (queue_id, tool_name, json.dumps(tool_input, ensure_ascii=False), datetime.now().isoformat(), pid),
             )
             conn.commit()
             row = conn.execute("SELECT * FROM permission_requests WHERE id = ?", (cur.lastrowid,)).fetchone()
@@ -1407,17 +1404,21 @@ class Storage:
             )
             conn.commit()
 
+    def pending_permission_request_pids(self, queue_id: int | None = None) -> list[tuple[int, int | None]]:
+        """(request id, pid of the process waiting for it — None when not recorded) of the pending requests."""
+        where, args = ("AND queue_id = ?", (queue_id,)) if queue_id is not None else ("", ())
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                f"SELECT id, pid FROM permission_requests WHERE status = 'pending' {where} ORDER BY id", args
+            ).fetchall()
+            return [(r["id"], r["pid"]) for r in rows]
+
     def always_allow_tool(self, queue_id: int, tool_name: str) -> None:
         with closing(self._connect()) as conn:
             conn.execute(
                 "INSERT OR IGNORE INTO permission_allow (queue_id, tool_name) VALUES (?, ?)", (queue_id, tool_name)
             )
             conn.commit()
-
-    def always_allowed_tools(self, queue_id: int) -> set[str]:
-        with closing(self._connect()) as conn:
-            rows = conn.execute("SELECT tool_name FROM permission_allow WHERE queue_id = ?", (queue_id,)).fetchall()
-            return {r["tool_name"] for r in rows}
 
     def is_tool_always_allowed(self, queue_id: int, tool_name: str) -> bool:
         with closing(self._connect()) as conn:
@@ -1486,21 +1487,27 @@ class Storage:
             conn.execute("UPDATE queue_items SET continue_on_retry = ? WHERE id = ?", (int(value), item_id))
             conn.commit()
 
-    def update_item_schedule(self, item_id: int, not_before: datetime | None) -> None:
-        with closing(self._connect()) as conn:
-            conn.execute(
-                "UPDATE queue_items SET not_before = ? WHERE id = ?",
-                (not_before.isoformat() if not_before else None, item_id),
-            )
-            conn.commit()
+    # Editing, rescheduling and removing a task are for one that still waits. The TUI / API look at its status
+    # first, but the daemon may claim it right after that look: the condition is part of the UPDATE, so a task
+    # that has started (or finished) is never rewritten or turned into "skipped". False = nothing was changed.
 
-    def update_item_text(self, item_id: int, text: str) -> None:
+    def _update_pending_item(self, item_id: int, assignment: str, value) -> bool:
         with closing(self._connect()) as conn:
-            conn.execute("UPDATE queue_items SET prompt_text = ? WHERE id = ?", (text, item_id))
+            changed = conn.execute(
+                f"UPDATE queue_items SET {assignment} WHERE id = ? AND status = ?",
+                (value, item_id, ItemStatus.PENDING.value),
+            ).rowcount
             conn.commit()
+        return bool(changed)
 
-    def skip_item(self, item_id: int) -> None:
-        self.set_item_status(item_id, ItemStatus.SKIPPED)
+    def update_item_schedule(self, item_id: int, not_before: datetime | None) -> bool:
+        return self._update_pending_item(item_id, "not_before = ?", not_before.isoformat() if not_before else None)
+
+    def update_item_text(self, item_id: int, text: str) -> bool:
+        return self._update_pending_item(item_id, "prompt_text = ?", text)
+
+    def skip_item(self, item_id: int) -> bool:
+        return self._update_pending_item(item_id, "status = ?", ItemStatus.SKIPPED.value)
 
     def move_item(self, item_id: int, delta: int) -> bool:
         """Swap a pending item with its pending neighbour (delta -1 = up,
@@ -1599,7 +1606,7 @@ class Storage:
     def add_audit(self, device_id: int | None, device_name: str, ip: str, method: str, path: str, status: int,
                   detail: str = "") -> None:
         with closing(self._connect()) as conn:
-            cursor = conn.execute(
+            conn.execute(
                 "INSERT INTO api_audit (at, device_id, device_name, ip, method, path, status, detail) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (datetime.now().isoformat(), device_id, device_name, ip, method, path, status, detail))
@@ -1658,6 +1665,22 @@ class Storage:
         with closing(self._connect()) as conn:
             conn.execute("UPDATE queue_items SET status = ? WHERE id = ?", (status.value, item_id))
             conn.commit()
+
+    def release_claimed_item(self, item_id: int) -> bool:
+        """Give back an item its claimer could not start on: 'running' → 'pending' again, and its queue from
+        'running' to idle. Only this one item, and only while it is still 'running'. False when it wasn't."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "UPDATE queue_items SET status = ? WHERE id = ? AND status = ? RETURNING queue_id",
+                (ItemStatus.PENDING.value, item_id, ItemStatus.RUNNING.value),
+            ).fetchone()
+            if row is not None:
+                conn.execute(
+                    "UPDATE queues SET status = ? WHERE id = ? AND status = ?",
+                    (QueueStatus.IDLE.value, row["queue_id"], QueueStatus.RUNNING.value),
+                )
+            conn.commit()
+            return row is not None
 
     def reset_running_items_to_pending(self) -> None:
         with closing(self._connect()) as conn:
@@ -1784,15 +1807,6 @@ class Storage:
                 "SELECT COUNT(*) FROM prompt_runs WHERE queue_id = ? AND status != ? AND started_at >= ?",
                 (queue_id, RunStatus.SUCCESS.value, since),
             ).fetchone()[0]
-
-    def daily_cost_totals(self, days: int = 30) -> list[tuple[str, float]]:
-        with closing(self._connect()) as conn:
-            rows = conn.execute(
-                "SELECT substr(started_at, 1, 10) AS day, SUM(cost_usd) FROM prompt_runs "
-                "WHERE started_at >= date('now', ?) GROUP BY day ORDER BY day",
-                (f"-{days} days",),
-            ).fetchall()
-            return [(r[0], r[1]) for r in rows]
 
     def daily_token_totals(self, days: int = 30) -> list[tuple[str, int]]:
         """Total tokens (input+output+cache_read+cache_creation) per day —

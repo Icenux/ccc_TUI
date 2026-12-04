@@ -240,7 +240,9 @@ nainstalován:
   `pkill -xf "/usr/lib/ccc/venv/bin/python -m ccc.cli tui"` (za sekundu je
   zpátky);
 - **balíček** (pip / pipx): stáhne `ccc.tar.gz` z vydání a nainstaluje ho
-  pomocí `pip install` do prostředí, odkud ccc běží.
+  pomocí `pip install` do prostředí, odkud ccc běží. Když `SHA256SUMS`
+  vydání uvádí kontrolní součet souboru, stažený soubor mu musí odpovídat –
+  jinak se nic nenainstaluje.
 
 Výstup instalace je v `~/.local/share/ccc/update.log`. Android aplikace se
 aktualizuje zvlášť, z vydání jejího vlastního repozitáře

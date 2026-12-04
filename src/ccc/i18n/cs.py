@@ -1611,6 +1611,8 @@ CS: dict[str, str] = {
     "ccc was installed from a system package — update it with: sudo apt update && sudo apt upgrade": "ccc je nainstalované ze systémového balíčku – aktualizuj ho příkazem: sudo apt update && sudo apt upgrade",
     "ccc was installed from a system package — update it with: sudo pacman -Syu": "ccc je nainstalované ze systémového balíčku – aktualizuj ho příkazem: sudo pacman -Syu",
     "The update failed: {error}": "Aktualizace selhala: {error}",
+    "The downloaded update does not match its checksum (SHA256SUMS) — nothing was installed.": "Stažená aktualizace neodpovídá svému kontrolnímu součtu (SHA256SUMS) – nic se nenainstalovalo.",
+    "The release lists no checksum for {name} (SHA256SUMS) — nothing was installed.": "Vydání neuvádí kontrolní součet pro {name} (SHA256SUMS) – nic se nenainstalovalo.",
     "The checkout is on branch “{branch}”, not {main}.": "Checkout je na větvi „{branch}“, ne na {main}.",
     "The checkout has uncommitted changes.": "Checkout má neuložené změny.",
     "The checkout has commits that aren't on {remote}/{main}.": "Checkout má commity, které nejsou na {remote}/{main}.",

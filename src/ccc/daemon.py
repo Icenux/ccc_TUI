@@ -7,7 +7,6 @@ import time
 from datetime import date
 
 from ccc import i18n, watch
-from ccc.i18n import _
 from ccc.backup import daily_backup, default_backup_dir
 from ccc.heartbeat import HEARTBEAT_SECONDS, beat
 from ccc.notify import CAT_UPDATES, Notifier
@@ -98,8 +97,13 @@ async def backup_loop(db_path: str, out_dir, interval: float = BACKUP_CHECK_SECO
         except Exception as exc:
             logger.exception("database backup failed")
             if notifier is not None and told_on != date.today():
-                told_on = date.today()
-                await asyncio.to_thread(watch.backup_failed, notifier, exc)
+                # Telling reads its settings from the same database that may be the trouble: a failure here
+                # must not end the loop (no backups from then on, and nothing would say so).
+                try:
+                    await asyncio.to_thread(watch.backup_failed, notifier, exc)
+                    told_on = date.today()
+                except Exception:
+                    logger.exception("telling about the failed backup failed")
         await asyncio.sleep(interval)
 
 
@@ -228,7 +232,12 @@ async def update_loop(storage: Storage, notifier: Notifier, interval: float = No
     from ccc import updates
 
     # Every 24 hours (#306), counted from the last look — a restart doesn't look again sooner.
-    await asyncio.sleep(max(UPDATE_FIRST_CHECK_SECONDS, updates.seconds_until_next_check(storage)))
+    try:
+        first = updates.seconds_until_next_check(storage)
+    except Exception:  # a locked database at start must not mean no update checks until the next restart
+        logger.exception("reading the time of the last update check failed")
+        first = 0.0
+    await asyncio.sleep(max(UPDATE_FIRST_CHECK_SECONDS, first))
     while True:
         try:
             await asyncio.to_thread(update_tick, storage, notifier)
@@ -247,9 +256,12 @@ def update_tick(storage: Storage, notifier: Notifier, repo=None, latest=None) ->
     if not state.available or state.version == state.notified_version:
         return None
     text = updates.notice(state)
+    if not notifier.send_now(text, CAT_UPDATES):
+        # Not sent (the network, Telegram down): don't mark the version as told, or nobody ever hears of it —
+        # the next look tries again.
+        return None
     state.notified_version = state.version
     updates.save(storage, state)
-    notifier.send_now(text, CAT_UPDATES)
     return text
 
 

@@ -350,7 +350,8 @@ def type_text(queue_id: int, text: str) -> DeliveryResult:
     no control characters; longer text goes through paste_and_submit."""
     if not text or len(text) > TYPE_MAX_CHARS or any(ord(c) < 32 or ord(c) == 127 for c in text):
         return DeliveryResult(delivered=False, error="text to type must be short, without control characters")
-    result = _tmux("send-keys", "-t", exact(queue_id), "-l", text)
+    # "--": text that starts with a dash is text, not a flag of send-keys.
+    result = _tmux("send-keys", "-t", exact(queue_id), "-l", "--", text)
     if result.returncode != 0:
         return DeliveryResult(delivered=False, error=result.stderr.strip() or "tmux send-keys failed")
     return DeliveryResult(delivered=True)

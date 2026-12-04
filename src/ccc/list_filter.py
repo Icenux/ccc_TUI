@@ -50,7 +50,8 @@ def parse(text: str) -> ListFilter:
 
 def _states(queue: Queue, unseen: bool, needs_approval: bool) -> set[str]:
     states = set()
-    if queue.status == QueueStatus.RUNNING:
+    # live_busy: an interactive conversation whose Claude Code works by itself (the app counts it too).
+    if queue.status == QueueStatus.RUNNING or queue.live_busy:
         states.add(WORKING)
     if needs_approval:
         states.add(APPROVAL)

@@ -119,8 +119,11 @@ def attach_to_session(
     Pure storage operation, same process-safety notes as enqueue_prompt()."""
     queue = storage.get_queue_by_session_id(session_id)
     if queue is None:
+        # launch_flags=[] (not None): ccc doesn't know the session's permission mode, and None reads as a
+        # legacy conversation that skips every permission check (gitops.claude_can_run_commands) — ccc would
+        # then run a goal's check command or git there on the word of whoever attached it (the app too).
         queue = storage.create_queue(
-            name, cwd, session_id, always_resume=True, delivery_mode=DeliveryMode.LIVE_TERMINAL
+            name, cwd, session_id, always_resume=True, delivery_mode=DeliveryMode.LIVE_TERMINAL, launch_flags=[]
         )
     storage.add_queue_item(queue.id, prompt_text)
     return queue

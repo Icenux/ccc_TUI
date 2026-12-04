@@ -49,3 +49,11 @@ def test_several_markers_mean_any_state():
 def test_marker_only_as_a_word_of_its_own_and_only_at_the_start():
     assert parse("xml").states == frozenset()
     assert parse("api ?").words == ("api", "?")
+
+
+def test_working_also_means_claude_code_busy_by_itself():
+    # An interactive conversation whose Claude Code works without a task of ccc's (live_busy): the app counts it too.
+    busy = _q()
+    busy.live_busy = True
+    assert parse("!").matches(busy)
+    assert not parse("!").matches(_q())

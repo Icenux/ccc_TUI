@@ -57,6 +57,12 @@ def redeem(storage: Storage, code: str, name: str, now: datetime | None = None) 
     return api.add_device(storage, name)
 
 
+def discard_code(storage: Storage, stored: str | None) -> bool:
+    """A code that was shown but not used stops working now instead of at its TTL (the pairing window was
+    closed: nobody watches for a new device any more). `stored` is its setting, so a newer code stays."""
+    return bool(stored) and storage.delete_setting_if(CODE_KEY, stored)
+
+
 def server_url(storage: Storage) -> str | None:
     """Where the phone reaches the API: the address set in api_public_url,
     else the one `tailscale serve` has for it, else None."""

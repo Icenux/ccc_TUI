@@ -45,27 +45,30 @@ def changed_buffer(line: str) -> str | None:
 
 
 def read_buffer(buffer_name: str) -> bytes | None:
-    """The session server's paste buffer (None if it's empty or gone)."""
-    saved = subprocess.run(
-        tmux.command(managed_sessions.TMUX_SOCKET, "save-buffer", "-b", buffer_name, "-"),
-        capture_output=True, timeout=5,
-    )
+    """The session server's paste buffer (None if it's empty or gone, or tmux doesn't answer)."""
+    try:
+        saved = subprocess.run(
+            tmux.command(managed_sessions.TMUX_SOCKET, "save-buffer", "-b", buffer_name, "-"),
+            capture_output=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):  # a hung tmux (the timeout) must not end the bridge's thread
+        return None
     return saved.stdout if saved.returncode == 0 and saved.stdout else None
 
 
 def forward(buffer_name: str) -> bool:
     """Load the session server's buffer into ccc's server and onto the
     clipboard of its client."""
-    saved = subprocess.run(
-        tmux.command(managed_sessions.TMUX_SOCKET, "save-buffer", "-b", buffer_name, "-"),
-        capture_output=True, timeout=5,
-    )
-    if saved.returncode != 0 or not saved.stdout:
+    data = read_buffer(buffer_name)
+    if data is None:
         return False
-    loaded = subprocess.run(
-        tmux.command(instance.TMUX_SOCKET, "load-buffer", "-w", "-"),
-        input=saved.stdout, capture_output=True, timeout=5,
-    )
+    try:
+        loaded = subprocess.run(
+            tmux.command(instance.TMUX_SOCKET, "load-buffer", "-w", "-"),
+            input=data, capture_output=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):  # this copy is lost; the bridge goes on listening
+        return False
     return loaded.returncode == 0
 
 

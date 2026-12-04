@@ -201,6 +201,8 @@ class ViewEndpoints:
         year, month = year or today.year, month or today.month
         if not 1 <= month <= 12:
             raise ApiError(HTTPStatus.BAD_REQUEST, _("month must be 1 to 12."))
+        if not date.min.year <= year <= date.max.year:  # what a date can hold
+            raise ApiError(HTTPStatus.BAD_REQUEST, _("{name} must be a number.").format(name="year"))
         stats = month_stats(self.storage, year, month)
         return {
             "year": year,
@@ -289,7 +291,11 @@ class ViewEndpoints:
             if key not in body:
                 return
             value = body[key]
-            if value not in allowed:
+            try:
+                known = value in allowed
+            except TypeError:  # a list or an object can't be looked up in the choices
+                known = False
+            if not known:
                 raise ApiError(HTTPStatus.BAD_REQUEST, _("{name}: not one of the choices.").format(name=key))
             changes[setting] = "" if value == off else to_text(value)
 

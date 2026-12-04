@@ -452,6 +452,7 @@ async def test_devices_are_listed_in_the_tab_with_pairing_above_them(tmp_path, m
         await pilot.press("escape")
         await pilot.pause()
         assert app.screen is settings
+        assert app.storage.get_setting(pairing.CODE_KEY) is None  # closed without pairing: the code is no good any more
         settings.query_one("#devices-revoke", Button).press()
         await pilot.pause()
         assert [d.name for d in app.storage.list_devices()] == ["Tablet"]

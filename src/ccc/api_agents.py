@@ -16,7 +16,7 @@ from http import HTTPStatus
 from ccc import goals, reviews, workflows
 from ccc.api_common import ApiError, iso, route, text_of
 from ccc.i18n import _
-from ccc.models import Verdict, WorkflowStatus
+from ccc.models import DeliveryMode, Verdict, WorkflowStatus
 
 STEP_DONE, STEP_NOW, STEP_WAITS, STEP_TO_COME = "done", "now", "waits", "to_come"
 
@@ -35,6 +35,16 @@ def _flag(body: dict, key: str, default: bool) -> bool:
     if not isinstance(value, bool):
         raise ApiError(HTTPStatus.BAD_REQUEST, _("{name} must be true or false.").format(name=key))
     return value
+
+
+def _check_of(queue, body: dict) -> str:
+    """The check command of a goal / workflow. Not for a live session attached before ccc recorded its
+    (unknown) permission mode: such a conversation has no launch flags, which reads as "Claude may run any
+    command" (gitops.claude_can_run_commands) — the app would get a shell command run through it. Left out,
+    as ccc leaves a check out wherever Claude may not run commands."""
+    if queue.delivery_mode == DeliveryMode.LIVE_TERMINAL and queue.launch_flags is None:
+        return ""
+    return text_of(body, "check")
 
 
 def _started(start, *args, **kwargs):
@@ -144,8 +154,8 @@ class AgentEndpoints:
 
     def start_goal(self, queue_id: int, body: dict) -> dict:
         """{"goal", "check", "rounds"}: rounds of work, the check command and a review until it's met."""
-        self._queue(queue_id)
-        _started(goals.start, self.storage, queue_id, text_of(body, "goal"), text_of(body, "check"),
+        queue = self._queue(queue_id)
+        _started(goals.start, self.storage, queue_id, text_of(body, "goal"), _check_of(queue, body),
                  _rounds(body, goals.DEFAULT_ROUNDS))
         return self.goals(queue_id)
 
@@ -215,11 +225,11 @@ class AgentEndpoints:
 
     def start_workflow(self, queue_id: int, body: dict) -> dict:
         """{"template", "task", "check", "rounds"} (rounds: empty = the template's)."""
-        self._queue(queue_id)
+        queue = self._queue(queue_id)
         name = text_of(body, "template")
         if name not in workflows.templates(self.storage):
             raise ApiError(HTTPStatus.BAD_REQUEST, _("No such workflow template."))
-        _started(workflows.start, self.storage, queue_id, name, text_of(body, "task"), text_of(body, "check"),
+        _started(workflows.start, self.storage, queue_id, name, text_of(body, "task"), _check_of(queue, body),
                  _rounds(body, None))
         return self.workflows(queue_id)
 

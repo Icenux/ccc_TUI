@@ -141,3 +141,13 @@ def test_another_refusal_is_reported_as_a_forbidden_request(server, storage, sen
     api_scope.set_skip_allowed(storage, False)
     status, _result = _call(f"{base}/api/v1/conversations", token, "POST", {"path": "/tmp", "options": ["perm_skip"]})
     assert status == 403 and any("which is not allowed" in t and "tried" in t for t in sent)
+
+
+def test_cli_log_shows_a_dash_for_an_entry_without_a_device(storage, capsys):  # noqa: F811
+    from argparse import Namespace
+    from ccc import api_cli
+
+    storage.add_audit(None, "", "100.1.1.1", "GET", "/api/v1/status", 401)
+    api_cli.run(storage, "", Namespace(api_command="log", n=10))
+    out = capsys.readouterr().out
+    assert "·  —  100.1.1.1" in out and "None" not in out

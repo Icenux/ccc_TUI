@@ -47,7 +47,7 @@ class SubagentRunEndpoints:
         return {"summary": summary_of(runs), "runs": [r.as_dict() for r in runs]}
 
     def subagent_run(self, queue_id: int, agent_id: str) -> dict:
-        run = subagent_runs.find_run(self._queue(queue_id).session_id, agent_id)
+        run = subagent_runs.find_run(self._queue(queue_id).session_id, str(agent_id))  # ids are text, also an all-digit one
         if run is None:
             raise ApiError(HTTPStatus.NOT_FOUND, _("No such subagent run."))
         return run.as_dict(detail=True)

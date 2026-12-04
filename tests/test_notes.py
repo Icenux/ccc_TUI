@@ -135,3 +135,9 @@ def test_an_archived_note_can_be_removed_and_bad_requests_are_refused(world):
     assert any(p.name.endswith("a.md") for p in (world.tmp / "deleted-notes").iterdir())
     assert error_of(world, "POST", "/notes/archive", body={"path": "a.md", "archived": "yes"}).status == 400
     assert error_of(world, "POST", "/notes/archive", body={"path": "gone.md", "archived": True}).status == 404
+
+
+def test_a_note_cannot_be_put_inside_another_note(world):
+    make(world, "a.md", "x\n")
+    assert error_of(world, "POST", "/notes", body={"path": "a.md/b.md", "content": "y\n"}).status == 400
+    assert (world.root / "a.md").read_text() == "x\n"

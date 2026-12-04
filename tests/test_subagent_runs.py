@@ -280,3 +280,21 @@ async def test_the_panel_shows_times_and_stretches_the_axis(session, utc):
             await pilot.pause()
             assert table.row_count == 1 and panel.selected == view.MAIN
     assert widths[1] > widths[0] + 60  # a wider window, a longer axis
+
+
+def test_a_run_whose_id_is_all_digits_is_found_over_the_api(session, tmp_path):
+    from ccc import api
+    from ccc.storage import Storage
+
+    storage = Storage(str(tmp_path / "ccc.db"))
+    queue = storage.create_queue("shop", str(tmp_path), SESSION)
+    session.main.write_text(tool_use("toolu_A", "Agent", "2026-11-01T10:00:00Z", description="d", prompt="p"),
+                            encoding="utf-8")
+    session.agent("0042", "toolu_A", "d", [
+        line(type="user", timestamp="2026-11-01T10:00:01Z", message={"role": "user", "content": "p"})])
+    server = api.Api(storage)
+    assert server.route("GET", f"/api/v1/conversations/{queue.id}/subagents/0042", {}, {})[1]["id"] == "0042"
+    assert server.subagent_run(queue.id, "0042")["id"] == "0042"
+    with pytest.raises(api.ApiError) as missing:
+        server.route("GET", f"/api/v1/conversations/{queue.id}/subagents/42", {}, {})
+    assert missing.value.status == 404

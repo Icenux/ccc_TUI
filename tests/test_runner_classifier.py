@@ -138,3 +138,47 @@ def test_other_errors_limits_and_logins_are_no_connection_error():
     assert limited.status == RunStatus.RATE_LIMITED and not limited.connection_error
     login = classify_output(json.dumps({"is_error": True, "api_error_status": 401, "result": "Login expired"}), "", 1)
     assert login.login_expired and not login.connection_error
+
+
+# --- only Claude Code's own error text says "limit": not the reply, not other fields of the envelope ---------------
+
+def test_a_context_limit_is_not_a_usage_limit():
+    envelope = json.dumps({"is_error": True, "result": "Context limit reached · /compact or /clear to continue",
+                           "session_id": "s"})
+    assert classify_output(envelope, "", 1).status == RunStatus.ERROR
+    assert classify_output("", "Context limit reached", 1).status == RunStatus.ERROR
+
+
+def test_a_successful_reply_about_limits_stays_a_success():
+    envelope = json.dumps({"is_error": False, "session_id": "s",
+                           "result": "The API rate limit resets at 15:00; the quota is 100 requests."})
+    assert classify_output(envelope, "", 0).status == RunStatus.SUCCESS
+
+
+def test_other_fields_of_a_failed_envelope_are_not_searched():
+    envelope = json.dumps({
+        "is_error": True, "subtype": "error_max_turns", "result": "Reached the maximum number of turns", "session_id": "s",
+        "permission_denials": [{"tool_name": "Bash", "tool_input": {"command": "grep -r 'rate limit' . # quota resets 5pm"}}],
+    })
+    assert classify_output(envelope, "", 1).status == RunStatus.ERROR
+
+
+def test_another_api_error_status_wins_over_the_wording():
+    envelope = json.dumps({"is_error": True, "api_error_status": 400, "session_id": "s",
+                           "result": "API Error: 400 the request mentions a rate limit and a quota"})
+    assert classify_output(envelope, "", 1).status == RunStatus.ERROR
+
+
+def test_limit_wordings_without_a_status_are_still_limits():
+    for text in ("You've hit your 5-hour limit · resets 8pm (Europe/Prague)",
+                 "You've hit your weekly limit · resets Mon 9am",
+                 "Claude usage limit reached. Your limit will reset at 15:30.",
+                 "Weekly limit reached · resets 9am",
+                 "API Error: Rate limit exceeded"):
+        envelope = json.dumps({"is_error": True, "result": text, "session_id": "s"})
+        assert classify_output(envelope, "", 1).status == RunStatus.RATE_LIMITED, text
+        assert classify_output("", text, 1).status == RunStatus.RATE_LIMITED, text
+
+
+def test_json_that_is_no_envelope_is_an_error_not_a_crash():
+    assert classify_output('"just a string"', "", 0).status == RunStatus.ERROR

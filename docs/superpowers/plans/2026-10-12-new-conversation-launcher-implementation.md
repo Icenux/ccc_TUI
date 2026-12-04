@@ -567,7 +567,7 @@ def _line(kind, content, ts="2026-10-12T10:00:00.000Z"):
 
 
 def test_encode_project_dir():
-    assert encode_project_dir("/mnt/AI/DEV/CC-continue") == "-mnt-AI-DEV-CC-continue"
+    assert encode_project_dir("/mnt/disk/projekty/CC-continue") == "-mnt-disk-projekty-CC-continue"
     assert encode_project_dir("/a/b_c.d") == "-a-b-c-d"
 
 
@@ -609,7 +609,7 @@ def encode_project_dir(path: str) -> str:
 
 def list_sessions_for_directory(path: str, limit: int = 50) -> list[SessionSummary]:
     """Claude Code sessions recorded for a directory, newest first. Tries
-    the path as given AND its realpath — ~/DEV is a symlink, and sessions
+    the path as given AND its realpath — ~/projekty is a symlink, and sessions
     started from either spelling land in different directories."""
     files: dict[str, Path] = {}
     for candidate in {path.rstrip("/") or "/", os.path.realpath(path)}:
@@ -1145,6 +1145,6 @@ Adjust the existing button-label test in `tests/test_tui_conversations.py` to ex
 - Modify: `README.md`
 
 - [ ] **Step 1:** README — new section "Starting a new conversation" (dialog, attribute table, headless caveat: no interactive approvals/slash commands, permission chosen up front; resume/continue/fork/from-PR semantics), update key list (`n`).
-- [ ] **Step 2:** Render screenshots: `.venv/bin/python ~/Documents/CC/bin/cc-continue-tui-screenshots.py <scratch>/launcher --only conversations` plus the new modal (add `new_conversation` to the script's screen list) and inspect them.
+- [ ] **Step 2:** Render screenshots: `.venv/bin/python cc-continue-tui-screenshots.py <scratch>/launcher --only conversations` plus the new modal (add `new_conversation` to the script's screen list) and inspect them.
 - [ ] **Step 3:** Live check: `systemctl --user restart cc-continue cc-continue-tui`; in a scratch directory start a conversation with Haiku via the dialog, send "Řekni jen OK", see the reply appear in Conversations; then start a fork of it and check the queue adopted a new session id.
 - [ ] **Step 4:** Full suite green; commit `docs: document starting conversations from the TUI`.

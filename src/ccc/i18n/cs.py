@@ -1970,7 +1970,7 @@ CS: dict[str, str] = {
     "What the phone may do": "Co smí telefon",
     "Where the Android app may start conversations and whether it may skip permission checks. Changes here apply at once.":
         "Kde smí appka pro Android zakládat konverzace a jestli smí přeskočit kontrolu oprávnění. Změny tady platí hned.",
-    "e.g. ~/DEV — this folder and everything inside it": "např. ~/DEV — tahle složka a všechno v ní",
+    "e.g. ~/projekty — this folder and everything inside it": "např. ~/projekty — tahle složka a všechno v ní",
     "Stop allowing": "Přestat povolovat",
     "No longer allowed: {path}": "Už nepovoleno: {path}",
     "none yet — allow a folder below": "zatím žádná — povol složku níže",
@@ -2001,8 +2001,8 @@ CS: dict[str, str] = {
     "This tab saves each change at once; other tabs have unsaved changes: Ctrl+S save  ·  Esc cancel":
         "Tahle záložka ukládá každou změnu hned; jiné záložky mají neuložené změny: Ctrl+S uložit  ·  Esc zrušit",
     "Changes on this tab are saved right away  ·  Esc close": "Změny na této záložce se ukládají hned  ·  Esc zavřít",
-    "'{path}' is too wide: allowing it allows the whole account. Allow a project folder inside it instead, e.g. ~/DEV.":
-        "„{path}“ je moc široká: povolit ji znamená povolit celý účet. Povol místo toho složku projektu v ní, např. ~/DEV.",
+    "'{path}' is too wide: allowing it allows the whole account. Allow a project folder inside it instead, e.g. ~/projekty.":
+        "„{path}“ je moc široká: povolit ji znamená povolit celý účet. Povol místo toho složku projektu v ní, např. ~/projekty.",
     "It replaces your template “{name}”.": "Nahradí tvou šablonu „{name}“.",
     "You already have a template called “{name}” — replace it (--replace) or pick another name (--name).":
         "Šablonu „{name}“ už máš — nahraď ji (--replace), nebo zvol jiný název (--name).",

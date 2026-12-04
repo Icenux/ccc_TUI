@@ -13,17 +13,17 @@ REAL_SAMPLE_OUTPUT = json.dumps(
         {
             "pid": 1280934,
             "id": "d61c8ea6",
-            "cwd": "/home/lukas",
+            "cwd": "/home/user",
             "kind": "background",
             "startedAt": 1788377182066,
             "sessionId": "e1a59594-2c12-4488-9555-98331a713a24",
-            "name": "DEV gallery projekt načtení",
+            "name": "projekt načtení",
             "status": "idle",
             "state": "blocked",
         },
         {
             "pid": 1611743,
-            "cwd": "/home/lukas/DEV",
+            "cwd": "/home/user/projekty",
             "kind": "interactive",
             "startedAt": 1788405769995,
             "sessionId": "a65e24bb-eda1-4294-8ad0-b39f3cf8891d",
@@ -42,10 +42,10 @@ def test_discover_sessions_parses_real_shaped_output():
 
     assert len(sessions) == 2  # the malformed third entry (no sessionId) is skipped
     assert sessions[0].session_id == "e1a59594-2c12-4488-9555-98331a713a24"
-    assert sessions[0].name == "DEV gallery projekt načtení"
+    assert sessions[0].name == "projekt načtení"
     assert sessions[0].kind == "background"
     assert sessions[1].session_id == "a65e24bb-eda1-4294-8ad0-b39f3cf8891d"
-    assert sessions[1].cwd == "/home/lukas/DEV"
+    assert sessions[1].cwd == "/home/user/projekty"
     assert sessions[1].status == "busy"
     assert sessions[0].pid == 1280934
     assert sessions[0].state == "blocked"

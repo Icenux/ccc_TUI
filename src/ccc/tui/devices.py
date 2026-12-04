@@ -416,7 +416,7 @@ class ApiAccessPanel(Vertical):
         yield Static(id="api-roots-state")
         yield DataTable(id="api-roots", cursor_type="row", zebra_stripes=True, show_header=False)
         yield Horizontal(Static(_("Folder"), classes="settings-label"),
-                         Input(placeholder=_("e.g. ~/DEV — this folder and everything inside it"), id="api-root-input"),
+                         Input(placeholder=_("e.g. ~/projekty — this folder and everything inside it"), id="api-root-input"),
                          classes="settings-row")
         yield Horizontal(
             Button(_("Allow"), id="api-root-add"),

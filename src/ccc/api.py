@@ -566,16 +566,22 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         if text == "":
             raise ApiError(HTTPStatus.BAD_REQUEST, _("The task is empty."))
         when = self._when(body, item.queue_id) if "when" in body else None
-        if text is not None:
-            self.storage.update_item_text(item.id, text)
-        if "when" in body:
-            self.storage.update_item_schedule(item.id, when)
+        # The storage changes a task only while it waits: the daemon may have taken it since the look above.
+        if text is not None and not self.storage.update_item_text(item.id, text):
+            raise self._started()
+        if "when" in body and not self.storage.update_item_schedule(item.id, when):
+            raise self._started()
         return self.tasks(item.queue_id)
 
     def remove_task(self, item_id: int) -> dict:
         item = self._pending_item(item_id)
-        self.storage.skip_item(item.id)
+        if not self.storage.skip_item(item.id):
+            raise self._started()
         return self.tasks(item.queue_id)
+
+    @staticmethod
+    def _started() -> ApiError:
+        return ApiError(HTTPStatus.CONFLICT, _("This task has already started."))
 
     def move_task(self, item_id: int, body: dict) -> dict:
         """{"delta": -1} up, 1 down."""
@@ -602,7 +608,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         if item is None:
             raise ApiError(HTTPStatus.NOT_FOUND, _("No such task."))
         if item.status != ItemStatus.PENDING:
-            raise ApiError(HTTPStatus.CONFLICT, _("This task has already started."))
+            raise self._started()
         return item
 
     def _when(self, body: dict, queue_id: int) -> datetime | None:

@@ -26,8 +26,8 @@ rozhraním pro tyto konverzace — ne odkazovat do jiného terminálu.
 - `claude -p --resume <id> --fork-session` vrátí v JSON výstupu **nové**
   `session_id` (původní session zůstane netknutá).
 - Přepisy jsou v `~/.claude/projects/<kódovaný-adresář>/<session_id>.jsonl`,
-  kódování = každý znak kromě písmen a číslic → `-`. `~/DEV` je symlink na
-  `/mnt/AI/DEV`, takže se pro adresář musí zkusit kódování zadané cesty
+  kódování = každý znak kromě písmen a číslic → `-`. `~/projekty` je symlink na
+  `/mnt/disk/projekty`, takže se pro adresář musí zkusit kódování zadané cesty
   i její `realpath`.
 - Přepis se během `-p` běhu průběžně zapisuje, takže 2s obnovování
   v Conversations ukazuje postup i během dlouhého běhu.
@@ -119,7 +119,7 @@ fronty „session already has a conversation in cc-continue“.
 Okno New conversation (modální, ve stylu ostatních oken):
 
 - Vlevo: **Recent directories** (z existujících front, od nejnovější),
-  **strom adresářů** od `~/DEV`, pole **Path** (výběr ve stromu/seznamu ho
+  **strom adresářů** od `~/projekty`, pole **Path** (výběr ve stromu/seznamu ho
   vyplní; ověří se, že adresář existuje).
 - Vpravo: skupiny atributů jako zaškrtávátka. Pod *Resume selected…* se
   ukáže seznam sessions zvoleného adresáře, pod *From pull request…* pole

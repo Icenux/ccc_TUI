@@ -253,7 +253,7 @@ vypne; když GitHub není dostupný, okno ukáže, co selhalo.
 
 ### Vydání verze
 
-`~/Documents/CC/bin/ccc-android-release.sh 0.2.0` (nebo prostě push tagu
+`ccc-android-release.sh 0.2.0` (nebo prostě push tagu
 `0.2.0`, bez `v`) spustí `.github/workflows/release.yml`: vytvoří vydání (nebo
 ponechá to, které jsi založil ručně), spustí testy, vepíše tag do
 `ccc.__version__` a přiloží `ccc.tar.gz`. Artefakt, který už je u vydání, se
@@ -262,6 +262,6 @@ nikdy nenahrazuje.
 Stejný běh sestaví a otestuje i systémový balíček (`ccc_all.deb`, pro APT
 repozitář Icenux), ale nepřiloží ho: podpisový klíč zůstává na počítači
 správce (`~/.config/ccc-release/`, mimo repozitář). Až je běh zelený,
-`~/Documents/CC/bin/ccc-deb-sign-upload.sh 0.2.0` balíček stáhne, podepíše
+`ccc-deb-sign-upload.sh 0.2.0` balíček stáhne, podepíše
 `SHA256SUMS` a k vydání přiloží `ccc_all.deb`, `SHA256SUMS` a
 `SHA256SUMS.asc`; Icenux si balíček vezme odtud.

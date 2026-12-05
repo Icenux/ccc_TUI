@@ -216,7 +216,18 @@ LEGACY_FLAGS = ["--dangerously-skip-permissions"]
 
 # First-run flags that themselves say which session to talk to; the
 # queue's own (placeholder) session id must not be passed alongside them.
-_SESSION_SELECTING_FLAGS = ("--resume", "--from-pr")
+SESSION_SELECTING_FLAGS = ("--resume", "--from-pr")
+
+# Linux gives a program no single argument longer than 128 KiB (MAX_ARG_STRLEN): a longer prompt — a workflow
+# step carrying a plan and the findings so far — could not even start Claude ("Argument list too long"). From
+# this size on the prompt goes to Claude Code on its standard input instead, which `claude -p` reads when no
+# prompt argument is given.
+MAX_PROMPT_ARGUMENT_BYTES = 100_000
+
+
+def prompt_on_stdin(prompt: str) -> bool:
+    """The prompt is too long for an argument: it is written to Claude Code's standard input."""
+    return len(prompt.encode("utf-8", errors="replace")) > MAX_PROMPT_ARGUMENT_BYTES
 
 
 def build_command(
@@ -229,7 +240,7 @@ def build_command(
     profile: str = "",
 ) -> list[str]:
     first = list(first_run_flags or [])
-    if any(flag in first for flag in _SESSION_SELECTING_FLAGS):
+    if any(flag in first for flag in SESSION_SELECTING_FLAGS):
         session_flag: list[str] = []
     else:
         session_flag = ["--resume", session_id] if resume else ["--session-id", session_id]
@@ -238,7 +249,8 @@ def build_command(
         flags = plugins.resolve_flags(mcp_servers.resolve_flags(flags, project_path, profile), profile)
     # The prompt goes last, after "--": one that starts with a dash ("- item") would otherwise be read as an
     # option ("error: unknown option") and the task would fail before Claude starts.
-    return ["claude", *session_flag, *first, "-p", "--output-format", "json", *flags, "--", prompt]
+    command = ["claude", *session_flag, *first, "-p", "--output-format", "json", *flags]
+    return command if prompt_on_stdin(prompt) else [*command, "--", prompt]
 
 
 async def _execute_command(agent, project_path, session_id, prompt, resume, env) -> RunResult:
@@ -276,14 +288,22 @@ async def execute(
         # The permission tool waits for the user without a time limit;
         # don't let Claude Code give up on the MCP call first.
         env = {**(env if env is not None else os.environ), "MCP_TOOL_TIMEOUT": str(PERMISSION_TOOL_TIMEOUT_MS)}
-    proc = await asyncio.create_subprocess_exec(
-        *build_command(session_id, prompt, resume, launch_flags, first_run_flags, project_path, profile),
-        cwd=project_path,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        env=env,
-    )
-    stdout_bytes, stderr_bytes = await proc.communicate()
+    command = build_command(session_id, prompt, resume, launch_flags, first_run_flags, project_path, profile)
+    if prompt_on_stdin(prompt):  # not among the arguments: see MAX_PROMPT_ARGUMENT_BYTES
+        proc = await asyncio.create_subprocess_exec(
+            *command, cwd=project_path, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE, env=env,
+        )
+        stdout_bytes, stderr_bytes = await proc.communicate(prompt.encode("utf-8", errors="replace"))
+    else:
+        proc = await asyncio.create_subprocess_exec(
+            *command,
+            cwd=project_path,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=env,
+        )
+        stdout_bytes, stderr_bytes = await proc.communicate()
     result = classify_output(
         stdout_bytes.decode("utf-8", errors="replace"),
         stderr_bytes.decode("utf-8", errors="replace"),

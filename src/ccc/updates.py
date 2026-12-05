@@ -41,6 +41,7 @@ from pathlib import Path
 
 from ccc import __version__, heartbeat, releases
 from ccc.i18n import _
+from ccc.instance import PROJECT_DIR
 from ccc.models import QueueStatus
 
 STATE_KEY = "update_state"
@@ -50,7 +51,6 @@ REMOTE = "origin"
 CHECK_SECONDS = 24 * 3600.0  # once a day (#306)
 FETCH_TIMEOUT = 40
 UNITS = ("ccc.service", "ccc-tui.service", "ccc-api.service")
-PROJECT_DIR = Path(__file__).resolve().parents[2]
 NOTES_LINES = 12
 # An install that left no result after this long did not finish (the machine went down, the installer was killed).
 INSTALL_TIMEOUT = timedelta(minutes=15)

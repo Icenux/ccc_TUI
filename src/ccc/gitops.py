@@ -24,7 +24,6 @@ from ccc.i18n import _
 logger = logging.getLogger(__name__)
 
 
-
 _HARDENING = [
     "-c", "core.hooksPath=/dev/null",
     "-c", "core.fsmonitor=false",
@@ -43,7 +42,8 @@ _HARDENING = [
 # a program. Anything else (git has many ways to run programs from
 # config) blocks the daemon from running further git in that repo.
 _SAFE_KEY_PATTERNS = [re.compile(p) for p in (
-    r"core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath)",
+    r"core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|autocrlf|eol|safecrlf|quotepath"
+    r"|sparsecheckout|sparsecheckoutcone)",
     # The name in the middle may hold dots (branch.release-1.2.merge): git
     # takes the section up to the first dot and the variable after the last.
     # gh-* and vscode-merge-base are notes GitHub CLI and VS Code keep; git
@@ -71,9 +71,9 @@ def _config_entries(raw: str) -> list[tuple[str, str]]:
     return entries
 
 
-def _git(cwd: str, *args: str) -> subprocess.CompletedProcess:
+def _git(cwd: str, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["git", *_HARDENING, "-C", cwd, *args],
+        ["git", *_HARDENING, "-C", cwd, *args], input=stdin,
         # A diff or a file name needn't be UTF-8: never fail on decoding it.
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_PAGER": "cat"},
@@ -138,13 +138,23 @@ def _config_problem(config: str | None) -> str | None:
     return None
 
 
+def _in_work_tree(cwd: str) -> bool:
+    inside = _git(cwd, "rev-parse", "--is-inside-work-tree")
+    return inside.returncode == 0 and inside.stdout.strip() == "true"
+
+
+def _safe_work_tree(cwd: str) -> bool:
+    """cwd is in a git work tree whose config is safe to run git with —
+    asked before any git command that could already run a filter."""
+    return _in_work_tree(cwd) and not _config_problem(_local_config(cwd))
+
+
 def snapshot(cwd: str) -> Snapshot | None:
     """State before a task; None when cwd isn't inside a git work tree."""
     try:
-        inside = _git(cwd, "rev-parse", "--is-inside-work-tree")
+        if not _in_work_tree(cwd):
+            return None
     except (OSError, subprocess.TimeoutExpired):
-        return None
-    if inside.returncode != 0 or inside.stdout.strip() != "true":
         return None
     try:
         return _snapshot(cwd)
@@ -328,12 +338,7 @@ def worktree_include_files(top: str) -> list[str]:
              if p and not p.startswith(WORKTREES_DIR.as_posix() + "/")]
     if not paths:
         return []
-    ignored = subprocess.run(
-        ["git", *_HARDENING, "-C", top, "check-ignore", "-z", "--stdin"],
-        input="\x00".join(paths) + "\x00", capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=30,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-    )
+    ignored = _git(top, "check-ignore", "-z", "--stdin", stdin="\x00".join(paths) + "\x00")
     return sorted(p for p in ignored.stdout.split("\x00") if p)[:INCLUDE_MAX_FILES]
 
 
@@ -431,9 +436,7 @@ def work_status(cwd: str) -> WorkStatus | None:
     Only call it for conversations that may run commands (see the module
     docstring)."""
     try:
-        if _git(cwd, "rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
-            return None
-        if _config_problem(_local_config(cwd)):
+        if not _safe_work_tree(cwd):
             return None
         stat = _git(cwd, "diff", "HEAD", "--shortstat", "--no-ext-diff", "--no-textconv")
         added = removed = 0
@@ -464,9 +467,7 @@ def last_commit(cwd: str) -> Commit | None:
     the repo's config isn't safe. Only for conversations that may run
     commands (see the module docstring)."""
     try:
-        if _git(cwd, "rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
-            return None
-        if _config_problem(_local_config(cwd)):
+        if not _safe_work_tree(cwd):
             return None
         out = _git(cwd, "log", "-1", "--no-show-signature", "--format=%h%x00%ct%x00%s").stdout.strip()
         sha, _sep, rest = out.partition("\x00")
@@ -497,9 +498,7 @@ def changed_files(cwd: str) -> list[FileChange] | None:
     config isn't safe to run git in. Only call it for conversations that may
     run commands (see the module docstring)."""
     try:
-        if _git(cwd, "rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
-            return None
-        if _config_problem(_local_config(cwd)):
+        if not _safe_work_tree(cwd):
             return None
         numstat = _git(cwd, "diff", "HEAD", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv")
         new = _git(cwd, "ls-files", "-z", "--others", "--exclude-standard")
@@ -526,9 +525,7 @@ def listed_files(cwd: str) -> list[str] | None:
     the repo's config isn't safe to run git in. Only call it for
     conversations that may run commands (see the module docstring)."""
     try:
-        if _git(cwd, "rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
-            return None
-        if _config_problem(_local_config(cwd)):
+        if not _safe_work_tree(cwd):
             return None
         result = _git(cwd, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
     except (OSError, subprocess.TimeoutExpired):
@@ -553,8 +550,7 @@ def review_diff(cwd: str, commits: list[str]) -> str | None:
 
 
 def _review_diff(cwd: str, commits: list[str]) -> str | None:
-    inside = _git(cwd, "rev-parse", "--is-inside-work-tree")
-    if inside.returncode != 0 or inside.stdout.strip() != "true" or _config_problem(_local_config(cwd)):
+    if not _safe_work_tree(cwd):
         return None
     commits = [c for c in commits if _COMMIT.match(c)]
     if commits:

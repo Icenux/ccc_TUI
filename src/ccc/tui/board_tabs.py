@@ -22,6 +22,18 @@ from ccc.tui import theme
 REFRESH_SECONDS = 1.0
 
 
+def waiting_per_board(storage) -> dict[int, int]:
+    """board id → how many of its conversations wait for you (ccc.attention): the ● count of a board's tab, and of
+    its row in the Board view's list."""
+    boarded = storage.boarded_queues()
+    waiting: dict[int, int] = {}
+    for item in attention.waiting(storage):
+        board = boarded.get(item.queue_id)
+        if board is not None:
+            waiting[board] = waiting.get(board, 0) + 1
+    return waiting
+
+
 def tab_text(name: str, tiles: int, waiting: int, current: bool) -> Text:
     text = Text(f" {name} ", style=f"bold {theme.KEY_TEXT} on {theme.ACCENT}" if current else "bold")
     text.append(f"{tiles} ", style="dim" if not current else f"{theme.KEY_TEXT} on {theme.ACCENT}")
@@ -90,12 +102,7 @@ class BoardTabs(App):
         if self._shown is not None and pane and not board_tmux.pane_visible(pane):
             return  # a board in the background: nobody sees its tabs
         boards = board_tmux.open_boards(self.storage)
-        boarded = self.storage.boarded_queues()
-        waiting: dict[int, int] = {}
-        for item in attention.waiting(self.storage):
-            board = boarded.get(item.queue_id)
-            if board is not None:
-                waiting[board] = waiting.get(board, 0) + 1
+        waiting = waiting_per_board(self.storage)
         own = self.own_board()
         keys = keymap.current(self.storage)
         hint = _("{prev}/{next} switch").format(prev=keymap.pretty(keys["board.prev"]),

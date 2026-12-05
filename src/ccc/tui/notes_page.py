@@ -77,7 +77,6 @@ class SearchInput(Input):
 
 class NotesScreen(SidebarScreen):
     VIEW = "notes"
-    SUB_TITLE = _("Notes")
 
     BINDINGS = [
         keymap.binding("screen.back", "back", _("Back"), show=False),
@@ -129,6 +128,7 @@ class NotesScreen(SidebarScreen):
         super().__init__(storage)
         self._rows: list[dict] = []
         self._shown = ""  # path and version of the note in the preview
+        self._polling = False  # the 2 s look at the folder is still reading
 
     @property
     def root(self) -> Path:
@@ -149,7 +149,7 @@ class NotesScreen(SidebarScreen):
             table.add_column(title)
         self.refresh_page()
         table.focus()
-        self.set_interval(REFRESH_SECONDS, self.refresh_page)
+        self.set_interval(REFRESH_SECONDS, self._poll)
 
     # --- the list --------------------------------------------------------
 
@@ -162,8 +162,38 @@ class NotesScreen(SidebarScreen):
             return None
         return self._rows[table.cursor_row]["path"]
 
+    def _poll(self) -> None:
+        """Every 2 s: the notes as they are on the disk now (Claude or the
+        phone may have written one). Listing reads every note's text, so it
+        is done in a thread — one at a time, and its answer is dropped when
+        the search changed meanwhile."""
+        if self._polling or self.app.screen is not self:
+            return
+        self._polling = True
+        root, query = self.root, self._query()
+
+        def work() -> None:
+            try:
+                found = notes.list_notes(root, query)
+            except OSError:
+                found = None  # the folder went away under the walk: the next round
+            try:
+                self.app.call_from_thread(self._polled, query, found)
+            except Exception:  # the view closed meanwhile
+                pass
+
+        self.run_worker(work, thread=True, group="notes-poll")
+
+    def _polled(self, query: str, found: list[dict] | None) -> None:
+        self._polling = False
+        if found is not None and query == self._query():
+            self._show(found)
+
     def refresh_page(self, select: str | None = None) -> None:
-        found = notes.list_notes(self.root, self._query())
+        """Now, for what you just did (typed into the search, saved a note): the list is read here."""
+        self._show(notes.list_notes(self.root, self._query()), select)
+
+    def _show(self, found: list[dict], select: str | None = None) -> None:
         if select is None and [(n["path"], n["version"]) for n in found] == [(n["path"], n["version"]) for n in self._rows]:
             return  # nothing changed: the cursor and the preview stay as they are
         table = self.query_one("#notes-table", DataTable)

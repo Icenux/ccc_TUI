@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
@@ -9,7 +10,7 @@ from textual.widgets import Button, Checkbox, DirectoryTree, Input, OptionList, 
 from textual.widgets.option_list import Option
 
 from ccc import agents, folder_browse as fb, keymap, mcp_servers, plugins, profiles
-from ccc.i18n import _
+from ccc.i18n import N_, _
 from ccc.launch_options import (
     AGENT_PREFIX, AGENT_SELECT, FORK, GROUP_COLORS, GROUPS, MCP_PREFIX, MCP_SELECT, PLUGIN_PREFIX, PLUGINS_SELECT, SESSION_CONTINUE,
     SESSION_FROM_PR, SESSION_NEW, SESSION_RESUME, is_agent, is_mcp_server, is_plugin, session_mode, toggle,
@@ -70,14 +71,69 @@ class _PathInput(Input):
         self.screen.complete_path()
 
 
-def default_browse_root() -> Path:
-    dev = Path.home() / "DEV"
-    return dev if dev.is_dir() else Path.home()
+def default_browse_root(storage: Storage | None = None) -> Path:
+    """Where the tree of the disk opens: the folder the project used last
+    lies in (its neighbours are the likeliest next choice), else the home
+    folder."""
+    if storage is not None:
+        for path in storage.recent_project_paths(RECENT_SHOWN):
+            parent = Path(path).parent
+            # A worktree of ccc's own lives in a hidden folder: the tree leaves those out.
+            if Path(path).is_dir() and not any(fb.is_hidden(part) for part in parent.parts):
+                return parent
+    return Path.home()
 
 
 def _is_git_repo(path: str) -> bool:
     folder = Path(path)
     return bool(path) and any((p / ".git").exists() for p in (folder, *folder.parents))
+
+
+@dataclass(frozen=True)
+class _FolderFacts:
+    """What the window reads from the disk about a folder ("" = none chosen
+    yet): read in a worker, as a folder with long transcripts takes a while."""
+
+    sessions: tuple = ()  # the earlier conversations recorded there
+    mcp: tuple[str, ...] = ()  # the MCP servers configured for it
+    agents: tuple[str, ...] = ()  # the agents Claude Code would find there
+    plugins: tuple[str, ...] = ()  # the installed plugins (the same for every folder)
+    plugins_on: tuple[str, ...] = ()  # … and the ones the user's settings switch on
+    git: bool = False
+
+
+def _read_folder_facts(path: str) -> _FolderFacts:
+    return _FolderFacts(
+        sessions=tuple(list_sessions_for_directory(path)) if path else (),
+        mcp=tuple(mcp_servers.names(path)),
+        agents=tuple(sorted({a.name for a in agents.list_agents(path)
+                             if not a.problem and not a.overridden and is_agent(AGENT_PREFIX + a.name)})),
+        plugins=tuple(plugins.installed()),
+        plugins_on=tuple(plugins.enabled_by_default()),
+        git=_is_git_repo(path),
+    )
+
+
+@dataclass(frozen=True)
+class _PickList:
+    """One of the lists under an "only selected …" option — the MCP servers,
+    the plugins, the agents: a checkbox per entry found for the folder, plus
+    the ticked ones that are gone (marked)."""
+
+    box: str  # the list's container
+    mode: str  # the option that shows it
+    prefix: str  # of its entries in the selection
+    attr: str  # the checkbox attribute that carries the entry's name
+    widget: str  # the checkboxes are "<widget>-<generation>-<n>"
+    missing: str  # the label of a ticked entry that isn't there
+
+
+_PICK_LISTS = {
+    "agents": _PickList("agent-list", AGENT_SELECT, AGENT_PREFIX, "agent_name", "agent", N_("{name} (not found here)")),
+    "plugins": _PickList("plugin-list", PLUGINS_SELECT, PLUGIN_PREFIX, "plugin_id", "plugin",
+                         N_("{name} (not installed)")),
+    "mcp": _PickList("mcp-servers", MCP_SELECT, MCP_PREFIX, "mcp_name", "mcp-srv", N_("{name} (not found here)")),
+}
 
 
 class PresetNameModal(CccModal):
@@ -209,10 +265,6 @@ class ProjectSearchModal(CccModal):
     def action_cancel(self) -> None:
         self._stop.set()
         self.dismiss(None)
-
-
-# The option groups' colours (#337, the design): by the option's group.
-GROUP_COLOURS = GROUP_COLORS
 
 
 class NewConversationModal(CccModal):
@@ -471,23 +523,27 @@ class NewConversationModal(CccModal):
     def __init__(self, storage: Storage, browse_root: Path | None = None):
         super().__init__()
         self.storage = storage
-        self.browse_root = browse_root or default_browse_root()
+        self.browse_root = browse_root or default_browse_root(storage)
         # What it opens with: the default preset, else what was used last (the session always "new").
         choice, self._preset_name = opening_choice(storage)
         self.selection = choice.selection
         self._initial = choice
-        self._sessions_cache: dict[str, list] = {}
+        # What the disk says about the chosen folder (_FolderFacts) comes from a
+        # worker: _facts is what the window shows now and _facts_for the folder
+        # it belongs to — not yet _folder (the chosen one) while that is read.
+        self._facts_cache: dict[str, _FolderFacts] = {}
+        self._facts = _FolderFacts()
+        self._facts_for: str | None = None
+        self._folder = ""
+        self._facts_seq = 0
         self._sessions_for: str | None = None
         self._session_ids: list[str] = []
-        self._mcp_shown: list[str] | None = None  # server names currently listed
-        self._mcp_generation = 0  # keeps widget ids unique across rebuilds
-        self._plugins_shown: list[str] | None = None  # plugin ids currently listed
-        self._plugin_generation = 0
-        self._agents_shown: list[str] | None = None  # agent names currently listed
-        self._agent_generation = 0
+        # Per list of _PICK_LISTS: the names currently listed, and a counter that keeps widget ids unique across rebuilds.
+        self._picks_shown: dict[str, list[str]] = {}
+        self._picks_generation: dict[str, int] = {}
         self._suggest_seq = 0
-        # The folder the path-dependent widgets were last brought up to date for (False: not yet).
-        self._synced_folder: str | bool = False
+        self._starting = False  # the conversation is being created (in a worker)
+        self._start_waits = False  # Start was pressed before the folder was read
 
     def _preset_options(self) -> list[tuple[str, str]]:
         default = default_preset_name(self.storage)
@@ -594,9 +650,9 @@ class NewConversationModal(CccModal):
                 self._label_row(_("Claude Code options"), _("space toggles · nothing = default")),
                 Vertical(
                     Horizontal(
-                        Vertical(*self._group_widgets(by_key["permissions"], GROUP_COLOURS["permissions"]), classes="nc-column"),
-                        Vertical(*self._group_widgets(by_key["model"], GROUP_COLOURS["model"]), classes="nc-column"),
-                        Vertical(*self._group_widgets(by_key["effort"], GROUP_COLOURS["effort"]), classes="nc-column"),
+                        Vertical(*self._group_widgets(by_key["permissions"], GROUP_COLORS["permissions"]), classes="nc-column"),
+                        Vertical(*self._group_widgets(by_key["model"], GROUP_COLORS["model"]), classes="nc-column"),
+                        Vertical(*self._group_widgets(by_key["effort"], GROUP_COLORS["effort"]), classes="nc-column"),
                         classes="nc-columns"),
                     Horizontal(
                         Vertical(Static(_("Limit"), classes="group-title"),
@@ -644,10 +700,8 @@ class NewConversationModal(CccModal):
         has_recent = self.query_one("#recent-dirs", OptionList).option_count > 0
         self.query_one("#nc-recent-box").display = has_recent  # no empty box (#337)
         self._show_crumb()
-        self._sync_session_widgets()
-        self._refresh_mcp()
-        self._refresh_plugins()
-        self._refresh_agents()
+        self._refresh_folder_widgets()
+        self._load_facts("")
         self.query_one("#launch-path", Input).focus()
 
     def action_start_now(self) -> None:
@@ -704,11 +758,7 @@ class NewConversationModal(CccModal):
         seq = self._suggest_seq
 
         def work() -> None:
-            options = fb.completions(value)
-            try:
-                self.app.call_from_thread(self._show_suggestions, options, seq)
-            except Exception:  # the window closed meanwhile
-                pass
+            self._post(self._show_suggestions, fb.completions(value), seq)
 
         self.run_worker(work, thread=True, exclusive=True, group="suggest")
 
@@ -721,16 +771,14 @@ class NewConversationModal(CccModal):
         if event.input.id == "launch-path":
             self._follow_typed_path(event.value)
             self._suggest(event.value)
-            # These read the folder's earlier conversations, MCP servers and
-            # agents from the disk, and show the same for every text that
-            # isn't an existing folder: only when the folder itself changes,
-            # not on each key typed on the way to it.
+            self._start_waits = False  # Start meant the folder as it was
+            # The folder's earlier conversations, MCP servers and agents are the
+            # same for every text that isn't an existing folder: read only when
+            # the folder itself changes, not on each key typed on the way to it.
             folder = self._existing_path()
-            if folder != self._synced_folder:
-                self._synced_folder = folder
-                self._sync_session_widgets()
-                self._refresh_mcp()
-                self._refresh_agents()
+            if folder != self._folder:
+                self._folder = folder
+                self._load_facts(folder)
 
     def _follow_typed_path(self, value: str) -> None:
         """A folder typed with its closing slash opens in the tree, so the disk
@@ -750,117 +798,112 @@ class NewConversationModal(CccModal):
         value = self.query_one("#launch-path", Input).value.strip()
         return self._path() if value and Path(self._path()).is_dir() else ""
 
-    def _sessions(self, path: str) -> list:
-        """The earlier conversations of the folder (read once per folder)."""
-        if not path:
-            return []
-        if path not in self._sessions_cache:
-            self._sessions_cache[path] = list_sessions_for_directory(path)
-        return self._sessions_cache[path]
+    @property
+    def _facts_pending(self) -> bool:
+        """The chosen folder is still being read: the window shows the one before."""
+        return self._facts_for != self._folder
+
+    def _load_facts(self, folder: str) -> None:
+        """Read what the window shows about the folder (once per folder) — in a
+        worker, so long transcripts or a slow disk can't hold the window; an
+        answer for a folder left meanwhile is dropped."""
+        self._facts_seq += 1
+        seq = self._facts_seq
+        if folder in self._facts_cache:
+            self._show_facts(folder, self._facts_cache[folder], seq)
+            return
+
+        def work() -> None:
+            facts = _read_folder_facts(folder)
+            self._post(self._show_facts, folder, facts, seq)
+
+        self.run_worker(work, thread=True, group="folder")
+
+    def _post(self, callback, *args) -> None:
+        try:
+            self.app.call_from_thread(callback, *args)
+        except Exception:  # the window closed meanwhile
+            pass
+
+    def _show_facts(self, folder: str, facts: _FolderFacts, seq: int) -> None:
+        self._facts_cache[folder] = facts
+        if seq != self._facts_seq:
+            return  # another folder was chosen meanwhile
+        self._facts, self._facts_for = facts, folder
+        self._refresh_folder_widgets()
+        if self._start_waits:
+            self._start_waits = False
+            self._start()
+
+    def _refresh_folder_widgets(self) -> None:
+        self._sync_session_widgets()
+        self._refresh_mcp()
+        self._refresh_plugins()
+        self._refresh_agents()
 
     # --- attributes -----------------------------------------------------
 
     def _chosen_mcp(self) -> list[str]:
         return sorted(k.removeprefix(MCP_PREFIX) for k in self.selection if is_mcp_server(k))
 
-    def _refresh_mcp(self) -> None:
-        """List the MCP servers configured for the chosen directory (plus
-        ticked ones that are gone) under "Only selected MCP servers"."""
-        box = self.query_one("#mcp-servers", Vertical)
-        box.display = MCP_SELECT in self.selection
-        path = self._path() if self.query_one("#launch-path", Input).value.strip() else ""
-        found = mcp_servers.names(path if Path(path).is_dir() else "")
-        names = sorted(set(found) | set(self._chosen_mcp()))
-        if names != self._mcp_shown:
-            self._mcp_shown = names
-            self._mcp_generation += 1
-            box.remove_children()
-            for i, name in enumerate(names):
-                label = name if name in found else _("{name} (not found here)").format(name=name)
-                checkbox = Checkbox(Content(label), id=f"mcp-srv-{self._mcp_generation}-{i}")
-                checkbox.mcp_name = name
-                box.mount(checkbox)
-        for checkbox in box.query(Checkbox):
-            wanted = f"{MCP_PREFIX}{checkbox.mcp_name}" in self.selection
-            if checkbox.value != wanted:
-                checkbox.value = wanted
-
     def _chosen_plugins(self) -> list[str]:
         return sorted(k.removeprefix(PLUGIN_PREFIX) for k in self.selection if is_plugin(k))
-
-    def _refresh_plugins(self) -> None:
-        """List the installed plugins (plus ticked ones that are gone) under
-        "Only selected plugins"."""
-        box = self.query_one("#plugin-list", Vertical)
-        box.display = PLUGINS_SELECT in self.selection
-        found = plugins.installed()
-        ids = sorted(set(found) | set(self._chosen_plugins()))
-        if ids != self._plugins_shown:
-            self._plugins_shown = ids
-            self._plugin_generation += 1
-            box.remove_children()
-            for i, pid in enumerate(ids):
-                label = pid if pid in found else _("{name} (not installed)").format(name=pid)
-                checkbox = Checkbox(Content(label), id=f"plugin-{self._plugin_generation}-{i}")
-                checkbox.plugin_id = pid
-                box.mount(checkbox)
-        for checkbox in box.query(Checkbox):
-            wanted = f"{PLUGIN_PREFIX}{checkbox.plugin_id}" in self.selection
-            if checkbox.value != wanted:
-                checkbox.value = wanted
 
     def _chosen_agents(self) -> list[str]:
         return sorted(k.removeprefix(AGENT_PREFIX) for k in self.selection if is_agent(k))
 
-    def _refresh_agents(self) -> None:
-        """List the agents Claude Code finds for the chosen directory (the
-        project's and the user's) under "Whole conversation as one agent"; a
-        ticked one that is gone stays, marked."""
-        box = self.query_one("#agent-list", Vertical)
-        box.display = AGENT_SELECT in self.selection
-        path = self._path() if self.query_one("#launch-path", Input).value.strip() else ""
-        found = sorted({a.name for a in agents.list_agents(path if Path(path).is_dir() else "")
-                        if not a.problem and not a.overridden and is_agent(AGENT_PREFIX + a.name)})
-        names = sorted(set(found) | set(self._chosen_agents()))
-        if names != self._agents_shown:
-            self._agents_shown = names
-            self._agent_generation += 1
+    def _refresh_picks(self, kind: str, found, chosen: list[str], note=None) -> None:
+        """Bring one list of _PICK_LISTS up to date: `found` for the folder plus
+        the `chosen` ones that are gone; note(names): a line under them."""
+        pick = _PICK_LISTS[kind]
+        box = self.query_one(f"#{pick.box}", Vertical)
+        box.display = pick.mode in self.selection
+        names = sorted(set(found) | set(chosen))
+        # Not while the folder is being read: what is listed stays until its answer comes.
+        if names != self._picks_shown.get(kind) and not self._facts_pending:
+            self._picks_shown[kind] = names
+            generation = self._picks_generation[kind] = self._picks_generation.get(kind, 0) + 1
             box.remove_children()
             for i, name in enumerate(names):
-                label = name if name in found else _("{name} (not found here)").format(name=name)
-                checkbox = Checkbox(Content(label), id=f"agent-{self._agent_generation}-{i}")
-                checkbox.agent_name = name
+                label = name if name in found else _(pick.missing).format(name=name)
+                checkbox = Checkbox(Content(label), id=f"{pick.widget}-{generation}-{i}")
+                setattr(checkbox, pick.attr, name)
                 box.mount(checkbox)
-            box.mount(Static(_("Its prompt replaces Claude Code's own instructions.") if names else
-                             _("No agents here. Press A for Agents; they are files in .claude/agents."),
-                             classes="hint"))
+            if note is not None:
+                box.mount(Static(note(names), classes="hint"))
         for checkbox in box.query(Checkbox):
-            wanted = f"{AGENT_PREFIX}{checkbox.agent_name}" in self.selection
+            wanted = f"{pick.prefix}{getattr(checkbox, pick.attr)}" in self.selection
             if checkbox.value != wanted:
                 checkbox.value = wanted
 
+    def _refresh_mcp(self) -> None:
+        """The MCP servers configured for the chosen directory, under "Only selected MCP servers"."""
+        self._refresh_picks("mcp", self._facts.mcp, self._chosen_mcp())
+
+    def _refresh_plugins(self) -> None:
+        """The installed plugins, under "Only selected plugins"."""
+        self._refresh_picks("plugins", self._facts.plugins, self._chosen_plugins())
+
+    def _refresh_agents(self) -> None:
+        """The agents Claude Code finds for the chosen directory (the project's
+        and the user's), under "Whole conversation as one agent"."""
+        self._refresh_picks(
+            "agents", self._facts.agents, self._chosen_agents(),
+            lambda names: (_("Its prompt replaces Claude Code's own instructions.") if names else
+                           _("No agents here. Press A for Agents; they are files in .claude/agents.")))
+
     def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
-        agent = getattr(event.checkbox, "agent_name", None)
-        if agent is not None:
-            key = f"{AGENT_PREFIX}{agent}"
+        for kind, pick in _PICK_LISTS.items():
+            name = getattr(event.checkbox, pick.attr, None)
+            if name is None:
+                continue
+            # An entry of a list: ticking one turns its option on with it.
+            key = f"{pick.prefix}{name}"
             if event.value != (key in self.selection):
                 self.selection = toggle(self.selection, key, event.value)
-                self.query_one(f"#opt-{AGENT_SELECT}", Checkbox).value = AGENT_SELECT in self.selection
-                self._refresh_agents()
-            return
-        pid = getattr(event.checkbox, "plugin_id", None)
-        if pid is not None:
-            key = f"{PLUGIN_PREFIX}{pid}"
-            if event.value != (key in self.selection):
-                self.selection = toggle(self.selection, key, event.value)
-                self.query_one(f"#opt-{PLUGINS_SELECT}", Checkbox).value = PLUGINS_SELECT in self.selection
-            return
-        name = getattr(event.checkbox, "mcp_name", None)
-        if name is not None:
-            key = f"{MCP_PREFIX}{name}"
-            if event.value != (key in self.selection):
-                self.selection = toggle(self.selection, key, event.value)
-                self.query_one(f"#opt-{MCP_SELECT}", Checkbox).value = MCP_SELECT in self.selection
+                self.query_one(f"#opt-{pick.mode}", Checkbox).value = pick.mode in self.selection
+                if kind == "agents":
+                    self._refresh_agents()  # one agent at a time: the others untick
             return
         if not event.checkbox.id.startswith("opt-"):
             return  # e.g. auto-continue: independent of the flag catalogue
@@ -870,18 +913,11 @@ class NewConversationModal(CccModal):
         self.selection = toggle(self.selection, key, event.value)
         if key == PLUGINS_SELECT and event.value and not self._chosen_plugins():
             # Start from what is on now, so the user only unticks.
-            for pid in plugins.enabled_by_default():
+            # (Read with the folder; ticked before even the first answer came: read now.)
+            for pid in (self._facts.plugins_on if self._facts_for is not None else plugins.enabled_by_default()):
                 self.selection = toggle(self.selection, f"{PLUGIN_PREFIX}{pid}", True)
-        for checkbox in self.query(Checkbox):
-            if not checkbox.id.startswith("opt-"):
-                continue
-            wanted = checkbox.id.removeprefix("opt-") in self.selection
-            if checkbox.value != wanted:
-                checkbox.value = wanted
-        self._sync_session_widgets()
-        self._refresh_mcp()
-        self._refresh_plugins()
-        self._refresh_agents()
+        self._sync_checkboxes()
+        self._refresh_folder_widgets()
 
     def _sync_session_widgets(self) -> None:
         self._refresh_availability()
@@ -889,11 +925,10 @@ class NewConversationModal(CccModal):
         self.query_one("#from-pr-input", Input).display = mode == SESSION_FROM_PR
         sessions = self.query_one("#resume-sessions", OptionList)
         sessions.display = mode == SESSION_RESUME
-        path = self._existing_path()
-        if mode == SESSION_RESUME and path != self._sessions_for:
-            self._sessions_for = path
+        if mode == SESSION_RESUME and self._facts_for != self._sessions_for and not self._facts_pending:
+            self._sessions_for = self._facts_for
             sessions.clear_options()
-            found = self._sessions(path)
+            found = self._facts.sessions
             self._session_ids = [s.session_id for s in found]
             sessions.add_options([
                 Option(Content(_("{time} · {n} msgs · {prompt}").format(
@@ -907,9 +942,11 @@ class NewConversationModal(CccModal):
         """Switch off what makes no sense for the chosen folder, saying why next
         to it (#337): no earlier conversation to continue or resume, nothing to
         copy from a new session, no git repository for a worktree."""
+        if self._facts_pending:
+            return  # not known yet; _show_facts comes back here
         descriptions = self._descriptions()
-        path = self._existing_path()
-        has_sessions = bool(self._sessions(path))
+        path = self._folder
+        has_sessions = bool(self._facts.sessions)
         for key in (SESSION_CONTINUE, SESSION_RESUME):
             self.query_one(f"#opt-{key}", Checkbox).disabled = not has_sessions
             self.query_one(f"#desc-{key}", Static).update(
@@ -919,7 +956,7 @@ class NewConversationModal(CccModal):
             self._sync_checkboxes()
         self.query_one(f"#opt-{FORK}", Checkbox).disabled = session_mode(self.selection) == SESSION_NEW
         worktree = self.query_one("#own-worktree", Checkbox)
-        git = _is_git_repo(path)
+        git = self._facts.git
         worktree.disabled = not git
         if not git and worktree.value:
             worktree.value = False
@@ -945,12 +982,9 @@ class NewConversationModal(CccModal):
     def _apply_choice(self, choice: LaunchChoice) -> None:
         self.selection = choice.selection
         self._sync_checkboxes()
-        self._refresh_mcp()
-        self._refresh_plugins()
-        self._refresh_agents()
         self.query_one("#auto-continue", Checkbox).value = choice.auto_continue
         self.query_one("#remote-control", Checkbox).value = choice.remote_control
-        self._sync_session_widgets()
+        self._refresh_folder_widgets()
 
     def _profile(self) -> str | None:
         """The chosen account; None without the choice (no accounts were
@@ -1035,41 +1069,63 @@ class NewConversationModal(CccModal):
             self.app.push_screen(PresetNameModal(), self._save_preset)
             return
         if event.button.id == "launch-cancel":
-            self.dismiss(None)
+            self.action_cancel()
             return
-        if event.button.id != "launch-start":
+        if event.button.id == "launch-start":
+            self._start()
+
+    def _start(self) -> None:
+        """Start: create the conversation — in a worker, as it reads the
+        folder's transcripts again and may run git (an own worktree)."""
+        if self._starting:
             return
         error = self.query_one("#launch-error", Static)
         if not self.query_one("#launch-path", Input).value.strip():
             error.update(_("Choose a directory."))
             return
-        for name in self._chosen_agents():
-            if agents.find(name, self._path()) is None:
-                error.update(_("There is no agent “{name}” for this folder.").format(name=name))
-                return
+        if self._facts_pending:
+            # What can be chosen (the session to resume, …) isn't shown for this folder yet: go on once it is.
+            self._start_waits = True
+            return
         session_id = None
         if session_mode(self.selection) == SESSION_RESUME:
             highlighted = self.query_one("#resume-sessions", OptionList).highlighted
             if highlighted is not None and highlighted < len(self._session_ids):
                 session_id = self._session_ids[highlighted]
-        try:
-            queue = start_conversation(
-                self.storage,
-                self._path(),
-                self.selection,
-                name=self.query_one("#launch-name", Input).value,
-                session_id=session_id,
-                pr=self.query_one("#from-pr-input", Input).value,
-                auto_continue=self.query_one("#auto-continue", Checkbox).value,
-                remote_control=self.query_one("#remote-control", Checkbox).value,
-                worktree=self.query_one("#own-worktree", Checkbox).value,
-                profile=self._profile(),
-            )
-        except ValueError as exc:
-            error.update(Content(str(exc)))
+        path, selection, choice, chosen_agents = self._path(), self.selection, self._current_choice(), self._chosen_agents()
+        options = {
+            "name": self.query_one("#launch-name", Input).value,
+            "session_id": session_id,
+            "pr": self.query_one("#from-pr-input", Input).value,
+            "auto_continue": choice.auto_continue,
+            "remote_control": choice.remote_control,
+            "worktree": self.query_one("#own-worktree", Checkbox).value,
+            "profile": self._profile(),
+        }
+        self._starting = True
+        self.query_one("#launch-start", Button).disabled = True
+
+        def work() -> None:
+            try:
+                for name in chosen_agents:
+                    if agents.find(name, path) is None:
+                        raise ValueError(_("There is no agent “{name}” for this folder.").format(name=name))
+                queue = start_conversation(self.storage, path, selection, **options)
+                save_last(self.storage, choice)
+            except (ValueError, OSError) as exc:
+                self._post(self._started, None, str(exc))
+                return
+            self._post(self._started, queue.id, "")
+
+        self.run_worker(work, thread=True, group="start")
+
+    def _started(self, queue_id: int | None, problem: str) -> None:
+        self._starting = False
+        if queue_id is None:
+            self.query_one("#launch-start", Button).disabled = False
+            self.query_one("#launch-error", Static).update(Content(problem))
             return
-        save_last(self.storage, self._current_choice())
-        self.dismiss(queue.id)
+        self.dismiss(queue_id)
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         # Enter in the folder only confirms it and moves on (Tab completes, so a
@@ -1082,4 +1138,5 @@ class NewConversationModal(CccModal):
             self.query_one("#launch-start", Button).press()
 
     def action_cancel(self) -> None:
-        self.dismiss(None)
+        if not self._starting:  # a conversation being created opens once it's there
+            self.dismiss(None)

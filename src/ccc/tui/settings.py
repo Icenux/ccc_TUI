@@ -33,7 +33,7 @@ from ccc.presets import delete_preset, list_presets
 from ccc.prompt_presets import MAX_PRESETS, load_prompt_presets, save_prompt_presets
 from ccc.tui.accounts import AccountsPanel
 from ccc.tui.devices import ApiAccessPanel, DevicesPanel
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS, key_names
 from ccc.tui.prompt_presets import PromptPresetModal, mode_label, preset_key
 from ccc.tui.workflow import WorkflowTemplatesPanel
 
@@ -84,8 +84,8 @@ def _row(label: str, widget) -> Horizontal:
 
 class SettingsModal(CccModal):
     """Changes are kept in the form until Save — except on AUTO_SAVE_TABS,
-    where each change is saved at once (the footer says which); the theme previews live and
-    is put back on Cancel. Test message and backup act immediately."""
+    where each change is saved at once (the footer says which). Test message and backup act
+    immediately; what throws something away asks first (_ask)."""
 
     DEFAULT_CSS = MODAL_CSS.format(cls="SettingsModal") + """
     SettingsModal > Container {
@@ -403,7 +403,7 @@ class SettingsModal(CccModal):
                     with TabPane(_(title), id=f"settings-tab-{key}"):
                         yield VerticalScroll(*sections, classes="settings-scroll")
             yield Horizontal(
-                Static(_("Ctrl+S save  ·  Esc cancel"), id="settings-footer-hint", classes="modal-hint"),
+                Static("", id="settings-footer-hint", classes="modal-hint"),
                 Button(_("Close"), id="settings-close", classes="modal-cancel"),
                 Button(_("Cancel"), id="settings-cancel", classes="modal-cancel"),
                 Button(_("Save"), id="settings-save", classes="modal-submit"),
@@ -443,13 +443,15 @@ class SettingsModal(CccModal):
         auto = active in AUTO_SAVE_TABS
         unsaved = self._form() != self._saved_form
         hint = self.query_one("#settings-footer-hint", Static)
+        keys = key_names(self, save="window.save", cancel="window.cancel")  # as set now, not "Ctrl+S" by heart
         if not auto:
-            hint.update(_("Ctrl+S save  ·  Esc cancel"))
+            hint.update(_("{save} save  ·  {cancel} cancel").format(**keys))
         elif unsaved:
             hint.update(Text(_("This tab saves each change at once; other tabs have unsaved changes: "
-                               "Ctrl+S save  ·  Esc cancel"), style="yellow"))
+                               "{save} save  ·  {cancel} cancel").format(**keys), style="yellow"))
         else:
-            hint.update(Text(_("Changes on this tab are saved right away  ·  Esc close"), style="green"))
+            hint.update(Text(_("Changes on this tab are saved right away  ·  {cancel} close").format(**keys),
+                             style="green"))
         self.query_one("#settings-close", Button).display = auto and not unsaved
         self.query_one("#settings-cancel", Button).display = not auto or unsaved
         self.query_one("#settings-save", Button).display = not auto or unsaved
@@ -476,24 +478,48 @@ class SettingsModal(CccModal):
             "settings-cancel": self.action_cancel,
             "settings-close": self.action_cancel,
             "settings-telegram-test": self._send_test,
-            "settings-telegram-off": self._telegram_off,
+            "settings-telegram-off": lambda: self._ask(
+                _("Turn off Telegram"),
+                _("Turn off Telegram notifications? The bot token and the chat id kept here are thrown away."),
+                self._telegram_off),
             "settings-discord-test": self._send_discord_test,
-            "settings-discord-off": self._discord_off,
+            "settings-discord-off": lambda: self._ask(
+                _("Turn off Discord"),
+                _("Turn off Discord notifications? The webhook URL kept here is thrown away."), self._discord_off),
             "settings-telegram-categories": lambda: self._choose_messages("telegram"),
             "settings-discord-categories": lambda: self._choose_messages("discord"),
-            "settings-preset-delete": self._delete_preset,
+            "settings-preset-delete": self._ask_delete_preset,
             "settings-backup": self._backup,
             "settings-keys": self._edit_keys,
             "devices-pair": self._pair_device,
             "settings-archive-now": self._archive_now,
             "settings-prompt-add": self._add_prompt_preset,
             "settings-prompt-edit": self._edit_prompt_preset,
-            "settings-prompt-delete": self._delete_prompt_preset,
+            "settings-prompt-delete": self._ask_delete_prompt_preset,
             "settings-prompt-up": lambda: self._move_prompt_preset(-1),
             "settings-prompt-down": lambda: self._move_prompt_preset(1),
         }.get(event.button.id or "")
         if handler:
             handler()
+
+    def _ask(self, title: str, question: str, action) -> None:
+        """A button that throws something away for good (they apply at once, without Save): after a yes."""
+        self.app.push_screen(ConfirmModal(title, question), lambda yes: action() if yes else None)
+
+    def _ask_delete_preset(self) -> None:
+        select = self.query_one("#settings-preset", Select)
+        if not isinstance(select.value, str):
+            self._delete_preset()  # nothing chosen: it says so
+            return
+        self._ask(_("Delete preset"),
+                  _("Delete the preset “{name}” of New conversation?").format(name=select.value), self._delete_preset)
+
+    def _ask_delete_prompt_preset(self) -> None:
+        index = self._selected_prompt_index()
+        if index is not None:
+            self._ask(_("Delete preset prompt"),
+                      _("Delete the preset prompt “{name}”?").format(name=self._prompt_presets[index].name),
+                      self._delete_prompt_preset)
 
     def _choose_messages(self, channel: str) -> None:
         from ccc.tui.notify_categories import NotifyCategoriesModal
@@ -714,13 +740,16 @@ class SettingsModal(CccModal):
             self.query_one("#settings-preset-delete", Button).disabled = True
         self.notify(_("Preset “{name}” deleted.").format(name=name))
 
-    def _export_folder_value(self) -> str:
-        raw = self.query_one("#settings-export-folder", Input).value.strip()
+    def _folder_value(self, field: str) -> str:
+        """The folder typed into `field` (~ expanded); "" when empty."""
+        raw = self.query_one(field, Input).value.strip()
         return str(Path(raw).expanduser()) if raw else ""
 
+    def _export_folder_value(self) -> str:
+        return self._folder_value("#settings-export-folder")
+
     def _archive_folder_value(self) -> str:
-        raw = self.query_one("#settings-archive-folder", Input).value.strip()
-        return str(Path(raw).expanduser()) if raw else ""
+        return self._folder_value("#settings-archive-folder")
 
     def _archive_now(self) -> None:
         result = self.query_one("#archive-result", Static)
@@ -731,21 +760,36 @@ class SettingsModal(CccModal):
         if problem:
             result.update(Text(problem, style="yellow"))
             return
-        folder = Path(self._archive_folder_value())
+        result.update(Text(_("Archiving…"), style="dim"))
+        self._archive_worker(Path(self._archive_folder_value()))
+
+    @work(thread=True, exclusive=True, group="archive-now")
+    def _archive_worker(self, folder: Path) -> None:
+        """In a thread: it reads every month of the analytics and writes its files."""
         try:
             added = archive(self.storage, folder)
         except OSError as exc:
-            result.update(Text(_("✖ Archiving failed: {error}").format(error=exc.strerror or type(exc).__name__), style="red"))
-            return
-        months = ", ".join(f"{y:04d}-{m:02d}" for y, m in added) or _("nothing new to archive")
-        result.update(Text(f"✓ {months} — {folder}", style="green"))
+            text = Text(_("✖ Archiving failed: {error}").format(error=exc.strerror or type(exc).__name__), style="red")
+        else:
+            months = ", ".join(f"{y:04d}-{m:02d}" for y, m in added) or _("nothing new to archive")
+            text = Text(f"✓ {months} — {folder}", style="green")
+        self.app.call_from_thread(self.query_one("#archive-result", Static).update, text)
 
     def _backup(self) -> None:
+        self._backup_worker()
+
+    @work(thread=True, exclusive=True, group="backup")
+    def _backup_worker(self) -> None:
+        """In a thread: a copy of the whole database."""
         try:
             path = backup_now(self.storage.db_path, default_backup_dir(self.storage.db_path))
         except Exception as exc:
-            self.notify(_("Backup failed: {error}").format(error=type(exc).__name__), severity="error")
+            self.app.call_from_thread(
+                self.notify, _("Backup failed: {error}").format(error=type(exc).__name__), severity="error")
             return
+        self.app.call_from_thread(self._backed_up, path)
+
+    def _backed_up(self, path) -> None:
         self._refresh_data_info()
         self.notify(str(path), title=_("Backed up"))
 

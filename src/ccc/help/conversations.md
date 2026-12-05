@@ -37,7 +37,7 @@ same name show their parent folder too (`work/app`, `home/app`).
 | `Enter` or a click on a heading | fold / unfold the group — a folded one still counts what its conversations are doing |
 | `Ctrl+↓` / `Ctrl+↑` | jump to the next / previous heading (around the end) |
 | `m` on a conversation | put it into a **group of your own** — pick one or type a new name; *none of its own* takes it back to its project |
-| `m` on your own group's heading | rename it (to an existing group's name: they merge) or delete it — no conversation is deleted, they go back to their projects |
+| `m` on your own group's heading | rename it (to an existing group's name: they merge) or delete it (it asks first) — no conversation is deleted, they go back to their projects |
 
 Your own groups come first, then the projects, both by name. Folded
 headings stay folded (also after restarting ccc); opening a conversation

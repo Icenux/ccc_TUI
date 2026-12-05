@@ -3,13 +3,14 @@ labels shown in the bar under a conversation's message box."""
 from __future__ import annotations
 
 from rich.text import Text
-from textual.containers import Container
+from textual.containers import Container, Horizontal
+from textual.message import Message
 from textual.widgets import Checkbox, Input, Static, TextArea
 
 from ccc import keymap
 from ccc.i18n import _
-from ccc.prompt_presets import PromptPreset
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.prompt_presets import PromptPreset, load_prompt_presets
+from ccc.tui.layout import CccModal, MODAL_CSS, key_names
 from ccc.tui.theme import ACCENT
 
 # Most terminals (and tmux, Termux) send Alt+digit as Esc+digit, which
@@ -50,6 +51,61 @@ def preset_key(number: int, keys: dict[str, str] | None = None) -> str:
 def bar_item(number: int, preset: PromptPreset, keys: dict[str, str] | None = None) -> Text:
     """A preset in the bar under a conversation: its key in the colour of the keys in the status bar."""
     return Text.assemble((f"{preset_key(number, keys)} ", f"bold {ACCENT}"), (mode_mark(preset) + " ", "yellow"), preset.name)
+
+
+class PresetBar(Horizontal):
+    """The preset prompts in a row, each with its key: under a conversation's
+    message box, under Claude Code in ccc's own frame (claude_pane) and in
+    the bar under its tmux pane (cli_bar). A click on one posts Chosen —
+    what a preset does there is the host's business.
+
+    item_id / item_class: the items are "<item_id>-<number>" with that
+    class (each host styles its own). keys: the shortcuts shown, read from
+    the settings each time when not given. legend: explain ⏎ / ✎ at the
+    end. empty_hint: say where presets are added when there are none (else
+    the bar only gets the class -empty, for the host to hide it)."""
+
+    class Chosen(Message):
+        def __init__(self, number: int) -> None:
+            super().__init__()
+            self.number = number
+
+    def __init__(self, storage, *, item_id: str, item_class: str, keys: dict[str, str] | None = None,
+                 legend: bool = False, empty_hint: bool = True, id: str | None = None) -> None:
+        super().__init__(id=id)
+        self.storage = storage
+        self.item_id = item_id
+        self.item_class = item_class
+        self.keys = keys
+        self.legend = legend
+        self.empty_hint = empty_hint
+        self._shown: tuple | None = None
+
+    async def refresh_presets(self) -> None:
+        """Bring the row up to date (presets and their keys change in Settings); nothing is redrawn otherwise."""
+        presets = load_prompt_presets(self.storage)
+        keys = self.keys or keymap.current(self.storage)
+        shown = (presets, [preset_key(n, keys) for n in range(1, len(presets) + 1)])
+        if shown == self._shown:
+            return
+        self._shown = shown
+        await self.remove_children()
+        if presets:
+            await self.mount_all(
+                Static(bar_item(n, p, keys), id=f"{self.item_id}-{n}", classes=self.item_class)
+                for n, p in enumerate(presets, start=1))
+            if self.legend:
+                await self.mount(Static(_("⏎ sends  ·  ✎ inserts"), id="prompt-presets-legend"))
+        elif self.empty_hint:
+            await self.mount(Static(Text(_("No preset prompts — add them in Settings (Ctrl+P)"), style="dim")))
+        self.set_class(not presets, "-empty")
+
+    def on_click(self, event) -> None:
+        widget = event.widget
+        prefix = self.item_id + "-"
+        if widget is not None and (widget.id or "").startswith(prefix):
+            event.stop()
+            self.post_message(self.Chosen(int(widget.id.removeprefix(prefix))))
 
 
 class PromptPresetModal(CccModal):
@@ -95,7 +151,7 @@ class PromptPresetModal(CccModal):
             TextArea(self.preset.text, id="preset-text"),
             Checkbox(send_now_label(self.preset.send_now), self.preset.send_now, id="preset-send-now"),
             Static("", id="preset-error"),
-            Static(_("Ctrl+S save  ·  Esc cancel"), classes="modal-hint"),
+            Static(_("{save} save  ·  {cancel} cancel").format(**key_names(self, save="window.save", cancel="window.cancel")), classes="modal-hint"),
         )
         box.border_title = self.box_title
         yield box

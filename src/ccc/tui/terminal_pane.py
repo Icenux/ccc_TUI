@@ -94,6 +94,8 @@ _PARTIAL_CSI = re.compile(rb"\x1b(\[[>=<0-9;:?]*[ -/]*)?$")
 
 
 _OSC52 = re.compile(rb"\x1b\]52;[a-z]*;([A-Za-z0-9+/=]*)(?:\x07|\x1b\\)")
+# An OSC 52 the read ended in the middle of (a pty hands over ~4 kB at a time, a copy is often longer).
+_PARTIAL_OSC52 = re.compile(rb"\x1b\](?:5(?:2(?:;[a-z]*(?:;[A-Za-z0-9+/=]*\x1b?)?)?)?)?$")
 _MODES = re.compile(rb"\x1b\[\?([0-9;]+)([hl])")
 # More than this goes nowhere near a clipboard (a runaway output).
 MAX_COPY_BYTES = 1_000_000
@@ -274,13 +276,26 @@ class TerminalPane(Widget, can_focus=True):
             data = b""
         if not data:
             code = self._process.poll() if self._process else None
+            if code is None and self._process is not None:
+                # The end of its output comes a moment before its exit status: wait for
+                # that moment, or a command that ended well is reported without a code.
+                try:
+                    code = self._process.wait(timeout=0.2)
+                except subprocess.TimeoutExpired:
+                    code = None  # it only closed its terminal; stop() ends it
             self.stop()
             self.post_message(self.Exited(code))
             return
         data = self._pending + data
-        partial = _PARTIAL_CSI.search(data)
-        self._pending = data[partial.start():] if partial else b""
-        data = _PRIVATE_CSI.sub(b"", data[:partial.start()] if partial else data)
+        # What a read cut in two waits for its rest: a CSI, and a clipboard
+        # request (else only its first read would be looked at, and a copy
+        # longer than one read never reached the clipboard).
+        cuts = [m.start() for m in (_PARTIAL_CSI.search(data), _PARTIAL_OSC52.search(data)) if m]
+        cut = min(cuts) if cuts else len(data)
+        if len(data) - cut > 2 * MAX_COPY_BYTES:
+            cut = len(data)  # no copy is that long: not kept back for ever
+        self._pending = data[cut:]
+        data = _PRIVATE_CSI.sub(b"", data[:cut])
         for match in _MODES.finditer(data):
             for number in match.group(1).split(b";"):
                 if number.isdigit():

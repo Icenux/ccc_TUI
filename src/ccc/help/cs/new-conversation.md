@@ -19,7 +19,8 @@ relace, všechny volby Claude Code a vlastní přepínače ccc; dole **Spustit**
 Složka projektu, ve které bude Claude pracovat. Napiš cestu (**Tab** ji
 doplní), vyber některou z **nedávných** (↑↓, Enter), nebo projdi **strom
 disků**: zahrnuje všechny disky, → složku otevře, ← zavře (nahoře jde o úroveň
-výš, až do `/`), Enter ji zvolí. Skryté složky (název začíná tečkou) strom ani
+výš, až do `/`), Enter ji zvolí. Strom se otevře ve složce, ve které leží
+tvůj poslední projekt (poprvé v domovské složce). Skryté složky (název začíná tečkou) strom ani
 doplňování neukazují, dokud tečku nenapíšeš sám; systémové složky (`/proc`,
 `/sys`…) se neukazují nikdy. Složka, která už neexistuje, se z nedávných vynechá.
 

@@ -16,17 +16,11 @@ from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, DataTable, Input, Select, Static, TextArea
 
 from ccc import keymap, profiles, statusline
+from ccc.export_paths import home_short
 from ccc.i18n import _
 from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS
 
 DEFAULT_KEY = "-default-"  # the row of the account ccc was started with (profiles.DEFAULT)
-
-
-def _home_short(path: Path) -> str:
-    try:
-        return "~/" + str(path.relative_to(Path.home()))
-    except ValueError:
-        return str(path)
 
 
 class AccountsPanel(Vertical):
@@ -104,7 +98,7 @@ class AccountsPanel(Vertical):
         default = profiles.default_name()
         keys = [DEFAULT_KEY]
         table.add_row(self._name_cell(_("(as ccc was started)"), ""), self._color_cell(""),
-                      _home_short(profiles.default_config_dir()), "", self._statusline_cell(profiles.default_config_dir()),
+                      home_short(profiles.default_config_dir()), "", self._statusline_cell(profiles.default_config_dir()),
                       "" if default else "★", key=DEFAULT_KEY)
         for profile in profiles.list_profiles():
             if profile.is_command:
@@ -113,7 +107,7 @@ class AccountsPanel(Vertical):
                 signed = {True: "✓", False: _("✗ not signed in"), None: "?"}[profiles.has_credentials_file(profile.name)]
                 line = self._statusline_cell(profile.config_dir)
             table.add_row(self._name_cell(profile.name, profile.name), self._color_cell(profile.name),
-                          _home_short(profile.config_dir), signed, line,
+                          home_short(profile.config_dir), signed, line,
                           "★" if profile.name == default else "", key=profile.name)
             keys.append(profile.name)
         if select in keys:
@@ -272,7 +266,7 @@ class AccountsPanel(Vertical):
     def _refresh_found(self) -> None:
         found = profiles.found_folders()
         select = self.query_one("#accounts-found", Select)
-        select.set_options([(_home_short(folder), str(folder)) for _name, folder in found])
+        select.set_options([(home_short(folder), str(folder)) for _name, folder in found])
         select.disabled = not found
         select.prompt = _("choose…") if found else _("nothing more found")
 
@@ -286,7 +280,7 @@ class AccountsPanel(Vertical):
             return
         event.stop()
         folder = Path(event.value)
-        self.query_one("#accounts-folder", Input).value = _home_short(folder)
+        self.query_one("#accounts-folder", Input).value = home_short(folder)
         self.query_one("#accounts-name", Input).value = profiles.suggested_name(folder)
         self.query_one("#accounts-name", Input).focus()
 

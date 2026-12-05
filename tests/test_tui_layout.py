@@ -502,3 +502,29 @@ async def test_focused_button_has_no_lines_over_and_under_the_label():
         assert app.query_one(Button).has_focus
         for strip in app.screen._compositor.render_strips()[:3]:
             assert all(not seg.style.underline for seg in strip if seg.style)
+
+
+@pytest.mark.asyncio
+async def test_key_hints_in_windows_name_the_keys_as_they_are_set(tmp_path):
+    # "Ctrl+S save · Esc cancel" was written by heart: wrong once the shortcut is moved in Settings → Keys.
+    from textual.widgets import Static
+
+    from ccc import keymap
+    from ccc.storage import Storage
+    from ccc.tui.app import CCContinueApp
+    from ccc.tui.layout import ConfirmModal, key_names
+    from ccc.tui.tasks import TaskEditModal
+
+    db_path = str(tmp_path / "history.db")
+    storage = Storage(db_path)
+    keymap.save(storage, {"window.save": "f6"})
+    app = CCContinueApp(db_path)
+    async with app.run_test(size=(140, 45)) as pilot:
+        await pilot.pause()
+        assert key_names(app.screen, save="window.save", cancel="window.cancel") == {"save": "F6", "cancel": "Esc"}
+        app.push_screen(TaskEditModal())
+        await pilot.pause()
+        assert "F6 save  ·  Esc cancel" in [str(w.render()) for w in app.screen.query(".modal-hint")]
+        app.push_screen(ConfirmModal("Title", "Sure?"))
+        await pilot.pause()
+        assert str(app.screen.query_one(".confirm-hint", Static).render()) == "y / Enter yes  ·  n / Esc no"

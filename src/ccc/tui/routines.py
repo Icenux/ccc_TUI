@@ -13,7 +13,7 @@ from ccc import keymap, routines
 from ccc.i18n import _
 from ccc.models import Routine, RoutineTarget
 from ccc.schedule import format_when
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import CccModal, MODAL_CSS, key_names
 
 TARGETS = [
     (RoutineTarget.SAME, _("In this conversation (Claude remembers earlier runs)")),
@@ -90,7 +90,7 @@ class RoutineEditModal(CccModal):
             TextArea(r.prompt_text if r else "", id="routine-prompt"),
             Static("", id="routine-error", classes="modal-error"),
             Horizontal(
-                Static(_("Ctrl+S save  ·  Esc cancel"), classes="modal-hint"),
+                Static(_("{save} save  ·  {cancel} cancel").format(**key_names(self, save="window.save", cancel="window.cancel")), classes="modal-hint"),
                 Button(_("Cancel"), id="routine-cancel", classes="modal-cancel"),
                 Button(_("Save"), id="routine-save", classes="modal-submit"),
                 classes="modal-buttons",

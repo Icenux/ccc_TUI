@@ -26,6 +26,7 @@ from textual.widgets import DataTable, Static
 from ccc import board_layout, board_tmux, keymap
 from ccc.i18n import _
 from ccc.models import QueueStatus
+from ccc.tui.board_tabs import waiting_per_board
 from ccc.tui.board_edit import PRESET_NAMES, PRESET_PICTURES, EditBoardModal, short_path
 from ccc.tui.layout import ConfirmModal, SidebarButton, SidebarScreen, panel, queue_marker, status_text
 from ccc.tui.prompt_presets import ALT_ZERO_CHAR
@@ -72,7 +73,6 @@ class BoardList(DataTable):
 
 class BoardScreen(SidebarScreen):
     VIEW = "board"
-    SUB_TITLE = _("Board")
 
     BINDINGS = [
         keymap.binding("screen.back", "back_to_conversations", _("Back"), show=False),
@@ -306,13 +306,7 @@ class BoardScreen(SidebarScreen):
         except NoMatches:
             return
         current = self.current_board()
-        boarded = self.storage.boarded_queues()
-        from ccc import attention
-
-        waiting_on: dict[int, int] = {}
-        for item in attention.waiting(self.storage):
-            if item.queue_id in boarded:
-                waiting_on[boarded[item.queue_id]] = waiting_on.get(boarded[item.queue_id], 0) + 1
+        waiting_on = waiting_per_board(self.storage)
         boards = self.storage.list_boards()
         board_rows = []
         for board in boards:
@@ -388,10 +382,10 @@ class BoardScreen(SidebarScreen):
 
     def on_click(self, event) -> None:
         widget_id = getattr(event.widget, "id", None) or ""
+        # No super().on_click(): Textual calls the handler of every class in the MRO itself — calling it here
+        # too handled each click twice (on the Dashboard that opened two Update windows).
         if widget_id.startswith("board-preset-"):
             self.action_preset(int(widget_id.removeprefix("board-preset-")))
-            return
-        super().on_click(event)
 
     # --- actions ----------------------------------------------------------------------
 

@@ -69,6 +69,10 @@ async def test_new_conversation_dialog_runs_the_whole_conversation_as_an_agent(t
         dialog = app.screen
         dialog.query_one("#launch-path", Input).value = str(project)
         await pilot.pause()
+        for _i in range(250):  # the folder's agents are read in a worker
+            if dialog._facts_for == str(project):
+                break
+            await pilot.pause(0.02)
         assert not dialog.query_one("#agent-list").display  # hidden until the mode is ticked
         dialog.query_one(f"#opt-{lo.AGENT_SELECT}", Checkbox).value = True
         await pilot.pause()

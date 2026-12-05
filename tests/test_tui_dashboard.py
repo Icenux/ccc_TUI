@@ -320,3 +320,48 @@ async def test_git_is_not_asked_again_on_every_redraw_for_a_conversation_without
         screen.post_message(table.RowHighlighted(table, table.cursor_row, next(iter(table.rows))))
         await pilot.pause()
         assert started == []
+
+
+@pytest.mark.asyncio
+async def test_refresh_updates_cells_in_place_and_rebuilds_only_when_the_rows_change(tmp_path, monkeypatch):
+    # A rebuild every 2 s scrolled the table back to the cursor and dropped the hover.
+    from ccc.models import QueueStatus
+
+    db_path, storage, queue = _setup(tmp_path, monkeypatch)
+    app = CCContinueApp(db_path)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await pilot.pause(0.5)
+        screen = app.screen
+        screen.refresh_table()
+        table = screen.query_one("#dashboard-table")
+        cleared = []
+        clear = table.clear
+        monkeypatch.setattr(table, "clear", lambda *a, **k: cleared.append(1) or clear(*a, **k))
+        storage.update_queue_status(queue.id, QueueStatus.BLOCKED_ERROR)
+        screen.refresh_table()
+        assert cleared == [] and _cells(app)[1][0][5] == "BLOCKED"  # the cell changed, the row stayed
+        storage.create_queue("another", str(tmp_path), "s-2")
+        screen.refresh_table()
+        assert cleared == [1] and len(_cells(app)[1]) == 2  # a new conversation: a new table
+
+
+@pytest.mark.asyncio
+async def test_dashboard_is_not_refreshed_under_another_view(tmp_path, monkeypatch):
+    db_path, _storage, _queue = _setup(tmp_path, monkeypatch)
+    app = CCContinueApp(db_path)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await pilot.pause()
+        dashboard = app.screen
+        refreshed = []
+        monkeypatch.setattr(dashboard, "refresh_table", lambda: refreshed.append(1))
+        dashboard._tick()
+        assert refreshed == [1]
+        await pilot.press("c")  # Conversations on top: nobody sees the Dashboard
+        await pilot.pause()
+        assert app.screen is not dashboard
+        refreshed.clear()
+        dashboard._tick()
+        assert refreshed == []
+        await pilot.press("escape")  # back: brought up to date at once
+        await pilot.pause()
+        assert app.screen is dashboard and refreshed

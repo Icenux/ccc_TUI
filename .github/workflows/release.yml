@@ -2,11 +2,15 @@
 # (src/ccc/releases.py). The Android app has its own repository and releases (ccc_android).
 #   ccc.tar.gz  ccc (the TUI, daemon and API) as a Python sdist, its version stamped
 #               from the tag;
+#   ccc.tar.gz.sha256
+#               its SHA-256 (`sha256sum` format): ccc's own updater installs the tarball only when it
+#               matches (src/ccc/updates.py: verify_artifact) — SHA256SUMS below lists the system
+#               packages only and is attached later;
 #   ccc_all.deb the system package (/usr/lib/ccc), built and tested here but NOT attached:
-#               the release key never leaves the maintainer's machine, so
-#               ccc-deb-sign-upload.sh X.Y.Z (~/skripty) downloads the "deb" artifact
-#               of this run, signs SHA256SUMS locally and attaches ccc_all.deb, SHA256SUMS and
-#               SHA256SUMS.asc together. The shared APT repository Icenux
+#               the release key never leaves the maintainer's machine, so the maintainer's
+#               ccc-deb-sign-upload.sh X.Y.Z (kept outside the repository) downloads the "deb"
+#               artifact of this run, signs SHA256SUMS locally and attaches ccc_all.deb,
+#               SHA256SUMS and SHA256SUMS.asc together. The shared APT repository Icenux
 #               (github.com/Icenux/icenux) takes the package from there.
 # A release made by hand with the tag is kept; an artifact already published is never replaced.
 name: Release
@@ -82,6 +86,11 @@ jobs:
             echo "Release $GITHUB_REF_NAME already has ccc.tar.gz; not replacing it." >&2
             exit 1
           fi
+          # The checksum goes first: ccc refuses a tarball whose release has no checksum for it, so the
+          # tarball must never be there without one. (Replaced on a re-run: the tarball it belongs to is
+          # not published yet, see the check above.)
+          sha256sum ccc.tar.gz > ccc.tar.gz.sha256
+          gh release upload "$GITHUB_REF_NAME" ccc.tar.gz.sha256 --clobber
           gh release upload "$GITHUB_REF_NAME" ccc.tar.gz
         env:
           GH_TOKEN: ${{ github.token }}

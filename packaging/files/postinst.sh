@@ -23,8 +23,11 @@ if [ -d /etc/apt/sources.list.d ] && [ -f "$lib/icenux.asc" ]; then
     install -m 644 "$lib/icenux.asc" /usr/share/keyrings/icenux.asc
     [ -e /etc/apt/sources.list.d/icenux.list ] ||
         install -m 644 "$lib/icenux.list" /etc/apt/sources.list.d/icenux.list
-    # A source written before the move to the Icenux organization still points at the old address.
-    sed -i 's#luquas95\.github\.io/icenux/#icenux.github.io/icenux/#g' /etc/apt/sources.list.d/icenux.list
+    # A source written before the repository moved to the Icenux organization still points at the address it
+    # had then (GitHub Pages does not redirect it): whatever account's pages this file names, the Icenux
+    # repository is at icenux.github.io now. A list that is right already stays as it is.
+    sed -i 's#https://[A-Za-z0-9-]*\.github\.io/icenux/#https://icenux.github.io/icenux/#g' \
+        /etc/apt/sources.list.d/icenux.list
 fi
 
 cat <<'MSG'

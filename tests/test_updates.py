@@ -92,20 +92,130 @@ def test_github_not_reachable_is_an_error_not_a_crash(repos, storage):
     assert updates.load(storage).error == "OSError"
 
 
-def test_apply_moves_the_checkout_to_the_tag_and_starts_the_install(repos, storage):
+@pytest.fixture
+def old_ccc(monkeypatch):
+    """The ccc that runs is 0.1.0 (the test process itself has whatever version its checkout says)."""
+    monkeypatch.setattr(updates, "running_version", lambda: "0.1.0")
+
+
+def installer_says(storage, text):
+    """What the installer leaves when it ends: its exit code and the version it installed."""
+    (Path(storage.db_path).parent / "update.result").write_text(text + "\n")
+
+
+def test_apply_moves_the_checkout_to_the_tag_and_starts_the_install(repos, storage, old_ccc):
     ccc, other = repos
     release_tag(other, "0.2.0")
     release_tag(other, "0.3.0", "c.txt")  # main has moved on past the release
     spawned = []
     ok, message = updates.apply(storage, ccc, spawn=lambda command, log: spawned.append((command, log)),
                                 units=lambda: ["ccc.service", "ccc-tui.service"], latest=github("0.2.0"))
-    assert ok and "0.2.0" in message and "restarting" in message
+    assert ok and "0.2.0" in message and "restarts" in message
     assert (ccc / "b.txt").exists() and not (ccc / "c.txt").exists()  # the release, not main's head
     command, log = spawned[0]
-    assert command.endswith("--no-start && systemctl --user restart ccc.service ccc-tui.service")
+    assert "--no-start && systemctl --user restart ccc.service ccc-tui.service )" in command
     assert "--no-tui" not in command and "--api" not in command
     assert log.name == "update.log"
-    assert not updates.load(storage).available and updates.load(storage).installed == "0.2.0"
+    # Started, not done: nothing says "installed" before the installer has said so.
+    state = updates.load(storage)
+    assert state.install_running and state.available and state.installed == "0.1.0"
+    assert state.notified_version == "0.2.0"  # and no "update available" notice for it meanwhile
+    installer_says(storage, "0 0.2.0")
+    state = updates.load(storage)
+    assert not state.available and state.installed == "0.2.0" and not state.install_running
+    assert updates.install_failure(state) is None
+    assert not updates.check(storage, ccc, github("0.2.0")).available
+
+
+def test_an_install_that_fails_is_not_an_update_done(repos, storage, old_ccc):
+    """The install script (or the restart after it) failed: the release is still to install, the failure is
+    told — also to the phone, in the lines it shows — and Update now runs the install again."""
+    ccc, other = repos
+    release_tag(other, "0.2.0")
+    spawned = []
+
+    def apply():
+        return updates.apply(storage, ccc, spawn=lambda command, log: spawned.append(command),
+                             units=lambda: ["ccc.service"], latest=github("0.2.0"))
+
+    assert apply()[0]
+    installer_says(storage, "1 0.2.0")
+    state = updates.load(storage)
+    assert state.available and state.version == "0.2.0" and not state.install_running
+    assert "0.2.0" in updates.install_failure(state) and "exit code 1" in updates.install_failure(state)
+    assert state.commits[0] == updates.install_failure(state) and state.commits[1:] == ["Dashboard", "Faster start"]
+    # The checkout is at the release already (it was moved before the script ran) — that is not "up to date".
+    state = updates.check(storage, ccc, github("0.2.0"))
+    assert state.available and state.installed == "0.1.0" and updates.install_failure(state)
+    assert updates.refusal(storage, ccc) is None  # it can be tried again
+    ok, message = apply()
+    assert ok and len(spawned) == 2, message
+    state = updates.load(storage)
+    assert state.install_running and updates.install_failure(state) is None  # a new install, no result yet
+    installer_says(storage, "0 0.2.0")
+    assert not updates.load(storage).available
+
+
+def test_while_an_install_runs_another_one_is_not_started(repos, storage, old_ccc):
+    ccc, other = repos
+    release_tag(other, "0.2.0")
+    spawned = []
+    assert updates.apply(storage, ccc, spawn=lambda *a: spawned.append(a), units=list, latest=github("0.2.0"))[0]
+    assert "being installed" in updates.refusal(storage, ccc)
+    ok, message = updates.apply(storage, ccc, spawn=lambda *a: spawned.append(a), units=list, latest=github("0.2.0"))
+    assert not ok and "being installed" in message and len(spawned) == 1
+
+
+def test_an_install_that_never_reports_did_not_finish(storage, old_ccc):
+    from datetime import datetime, timedelta
+
+    started = datetime.now() - updates.INSTALL_TIMEOUT - timedelta(minutes=1)
+    updates.save(storage, updates.UpdateState(checked_at="2026-11-29T10:00:00", installed="0.1.0", version="0.2.0",
+                                              tag="0.2.0", installing="0.2.0",
+                                              installing_since=started.isoformat(timespec="seconds")))
+    state = updates.load(storage)
+    assert state.available and not state.install_running
+    assert "did not finish" in updates.install_failure(state)
+    installer_says(storage, "0 0.1.9")  # the result of some earlier install says nothing about this one
+    assert updates.load(storage).available
+
+
+def test_the_version_that_runs_settles_an_install_whatever_its_result(storage, monkeypatch):
+    """Installed by hand after a failure (or the result was lost): the release runs, so nothing is left to do."""
+    updates.save(storage, updates.UpdateState(checked_at="2026-11-29T10:00:00", installed="0.1.0", version="0.2.0",
+                                              tag="0.2.0", installing="0.2.0", install_error="1"))
+    monkeypatch.setattr(updates, "running_version", lambda: "0.2.0")
+    state = updates.load(storage)
+    assert not state.available and state.installing is None and updates.install_failure(state) is None
+
+
+@pytest.mark.parametrize("command, code, logged", [("echo done", "0", "done"), ("echo broken; false && echo more", "1", "broken")])
+def test_the_installer_leaves_its_exit_code_next_to_the_log(tmp_path, monkeypatch, command, code, logged):
+    import time
+
+    monkeypatch.setattr(updates.shutil, "which", lambda name: None)  # no systemd-run: a detached shell
+    result, log = tmp_path / "update.result", tmp_path / "update.log"
+    updates.spawn_install(updates._reporting(command, result, "0.2.0"), log)
+    deadline = time.monotonic() + 10
+    while not result.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert result.read_text().split() == [code, "0.2.0"]
+    assert log.read_text().strip() == logged  # all of the command's output, not only its last part's
+
+
+def test_the_phone_is_told_about_a_running_and_a_failed_install(storage, old_ccc, monkeypatch):
+    from ccc import api
+
+    monkeypatch.setattr(updates, "is_checkout", lambda *a: False)  # no git: only the install's own state
+    updates.save(storage, updates.UpdateState(
+        checked_at="2026-11-29T10:00:00", installed="0.1.0", version="0.2.0", tag="0.2.0", notes="Notes",
+        installing="0.2.0", installing_since=updates.datetime.now().isoformat(timespec="seconds")))
+    update = api.Api(storage).status()["update"]
+    assert update["available"] and update["can_apply"] is False and "being installed" in update["reason"]
+    installer_says(storage, "2 0.2.0")
+    update = api.Api(storage).status()["update"]
+    assert update["available"] and update["can_apply"] is True and update["reason"] is None
+    assert "exit code 2" in update["commits"][0] and update["commits"][1:] == ["Notes"]
 
 
 def test_a_tag_with_a_v_is_fetched_by_its_real_name(repos, storage):
@@ -130,13 +240,14 @@ def test_ccc_as_a_package_downloads_the_artifact_and_pip_installs_it(tmp_path, s
     package = tmp_path / "site-packages"
     package.mkdir()
     monkeypatch.setattr(updates, "__version__", "0.1.0")
-    spawned, downloaded = [], []
+    spawned, fetched = [], []
+    files = {"ccc.tar.gz": b"the release", "ccc.tar.gz.sha256": _sums(("ccc.tar.gz", b"the release"))}
     ok, message = updates.apply(storage, package, spawn=lambda command, log: spawned.append(command),
                                 units=lambda: ["ccc.service"], latest=github("0.2.0"),
-                                download=lambda url, target: downloaded.append((url, target)))
+                                download=_release_files(files, fetched))
     assert ok, message
-    assert downloaded[0][0] == "https://x/0.2.0/ccc.tar.gz" and downloaded[0][1].name == "ccc.tar.gz"
-    assert "-m pip install --quiet --upgrade" in spawned[0] and spawned[0].endswith("restart ccc.service")
+    assert fetched[0] == "https://x/0.2.0/ccc.tar.gz" and (tmp_path / "update" / "ccc.tar.gz").is_file()
+    assert "-m pip install --quiet --upgrade" in spawned[0] and "&& systemctl --user restart ccc.service )" in spawned[0]
 
 
 def _release_files(files, fetched=None):
@@ -172,17 +283,29 @@ def _sums(*entries):
     return "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in entries).encode()
 
 
-def test_an_artifact_that_matches_its_releases_checksum_is_installed(tmp_path, storage, monkeypatch):
+def test_an_artifact_that_matches_its_own_checksum_file_is_installed(tmp_path, storage, monkeypatch):
+    """What the release workflow attaches: ccc.tar.gz.sha256 next to the artifact — SHA256SUMS isn't asked for."""
+    artifact, fetched = b"the release", []
+    files = {"ccc.tar.gz": artifact, "ccc.tar.gz.sha256": _sums(("ccc.tar.gz", artifact))}
+    ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files, fetched)
+    assert ok, message
+    assert fetched == ["https://x/0.2.0/ccc.tar.gz", "https://x/0.2.0/ccc.tar.gz.sha256"]  # the same release's
+    assert len(spawned) == 1 and "pip install" in spawned[0]
+
+
+def test_an_artifact_listed_in_the_releases_checksum_list_is_installed(tmp_path, storage, monkeypatch):
     artifact, fetched = b"the release", []
     files = {"ccc.tar.gz": artifact, "SHA256SUMS": _sums(("ccc_all.deb", b"deb"), ("ccc.tar.gz", artifact))}
     ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files, fetched)
     assert ok, message
-    assert fetched == ["https://x/0.2.0/ccc.tar.gz", "https://x/0.2.0/SHA256SUMS"]  # the same release's
+    assert fetched == ["https://x/0.2.0/ccc.tar.gz", "https://x/0.2.0/ccc.tar.gz.sha256",
+                       "https://x/0.2.0/SHA256SUMS"]
     assert len(spawned) == 1 and "pip install" in spawned[0]
 
 
-def test_an_artifact_that_does_not_match_its_checksum_is_not_installed(tmp_path, storage, monkeypatch):
-    files = {"ccc.tar.gz": b"tampered with", "SHA256SUMS": _sums(("ccc.tar.gz", b"the release"))}
+@pytest.mark.parametrize("listing", ["ccc.tar.gz.sha256", "SHA256SUMS"])
+def test_an_artifact_that_does_not_match_its_checksum_is_not_installed(tmp_path, storage, monkeypatch, listing):
+    files = {"ccc.tar.gz": b"tampered with", listing: _sums(("ccc.tar.gz", b"the release"))}
     ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files)
     assert not ok and "checksum" in message
     assert spawned == []  # nothing was run
@@ -190,28 +313,44 @@ def test_an_artifact_that_does_not_match_its_checksum_is_not_installed(tmp_path,
     assert updates.load(storage).available  # still to do: not marked as installed
 
 
-def test_a_release_without_a_checksum_for_the_artifact(tmp_path, storage, monkeypatch):
-    """Today's releases: SHA256SUMS lists the system packages only, or isn't attached yet. Installed as before —
-    and refused once checksums are required (REQUIRE_CHECKSUM)."""
-    for files in ({"ccc.tar.gz": b"the release"},
-                  {"ccc.tar.gz": b"the release", "SHA256SUMS": _sums(("ccc_all.deb", b"deb"))}):
-        ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files)
-        assert ok and len(spawned) == 1, message
-        updates.save(storage, updates.UpdateState())  # as before the update
-    monkeypatch.setattr(updates, "REQUIRE_CHECKSUM", True)
-    for files in ({"ccc.tar.gz": b"the release"},
-                  {"ccc.tar.gz": b"the release", "SHA256SUMS": _sums(("ccc_all.deb", b"deb"))}):
-        ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files)
-        assert not ok and "ccc.tar.gz" in message and "SHA256SUMS" in message and spawned == []
+def test_the_checksum_list_does_not_overrule_the_artifacts_own_checksum(tmp_path, storage, monkeypatch):
+    files = {"ccc.tar.gz": b"tampered with", "ccc.tar.gz.sha256": _sums(("ccc.tar.gz", b"the release")),
+             "SHA256SUMS": _sums(("ccc.tar.gz", b"tampered with"))}
+    ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files)
+    assert not ok and "checksum" in message and spawned == []
 
 
-def test_the_checksums_of_an_earlier_update_do_not_vouch_for_this_one(tmp_path, storage, monkeypatch):
-    monkeypatch.setattr(updates, "REQUIRE_CHECKSUM", True)
-    old = tmp_path / "update" / "SHA256SUMS"
+@pytest.mark.parametrize("files", [
+    {"ccc.tar.gz": b"the release"},
+    {"ccc.tar.gz": b"the release", "SHA256SUMS": _sums(("ccc_all.deb", b"deb"))},  # the system packages only
+    {"ccc.tar.gz": b"the release", "ccc.tar.gz.sha256": b"not a checksum\n"},
+])
+def test_a_release_without_a_checksum_for_the_artifact_is_not_installed(tmp_path, storage, monkeypatch, files):
+    ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files)
+    assert not ok and "ccc.tar.gz" in message and "checksum" in message and spawned == []
+    assert not (tmp_path / "update" / "ccc.tar.gz").exists()
+    assert updates.load(storage).available
+
+
+@pytest.mark.parametrize("listing", ["ccc.tar.gz.sha256", "SHA256SUMS"])
+def test_the_checksums_of_an_earlier_update_do_not_vouch_for_this_one(tmp_path, storage, monkeypatch, listing):
+    old = tmp_path / "update" / listing
     old.parent.mkdir()
     old.write_bytes(_sums(("ccc.tar.gz", b"the release")))
     ok, _message, spawned = _apply_package(tmp_path, storage, monkeypatch, {"ccc.tar.gz": b"the release"})
     assert not ok and spawned == []
+
+
+def test_only_the_latest_release_is_ever_installed(tmp_path, storage, monkeypatch):
+    """Why a release without a checksum can be refused: apply() asks for the latest release again and installs
+    that one — never the address an earlier look saved."""
+    updates.save(storage, updates.UpdateState(checked_at="2026-11-29T10:00:00", installed="0.1.0", version="0.1.5",
+                                              tag="0.1.5", url="https://x/0.1.5/ccc.tar.gz"))
+    fetched = []
+    files = {"ccc.tar.gz": b"the release", "ccc.tar.gz.sha256": _sums(("ccc.tar.gz", b"the release"))}
+    ok, message, _spawned = _apply_package(tmp_path, storage, monkeypatch, files, fetched)
+    assert ok, message
+    assert fetched and all(url.startswith("https://x/0.2.0/") for url in fetched)
 
 
 def test_checksum_lists_are_read_as_sha256sum_writes_them():
@@ -223,6 +362,8 @@ def test_checksum_lists_are_read_as_sha256sum_writes_them():
     assert releases.checksums_url("https://github.com/nekdo/proj/releases/download/1.2.3/ccc.tar.gz") == \
         "https://github.com/nekdo/proj/releases/download/1.2.3/SHA256SUMS"
     assert releases.asset_name("https://github.com/nekdo/proj/releases/download/1.2.3/ccc.tar.gz") == "ccc.tar.gz"
+    assert releases.checksum_url("https://github.com/nekdo/proj/releases/download/1.2.3/ccc.tar.gz") == \
+        "https://github.com/nekdo/proj/releases/download/1.2.3/ccc.tar.gz.sha256"
 
 
 def test_ccc_from_a_system_package_leaves_the_update_to_apt(tmp_path, storage, monkeypatch):

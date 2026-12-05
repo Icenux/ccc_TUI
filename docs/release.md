@@ -34,8 +34,9 @@ It cannot be done in the workflow alone: ccc finds new versions by the exact ass
 
 1. Everything for the release is merged to `main`; tests pass.
 2. Tag `X.Y.Z` (no `v`) on `main`.
-3. The `Release` workflow (`.github/workflows/release.yml`) builds and tests, attaches the tarball and keeps
-   the system package as the artifact `deb`. An artifact already published is never replaced.
+3. The `Release` workflow (`.github/workflows/release.yml`) builds and tests, attaches the tarball with its
+   checksum (`ccc.tar.gz.sha256` — ccc's updater installs nothing without it) and keeps the system package
+   as the artifact `deb`. An artifact already published is never replaced.
 4. The maintainer signs the package on their own computer: `ccc-deb-sign-upload.sh X.Y.Z`
    (kept outside the repository). It downloads the `deb` artifact, signs `SHA256SUMS` locally and attaches the
    package, `SHA256SUMS` and `SHA256SUMS.asc` together. The release key never reaches GitHub. The shared

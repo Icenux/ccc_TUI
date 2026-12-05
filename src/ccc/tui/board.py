@@ -382,10 +382,10 @@ class BoardScreen(SidebarScreen):
 
     def on_click(self, event) -> None:
         widget_id = getattr(event.widget, "id", None) or ""
+        # No super().on_click(): Textual calls the handler of every class in the MRO itself — calling it here
+        # too handled each click twice (on the Dashboard that opened two Update windows).
         if widget_id.startswith("board-preset-"):
             self.action_preset(int(widget_id.removeprefix("board-preset-")))
-            return
-        super().on_click(event)
 
     # --- actions ----------------------------------------------------------------------
 

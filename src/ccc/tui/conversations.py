@@ -49,7 +49,7 @@ from ccc.tui.message_box import MessageBox
 from ccc.tui.pixel_text import PixelBanner
 from ccc.tui.subagents import SubagentsPanel
 from ccc.tui.terminal_pane import TerminalPane
-from ccc.tui.prompt_presets import ALT_DIGIT_CHARS, ALT_DIGIT_TEXT, ALT_ZERO_CHAR, bar_item
+from ccc.tui.prompt_presets import ALT_DIGIT_CHARS, ALT_DIGIT_TEXT, ALT_ZERO_CHAR, PresetBar
 
 GIT_STATUS_SECONDS = 15.0
 
@@ -400,7 +400,9 @@ class ConversationsScreen(SidebarScreen):
         yield Vertical(id="conversation-transcript")
         yield Static(id="conversation-status")
         yield MessageBox(placeholder=_("Message Claude… (Enter send · Ctrl+J new line · Ctrl+E editor · Esc back)"), id="message-input")
-        yield Horizontal(id="prompt-presets-bar")
+        # No hint when there are none: the bar is hidden then (-empty).
+        yield PresetBar(self.storage, item_id="prompt-preset", item_class="prompt-preset-item", legend=True,
+                        empty_hint=False, id="prompt-presets-bar")
         yield PixelBanner(self.BANNER_TEXT, id="no-conversation")
 
     async def on_mount(self) -> None:
@@ -1265,19 +1267,9 @@ class ConversationsScreen(SidebarScreen):
     # --- preset prompts (Alt+1 … Alt+9) ----------------------------------
 
     async def _refresh_prompt_presets_bar(self) -> None:
-        bar = self.query_one("#prompt-presets-bar", Horizontal)
-        await bar.remove_children()
-        presets = load_prompt_presets(self.storage)
-        keys = keymap.current(self.storage)
-        await bar.mount_all(
-            Static(bar_item(n, p, keys), id=f"prompt-preset-{n}", classes="prompt-preset-item")
-            for n, p in enumerate(presets, start=1)
-        )
-        if presets:
-            await bar.mount(Static(_("⏎ sends  ·  ✎ inserts"), id="prompt-presets-legend"))
-        # A class, not bar.display: an inline display would beat the
-        # -no-conversation rule hiding everything in #main.
-        bar.set_class(not presets, "-empty")
+        # Hidden by its class -empty, not bar.display: an inline display would
+        # beat the -no-conversation rule hiding everything in #main.
+        await self.query_one("#prompt-presets-bar", PresetBar).refresh_presets()
 
     async def on_screen_resume(self) -> None:
         cli_pane.unzoom_ccc(self._zoomed_for_dialog)
@@ -1286,10 +1278,9 @@ class ConversationsScreen(SidebarScreen):
         await self._refresh_prompt_presets_bar()
         self._sync_cli_pane()
 
-    async def on_click(self, event) -> None:
-        widget = event.widget
-        if widget is not None and widget.has_class("prompt-preset-item") and widget.id:
-            await self.action_prompt_preset(int(widget.id.removeprefix("prompt-preset-")))
+    async def on_preset_bar_chosen(self, message: PresetBar.Chosen) -> None:
+        message.stop()
+        await self.action_prompt_preset(message.number)
 
     async def action_prompt_preset(self, number: int, as_character: bool = False) -> None:
         if self._cli_queue() is not None and not self.query_one("#message-input", MessageBox).has_focus:

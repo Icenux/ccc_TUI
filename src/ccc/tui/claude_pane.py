@@ -9,16 +9,14 @@ import threading
 
 from rich.text import Text
 from textual import events
-from textual.containers import Horizontal, Vertical
+from textual.containers import Vertical
 from textual.message import Message
-from textual.widgets import Static
 
 from ccc import clipboard_bridge, keymap, managed_sessions
 from ccc.cli_input import apply_preset
 from ccc.i18n import _
-from ccc.prompt_presets import load_prompt_presets
 from ccc.tui import cli_pane
-from ccc.tui.prompt_presets import bar_item
+from ccc.tui.prompt_presets import PresetBar
 from ccc.tui.terminal_pane import TerminalPane
 
 REFRESH_SECONDS = 2.0
@@ -66,7 +64,6 @@ class ClaudePane(Vertical):
         self.conversation = name
         self.storage = storage
         self.keys = keymap.current(storage)
-        self._shown: list | None = None
         self._waiting = ""
         self._bridge: threading.Event | None = None
 
@@ -78,7 +75,8 @@ class ClaudePane(Vertical):
             copy_sequence=managed_sessions.COPY_SEQUENCE,
             cancel_sequence=managed_sessions.CANCEL_SEQUENCE,
             id="claude-terminal")
-        yield Horizontal(id="claude-presets")
+        yield PresetBar(self.storage, item_id="claude-preset", item_class="bar-preset", keys=self.keys,
+                        id="claude-presets")
 
     @property
     def terminal(self) -> TerminalPane:
@@ -137,28 +135,13 @@ class ClaudePane(Vertical):
         self.post_message(self.Closed(self.queue_id))
 
     async def refresh_presets(self) -> None:
-        presets = load_prompt_presets(self.storage)
-        if presets == self._shown:
-            return
-        self._shown = presets
-        row = self.query_one("#claude-presets", Horizontal)
-        await row.remove_children()
-        if presets:
-            await row.mount_all(
-                Static(bar_item(n, p, self.keys), id=f"claude-preset-{n}", classes="bar-preset")
-                for n, p in enumerate(presets, start=1))
-        else:
-            await row.mount(Static(Text(_("No preset prompts — add them in Settings (Ctrl+P)"), style="dim")))
+        await self.query_one("#claude-presets", PresetBar).refresh_presets()
 
-    async def on_click(self, event: events.Click) -> None:
-        widget = event.widget
-        if widget is None or not (widget.id or "").startswith("claude-preset-"):
-            return
-        event.stop()
+    async def on_preset_bar_chosen(self, message: PresetBar.Chosen) -> None:
+        message.stop()  # this pane's own bar: not the one under the message box
         import asyncio
 
-        error = await asyncio.to_thread(apply_preset, self.storage, self.queue_id,
-                                        int(widget.id.removeprefix("claude-preset-")))
+        error = await asyncio.to_thread(apply_preset, self.storage, self.queue_id, message.number)
         if error:
             self.notify(error, severity="warning")
         self.focus_terminal()  # the bar is only clicked, never typed in

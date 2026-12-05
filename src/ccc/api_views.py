@@ -10,20 +10,19 @@ GET  /api/v1/analytics?year=&month=        tokens per day, model and conversatio
 GET  /api/v1/settings                      ccc's settings with their choices; POST changes some
 POST /api/v1/settings/telegram-test, telegram-off, discord-test, discord-off
 POST /api/v1/prompt-presets                {"presets": [{"name", "text", "send_now"}]}: all of them, in order
-POST /api/v1/launch-presets                {"name", "options", …} save one; POST launch-presets/delete {"name"}
-POST /api/v1/backup                        back the database up now
+POST /api/v1/launch-presets/delete         {"name"}: remove a New conversation preset
 GET  /api/v1/conversations/{id}/terminal   what its Claude Code shows (an interactive conversation); ?history=N adds N lines above the screen
 POST /api/v1/conversations/{id}/terminal   {"paste", "submit"} / {"keys": [tmux names]} / {"type": "y"}
 POST /api/v1/analytics/archive             archive finished months into the analytics folder now
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from http import HTTPStatus
 from pathlib import Path
 
 from ccc import api_scope, groups, i18n, routines
-from ccc.api_common import ApiError, int_of, iso, route, text_of
+from ccc.api_common import ApiError, flag_of, int_of, iso, route, text_of
 from ccc.i18n import _
 from ccc.models import RoutineTarget
 
@@ -31,7 +30,8 @@ TELEGRAM_TEST = "✅ ccc: Telegram notifications work."
 DISCORD_TEST = "✅ ccc: Discord notifications work."
 
 
-def _folder(value: str) -> str:
+def _folder_setting(value: str) -> str:
+    """A folder as the settings keep it (~ expanded), "" for none."""
     return str(Path(value.strip()).expanduser()) if value.strip() else ""
 
 
@@ -45,6 +45,20 @@ def _session_word(word: str | None) -> str | None:
         "working": _("working"), "waiting": _("waiting"), "blocked": _("blocked"),
     }
     return known.get(word, word)
+
+
+def _send_test(send, failure: str) -> dict:
+    """Send a test notification. A failure is told by its kind only: the exception's text may hold the token
+    or the webhook."""
+    try:
+        send()
+    except Exception as exc:
+        raise ApiError(HTTPStatus.BAD_GATEWAY, failure.format(error=type(exc).__name__)) from None
+    return {"sent": True}
+
+
+def _not_running() -> ApiError:
+    return ApiError(HTTPStatus.CONFLICT, _("Its Claude Code isn't running — the daemon starts it for its next task."))
 
 
 class ViewEndpoints:
@@ -71,9 +85,7 @@ class ViewEndpoints:
             ok(r"/settings/discord-test", lambda ids, q, b: self.test_discord(), "POST"),
             ok(r"/settings/discord-off", lambda ids, q, b: self.notifications_off("discord"), "POST"),
             ok(r"/prompt-presets", lambda ids, q, b: self.save_prompt_presets(b), "POST"),
-            ok(r"/launch-presets", lambda ids, q, b: self.save_launch_preset(b), "POST"),
             ok(r"/launch-presets/delete", lambda ids, q, b: self.delete_launch_preset(b), "POST"),
-            ok(r"/backup", lambda ids, q, b: self.backup(), "POST"),
             ok(r"/conversations/(\d+)/terminal", lambda ids, q, b: self.terminal(*ids, history=int_of(q, "history") or 0)),
             ok(r"/conversations/(\d+)/terminal", lambda ids, q, b: self.terminal_input(*ids, b), "POST"),
         ]
@@ -117,7 +129,7 @@ class ViewEndpoints:
         return {
             "queue_id": queue_id, "name": text_of(body, "name"), "prompt_text": text_of(body, "prompt"),
             "kind": kind, "value": text_of(body, "value"),
-            "target": RoutineTarget.FRESH if body.get("fresh") is True else RoutineTarget.SAME,
+            "target": RoutineTarget.FRESH if flag_of(body, "fresh", False) else RoutineTarget.SAME,
         }
 
     def add_routine(self, body: dict) -> dict:
@@ -306,10 +318,16 @@ class ViewEndpoints:
         choice("export_send", {v for v, _label in SEND_CHOICES}, EXPORT_SEND_KEY)
         if "continue_text" in body:
             changes["continue_text"] = text_of(body, "continue_text").strip() or DEFAULT_CONTINUE_TEXT
-        if "export_folder" in body:
-            changes[EXPORT_FOLDER_KEY] = _folder(text_of(body, "export_folder"))
-        if "archive_folder" in body:
-            changes[ARCHIVE_FOLDER_KEY] = _folder(text_of(body, "archive_folder"))
+        for key, setting in (("export_folder", EXPORT_FOLDER_KEY), ("archive_folder", ARCHIVE_FOLDER_KEY)):
+            if key not in body:
+                continue
+            folder = _folder_setting(text_of(body, key))
+            # Where ccc writes files is decided on the computer, like where a conversation may start
+            # (api_scope): the app may keep or clear a folder, and set a new one only inside the allowed ones
+            # — POST /analytics/archive writes there at once.
+            if folder and folder != current[key]:
+                api_scope.check_folder(s, folder)
+            changes[setting] = folder
         if "telegram_chat" in body:
             changes[TELEGRAM_CHAT_KEY] = text_of(body, "telegram_chat").strip()
         if text_of(body, "telegram_token").strip():
@@ -346,12 +364,8 @@ class ViewEndpoints:
         token, chat = self.storage.get_setting(TELEGRAM_TOKEN_KEY), self.storage.get_setting(TELEGRAM_CHAT_KEY)
         if not token or not chat:
             raise ApiError(HTTPStatus.CONFLICT, _("Fill in the bot token and chat id first."))
-        try:
-            send_telegram(token, chat, _(TELEGRAM_TEST))
-        except Exception as exc:  # never the exception text: it may contain the token
-            raise ApiError(HTTPStatus.BAD_GATEWAY, _("✖ Sending failed ({error}) — check the token and chat id.").format(
-                error=type(exc).__name__)) from None
-        return {"sent": True}
+        return _send_test(lambda: send_telegram(token, chat, _(TELEGRAM_TEST)),
+                          _("✖ Sending failed ({error}) — check the token and chat id."))
 
     def test_discord(self) -> dict:
         from ccc.notify import DISCORD_WEBHOOK_KEY, is_discord_webhook, send_discord
@@ -360,12 +374,7 @@ class ViewEndpoints:
         if not is_discord_webhook(url):
             raise ApiError(HTTPStatus.CONFLICT,
                            _("Paste a Discord webhook URL (https://discord.com/api/webhooks/…) first."))
-        try:
-            send_discord(url, _(DISCORD_TEST))
-        except Exception as exc:  # never the exception text: it may contain the webhook
-            raise ApiError(HTTPStatus.BAD_GATEWAY, _("✖ Sending failed ({error}) — check the webhook URL.").format(
-                error=type(exc).__name__)) from None
-        return {"sent": True}
+        return _send_test(lambda: send_discord(url, _(DISCORD_TEST)), _("✖ Sending failed ({error}) — check the webhook URL."))
 
     def notifications_off(self, which: str) -> dict:
         from ccc.notify import DISCORD_WEBHOOK_KEY, TELEGRAM_CHAT_KEY, TELEGRAM_TOKEN_KEY
@@ -388,33 +397,15 @@ class ViewEndpoints:
             text = text_of(item, "text").strip() if isinstance(item, dict) else ""
             if not name or not text:
                 raise ApiError(HTTPStatus.BAD_REQUEST, _("Every preset needs a name and a text."))
-            presets.append(PromptPreset(name, text, item.get("send_now") is True))
+            presets.append(PromptPreset(name, text, flag_of(item, "send_now", False)))
         save_prompt_presets(self.storage, presets)
         return self.prompt_presets()
-
-    def save_launch_preset(self, body: dict) -> dict:
-        """{"name", "options", "auto_continue", "remote_control"}: a New conversation preset."""
-        from ccc.presets import LaunchChoice, save_preset
-
-        name = text_of(body, "name").strip()
-        if not name:
-            raise ApiError(HTTPStatus.BAD_REQUEST, _("Give the preset a name."))
-        selection = self._selection(body.get("options"))
-        save_preset(self.storage, name, LaunchChoice(selection, body.get("auto_continue", True) is True,
-                                                     body.get("remote_control", False) is True))
-        return self.launch_presets()
 
     def delete_launch_preset(self, body: dict) -> dict:
         from ccc.presets import delete_preset
 
         delete_preset(self.storage, text_of(body, "name"))
         return self.launch_presets()
-
-    def backup(self) -> dict:
-        from ccc.backup import backup_now, default_backup_dir
-
-        path = backup_now(self.storage.db_path, default_backup_dir(self.storage.db_path))
-        return {"path": str(path), "at": iso(datetime.now())}
 
     # --- Claude Code's terminal (Enter in the list of Conversations) ------------------------
 
@@ -425,7 +416,7 @@ class ViewEndpoints:
         if not queue.delivery_mode.managed:
             raise ApiError(HTTPStatus.CONFLICT, _("This conversation runs without a Claude Code terminal (headless)."))
         if not managed_sessions.is_running(queue_id):
-            raise ApiError(HTTPStatus.CONFLICT, _("Its Claude Code isn't running — the daemon starts it for its next task."))
+            raise _not_running()
         return queue
 
     def terminal(self, queue_id: int, history: int = 0) -> dict:
@@ -435,8 +426,8 @@ class ViewEndpoints:
 
         self._terminal_queue(queue_id)
         shown = managed_sessions.screen(queue_id)
-        if shown is None:
-            raise ApiError(HTTPStatus.CONFLICT, _("Its Claude Code isn't running — the daemon starts it for its next task."))
+        if shown is None:  # it ended since the look above
+            raise _not_running()
         result = {"screen": shown.text, "width": shown.width, "height": shown.height,
                   "cursor_x": shown.cursor_x, "cursor_y": shown.cursor_y}
         if history > 0:
@@ -455,8 +446,8 @@ class ViewEndpoints:
             text = text_of(body, "paste")
             if not text.strip():
                 raise ApiError(HTTPStatus.BAD_REQUEST, _("The message is empty."))
-            result = managed_sessions.paste_and_submit(queue_id, text, submit=body.get("submit", True) is not False,
-                                                       now=body.get("now") is True)
+            result = managed_sessions.paste_and_submit(queue_id, text, submit=flag_of(body, "submit", True),
+                                                       now=flag_of(body, "now", False))
         elif "keys" in body:
             keys = body.get("keys")
             if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):

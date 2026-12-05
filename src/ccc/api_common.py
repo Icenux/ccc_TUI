@@ -3,6 +3,7 @@ ccc.api_views) share: the error they raise, reading a request, writing
 times, and a route of the route table."""
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import datetime
 from functools import cache
@@ -61,6 +62,11 @@ def account_of(value) -> str:
     return name
 
 
+def fingerprint(secret: str) -> str:
+    """What ccc keeps of a token or a pairing code instead of the secret itself: its SHA-256."""
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
 def iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
@@ -68,6 +74,17 @@ def iso(value: datetime | None) -> str | None:
 def text_of(body: dict, key: str) -> str:
     value = body.get(key)
     return value if isinstance(value, str) else ""
+
+
+def flag_of(body: dict, key: str, default: bool) -> bool:
+    """A switch of a request's body: true or false, `default` when left out (or null). Anything else is 400 —
+    read loosely, the text "false" would switch it on."""
+    value = body.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        raise ApiError(HTTPStatus.BAD_REQUEST, _("{name} must be true or false.").format(name=key))
+    return value
 
 
 def int_of(query: dict[str, str], key: str) -> int | None:

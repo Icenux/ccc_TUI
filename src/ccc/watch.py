@@ -23,7 +23,7 @@ HEALTH_LISTED = 5
 def devices_tick(storage, notifier: Notifier) -> list[str]:
     """Tell which devices were signed out since the last look.
     The first look only remembers; a new device is the pairing alarm's business."""
-    from ccc import api
+    from ccc import api, api_audit
     from ccc.models import INACTIVE_DAYS, REVOKED_BY_INACTIVE
 
     storage.revoke_inactive_devices(INACTIVE_DAYS, REVOKED_BY_INACTIVE)
@@ -48,7 +48,8 @@ def devices_tick(storage, notifier: Notifier) -> list[str]:
         device = devices[key]
         if revoked and not old:
             sent.append(_("ccc API: {name} was signed out ({how}).").format(
-                name=device.name, how=api.revoked_label(device, short=True) or _("signed out")))
+                name=api_audit.clean(device.name, api.DEVICE_NAME_LENGTH),
+                how=api.revoked_label(device, short=True) or _("signed out")))
     for text in sent:
         notifier.send_now(text, CAT_DEVICES)
     return sent

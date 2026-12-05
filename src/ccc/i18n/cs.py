@@ -1443,7 +1443,6 @@ CS: dict[str, str] = {
     "{name}: not one of the choices.": "{name}: není mezi možnostmi.",
     "presets must be a list of at most {n}.": "presets musí být seznam nejvýš {n} položek.",
     "Every preset needs a name and a text.": "Každá předvolba potřebuje název a text.",
-    "Give the preset a name.": "Pojmenuj předvolbu.",
     "Choose the routine's conversation.": "Vyber konverzaci rutiny.",
     "The task is empty.": "Úkol je prázdný.",
     "delta must be -1 or 1.": "delta musí být -1 nebo 1.",
@@ -1592,7 +1591,6 @@ CS: dict[str, str] = {
     "No device is signed in.": "Není přihlášené žádné zařízení.",
     "No such device.": "Takové zařízení neexistuje.",
     "Signed out.": "Odhlášeno.",
-    "The device needs a name.": "Zařízení potřebuje jméno.",
     "The conversation needs a name.": "Konverzace potřebuje název.",
     "address to listen on (default {host}: reach it through tailscale serve)":
         "adresa, na které poslouchat (výchozí {host}: zvenku přes tailscale serve)",

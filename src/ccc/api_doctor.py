@@ -5,7 +5,8 @@ is looked at once, and each finding says what to do:
 * the API listens on this computer only (the tailnet reaches it through
   `tailscale serve`), and is not on the public internet (`tailscale funnel`);
 * the database (tokens' fingerprints, Telegram token, history) is private;
-* devices: how many may do everything, which have not been seen for long;
+* devices: which are still signed in although not seen for as long as the daemon signs one out after
+  (ccc.watch does that — so one found here means the daemon is not running);
 * the limits (api_scope) and whether alarms can reach you (api_audit)."""
 from __future__ import annotations
 
@@ -18,10 +19,13 @@ from pathlib import Path
 
 from ccc import api, api_scope
 from ccc.i18n import _
+from ccc.models import INACTIVE_DAYS
 from ccc.notify import Notifier
 
 OK, WARN, FAIL = "ok", "warn", "fail"
-STALE_DAYS = 90
+# The daemon signs a device out after this long without a sign of it (watch.devices_tick): a longer limit
+# here could never be reached while it runs, and a device left signed in past it is worth a warning.
+STALE_DAYS = INACTIVE_DAYS
 LOOPBACK = ("127.0.0.1", "[::1]", "::1")
 
 

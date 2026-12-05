@@ -335,6 +335,7 @@ class Storage:
             self._migrate_api_token_to_device(conn)
             self._migrate_devices_history(conn)
             self._migrate_devices_streams(conn)
+            self._migrate_live_session_flags(conn)
         make_private(self.db_path)
 
 
@@ -368,6 +369,17 @@ class Storage:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(devices)")}
         if "streams" not in columns:
             self._add_column(conn, "devices", "streams", "INTEGER NOT NULL DEFAULT 0")
+
+    def _migrate_live_session_flags(self, conn: sqlite3.Connection) -> None:
+        """Live sessions attached before ccc recorded "permission mode unknown" for them have no launch flags
+        (NULL) — which everything else reads as a legacy conversation that runs with every permission skipped
+        (gitops.claude_can_run_commands): ccc would run git, a goal's check command or @mentions there on the
+        word of whoever attached the session. Give them the empty list attach_to_session() writes now; a live
+        session is never taken for a bypass conversation. Only writes when there is such a row."""
+        where = "delivery_mode = ? AND launch_flags IS NULL"
+        if conn.execute(f"SELECT 1 FROM queues WHERE {where} LIMIT 1", (DeliveryMode.LIVE_TERMINAL.value,)).fetchone():
+            conn.execute(f"UPDATE queues SET launch_flags = '[]' WHERE {where}", (DeliveryMode.LIVE_TERMINAL.value,))
+            conn.commit()
 
     def _migrate_api_token_to_device(self, conn: sqlite3.Connection) -> None:
         """The single API token of before devices existed becomes a device,

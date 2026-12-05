@@ -723,3 +723,24 @@ def test_an_approval_request_remembers_who_waits_for_it(tmp_path):
     storage.decide_permission_request(done.id, allow=True)
     assert storage.pending_permission_request_pids(queue.id) == [(old.id, None), (new.id, 4242)]
     assert storage.pending_permission_request_pids() == [(old.id, None), (new.id, 4242), (theirs.id, 7)]
+
+
+def test_a_live_session_attached_before_flags_were_recorded_is_not_a_bypass_conversation(tmp_path):
+    """Old rows of attached live sessions have NULL launch flags, which reads as "runs with every permission
+    skipped": opening the database gives them the empty list, other conversations keep theirs."""
+    from ccc import gitops
+    from ccc.models import DeliveryMode
+
+    path = tmp_path / "h.db"
+    storage = Storage(path)
+    live = storage.create_queue("live", "/tmp/projekty/a", "s-live", delivery_mode=DeliveryMode.LIVE_TERMINAL)
+    legacy = storage.create_queue("legacy", "/tmp/projekty/b", "s-legacy")
+    plan = storage.create_queue("plan", "/tmp/projekty/c", "s-plan", launch_flags=["--permission-mode", "plan"])
+    assert storage.get_queue(live.id).launch_flags is None  # as an older ccc left it
+    assert gitops.claude_can_run_commands(storage.get_queue(live.id))  # the trouble
+
+    storage = Storage(path)
+    assert storage.get_queue(live.id).launch_flags == []
+    assert not gitops.claude_can_run_commands(storage.get_queue(live.id))
+    assert storage.get_queue(legacy.id).launch_flags is None and gitops.claude_can_run_commands(storage.get_queue(legacy.id))
+    assert storage.get_queue(plan.id).launch_flags == ["--permission-mode", "plan"]

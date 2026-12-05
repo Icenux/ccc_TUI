@@ -84,8 +84,8 @@ def _row(label: str, widget) -> Horizontal:
 
 class SettingsModal(CccModal):
     """Changes are kept in the form until Save — except on AUTO_SAVE_TABS,
-    where each change is saved at once (the footer says which); the theme previews live and
-    is put back on Cancel. Test message and backup act immediately."""
+    where each change is saved at once (the footer says which). Test message and backup act
+    immediately; what throws something away asks first (_ask)."""
 
     DEFAULT_CSS = MODAL_CSS.format(cls="SettingsModal") + """
     SettingsModal > Container {
@@ -740,13 +740,16 @@ class SettingsModal(CccModal):
             self.query_one("#settings-preset-delete", Button).disabled = True
         self.notify(_("Preset “{name}” deleted.").format(name=name))
 
-    def _export_folder_value(self) -> str:
-        raw = self.query_one("#settings-export-folder", Input).value.strip()
+    def _folder_value(self, field: str) -> str:
+        """The folder typed into `field` (~ expanded); "" when empty."""
+        raw = self.query_one(field, Input).value.strip()
         return str(Path(raw).expanduser()) if raw else ""
 
+    def _export_folder_value(self) -> str:
+        return self._folder_value("#settings-export-folder")
+
     def _archive_folder_value(self) -> str:
-        raw = self.query_one("#settings-archive-folder", Input).value.strip()
-        return str(Path(raw).expanduser()) if raw else ""
+        return self._folder_value("#settings-archive-folder")
 
     def _archive_now(self) -> None:
         result = self.query_one("#archive-result", Static)
@@ -757,21 +760,36 @@ class SettingsModal(CccModal):
         if problem:
             result.update(Text(problem, style="yellow"))
             return
-        folder = Path(self._archive_folder_value())
+        result.update(Text(_("Archiving…"), style="dim"))
+        self._archive_worker(Path(self._archive_folder_value()))
+
+    @work(thread=True, exclusive=True, group="archive-now")
+    def _archive_worker(self, folder: Path) -> None:
+        """In a thread: it reads every month of the analytics and writes its files."""
         try:
             added = archive(self.storage, folder)
         except OSError as exc:
-            result.update(Text(_("✖ Archiving failed: {error}").format(error=exc.strerror or type(exc).__name__), style="red"))
-            return
-        months = ", ".join(f"{y:04d}-{m:02d}" for y, m in added) or _("nothing new to archive")
-        result.update(Text(f"✓ {months} — {folder}", style="green"))
+            text = Text(_("✖ Archiving failed: {error}").format(error=exc.strerror or type(exc).__name__), style="red")
+        else:
+            months = ", ".join(f"{y:04d}-{m:02d}" for y, m in added) or _("nothing new to archive")
+            text = Text(f"✓ {months} — {folder}", style="green")
+        self.app.call_from_thread(self.query_one("#archive-result", Static).update, text)
 
     def _backup(self) -> None:
+        self._backup_worker()
+
+    @work(thread=True, exclusive=True, group="backup")
+    def _backup_worker(self) -> None:
+        """In a thread: a copy of the whole database."""
         try:
             path = backup_now(self.storage.db_path, default_backup_dir(self.storage.db_path))
         except Exception as exc:
-            self.notify(_("Backup failed: {error}").format(error=type(exc).__name__), severity="error")
+            self.app.call_from_thread(
+                self.notify, _("Backup failed: {error}").format(error=type(exc).__name__), severity="error")
             return
+        self.app.call_from_thread(self._backed_up, path)
+
+    def _backed_up(self, path) -> None:
         self._refresh_data_info()
         self.notify(str(path), title=_("Backed up"))
 

@@ -182,7 +182,8 @@ async def test_delete_preset_and_backup(tmp_path):
         modal.query_one("#settings-preset", Select).value = "yolo"
         modal._delete_preset()
         assert list_presets(app.storage) == {}
-        modal._backup()
+        modal._backup()  # copies the database in a thread
+        await _wait_for(pilot, lambda: list((tmp_path / "backups").glob("history-*.db")))
         assert list((tmp_path / "backups").glob("history-*.db"))
 
 
@@ -284,7 +285,8 @@ async def test_archive_folder_saved_and_archive_now(tmp_path):
         modal._archive_now()  # empty field: archive is off, nothing written
         assert not (tmp_path / "analytics").exists()
         modal.query_one("#settings-archive-folder", Input).value = str(folder)
-        modal._archive_now()
+        modal._archive_now()  # writes in a thread
+        await _wait_for(pilot, lambda: "✓" in str(modal.query_one("#archive-result").render()))
         assert (folder / "ccc_analytics.md").exists()
         await pilot.press("ctrl+s")
         await pilot.pause()
@@ -430,7 +432,7 @@ async def test_devices_are_listed_in_the_tab_with_pairing_above_them(tmp_path, m
     from ccc import api, pairing
     from ccc.tui.devices import PairModal
 
-    monkeypatch.setattr(pairing, "tailscale_url", lambda: "https://xia.ts.net:8737")
+    monkeypatch.setattr(pairing, "tailscale_url", lambda: "https://git.example.ts.net:8737")
     monkeypatch.setattr(pairing, "api_reachable", lambda server: True)
     app = _app(tmp_path)
     phone, _token = api.add_device(app.storage, "Pixel")
@@ -448,7 +450,7 @@ async def test_devices_are_listed_in_the_tab_with_pairing_above_them(tmp_path, m
         await _wait_for(pilot, lambda: isinstance(app.screen, PairModal) and "Address:" in str(app.screen.query_one("#pair-info").render()))
         assert isinstance(app.screen, PairModal)
         assert app.storage.get_setting(pairing.CODE_KEY)
-        assert "Address: https://xia.ts.net:8737" in str(app.screen.query_one("#pair-info").render())
+        assert "Address: https://git.example.ts.net:8737" in str(app.screen.query_one("#pair-info").render())
         await pilot.press("escape")
         await pilot.pause()
         assert app.screen is settings
@@ -472,7 +474,7 @@ async def test_pair_window_without_a_running_api_shows_no_qr_but_a_way_to_start_
     from ccc.tui.devices import PairModal
 
     up = {"api": False, "started": 0}
-    monkeypatch.setattr(pairing, "tailscale_url", lambda: "https://xia.ts.net:8737")
+    monkeypatch.setattr(pairing, "tailscale_url", lambda: "https://git.example.ts.net:8737")
     monkeypatch.setattr(pairing, "api_reachable", lambda server: up["api"])
 
     def start_api():
@@ -502,7 +504,7 @@ async def test_pair_window_closes_by_itself_once_the_phone_has_paired(tmp_path, 
     from ccc import api, pairing
     from ccc.tui.devices import PairModal
 
-    monkeypatch.setattr(pairing, "tailscale_url", lambda: "https://xia.ts.net:8737")
+    monkeypatch.setattr(pairing, "tailscale_url", lambda: "https://git.example.ts.net:8737")
     monkeypatch.setattr(pairing, "api_reachable", lambda server: True)
     app = _app(tmp_path)
     async with app.run_test(size=(100, 30)) as pilot:

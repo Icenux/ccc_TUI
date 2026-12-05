@@ -466,6 +466,7 @@ CS: dict[str, str] = {
     "Bot token": "Token bota",
     "saved — type a new one to replace it": "uložen — napiš nový, pokud ho chceš nahradit",
     "123456:ABC… from @BotFather": "123456:ABC… od @BotFather",
+    "Archiving…": "Archivuji…",
     "Sending…": "Odesílám…",
     "Telegram notifications turned off.": "Notifikace přes Telegram vypnuty.",
     "Discord notifications turned off.": "Notifikace přes Discord vypnuty.",

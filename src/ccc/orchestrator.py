@@ -662,15 +662,7 @@ class QueueRuntime:
                 git_note=git_note,
             )
         )
-        for model_name, tokens in result.model_usage.items():
-            self.storage.insert_run_model_usage(
-                run_id,
-                model_name,
-                input_tokens=tokens.get("input_tokens", 0),
-                output_tokens=tokens.get("output_tokens", 0),
-                cache_read_tokens=tokens.get("cache_read_tokens", 0),
-                cache_creation_tokens=tokens.get("cache_creation_tokens", 0),
-            )
+        self.storage.record_model_usage(run_id, result.model_usage)
 
         session_id = queue.session_id
         # The first task of a fork / from-PR conversation did not finish, but Claude Code made its session (the

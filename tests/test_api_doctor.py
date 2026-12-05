@@ -39,10 +39,10 @@ def test_the_api_open_to_the_network_is_a_failure(storage, tmp_path):
 
 
 def test_a_funnel_is_a_failure(storage, tmp_path):
-    funnel = json.dumps({"AllowFunnel": {"xia.ts.net:443": True}})
+    funnel = json.dumps({"AllowFunnel": {"git.example.ts.net:443": True}})
     checks = run_checks(storage, tmp_path / "ccc.db", ss_output=SS_LOOPBACK, tailscale_json=funnel)
-    assert "xia.ts.net:443" in _texts(checks, FAIL)
-    quiet = json.dumps({"Web": {}, "AllowFunnel": {"xia.ts.net:443": False}})
+    assert "git.example.ts.net:443" in _texts(checks, FAIL)
+    quiet = json.dumps({"Web": {}, "AllowFunnel": {"git.example.ts.net:443": False}})
     assert FAIL not in _levels(run_checks(storage, tmp_path / "ccc.db", ss_output=SS_LOOPBACK, tailscale_json=quiet))
 
 

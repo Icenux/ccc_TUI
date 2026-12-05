@@ -436,23 +436,26 @@ def work_status(cwd: str) -> WorkStatus | None:
     Only call it for conversations that may run commands (see the module
     docstring)."""
     try:
-        if not _safe_work_tree(cwd):
-            return None
-        stat = _git(cwd, "diff", "HEAD", "--shortstat", "--no-ext-diff", "--no-textconv")
-        added = removed = 0
-        for insertions, deletions in _SHORTSTAT.findall(stat.stdout):
-            added += int(insertions or 0)
-            removed += int(deletions or 0)
-        base = _base_branch(cwd)
-        ahead = behind = None
-        if base:
-            counts = _git(cwd, "rev-list", "--left-right", "--count", f"{base}...HEAD").stdout.split()
-            if len(counts) == 2:
-                behind, ahead = int(counts[0]), int(counts[1])
-        head = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
-        return WorkStatus(added, removed, ahead, behind, base, head or None)
+        return _work_status(cwd) if _safe_work_tree(cwd) else None
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return None
+
+
+def _work_status(cwd: str) -> WorkStatus:
+    """work_status() of a work tree already known to be safe (_safe_work_tree)."""
+    stat = _git(cwd, "diff", "HEAD", "--shortstat", "--no-ext-diff", "--no-textconv")
+    added = removed = 0
+    for insertions, deletions in _SHORTSTAT.findall(stat.stdout):
+        added += int(insertions or 0)
+        removed += int(deletions or 0)
+    base = _base_branch(cwd)
+    ahead = behind = None
+    if base:
+        counts = _git(cwd, "rev-list", "--left-right", "--count", f"{base}...HEAD").stdout.split()
+        if len(counts) == 2:
+            behind, ahead = int(counts[0]), int(counts[1])
+    head = _git(cwd, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    return WorkStatus(added, removed, ahead, behind, base, head or None)
 
 
 @dataclass(frozen=True)
@@ -498,12 +501,15 @@ def changed_files(cwd: str) -> list[FileChange] | None:
     config isn't safe to run git in. Only call it for conversations that may
     run commands (see the module docstring)."""
     try:
-        if not _safe_work_tree(cwd):
-            return None
-        numstat = _git(cwd, "diff", "HEAD", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv")
-        new = _git(cwd, "ls-files", "-z", "--others", "--exclude-standard")
+        return _changed_files(cwd) if _safe_work_tree(cwd) else None
     except (OSError, subprocess.TimeoutExpired):
         return None
+
+
+def _changed_files(cwd: str) -> list[FileChange]:
+    """changed_files() of a work tree already known to be safe (_safe_work_tree)."""
+    numstat = _git(cwd, "diff", "HEAD", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv")
+    new = _git(cwd, "ls-files", "-z", "--others", "--exclude-standard")
     files: list[FileChange] = []
     if numstat.returncode == 0:
         for entry in numstat.stdout.split("\x00"):
@@ -517,6 +523,19 @@ def changed_files(cwd: str) -> list[FileChange] | None:
     if new.returncode == 0:
         files.extend(FileChange(path, "new") for path in new.stdout.split("\x00") if path)
     return sorted(files, key=lambda f: f.path)[:CHANGED_FILES_MAX]
+
+
+def work_overview(cwd: str) -> tuple[WorkStatus, list[FileChange]] | None:
+    """work_status() and changed_files() of one folder at once: the work
+    tree and its config are checked once, not by each of them (two more
+    git processes on every look at a conversation's overview). None where
+    either would be None."""
+    try:
+        if not _safe_work_tree(cwd):
+            return None
+        return _work_status(cwd), _changed_files(cwd)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
 
 
 def listed_files(cwd: str) -> list[str] | None:

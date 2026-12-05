@@ -24,7 +24,8 @@ Applying only starts the install (it restarts the very processes that asked
 for it): the installer leaves its exit code in `update.result` next to
 `update.log`, and the state says "installed" only once that is 0 — a failed
 install stays an update to do, with the failure told (install_failure()).
-The daemon looks every CHECK_SECONDS (check_enabled(): Settings)."""
+The daemon looks every CHECK_SECONDS (check_enabled(): Settings), and tells
+Telegram / Discord once when an install failed (untold_failure())."""
 from __future__ import annotations
 
 import functools
@@ -74,6 +75,8 @@ class UpdateState:
     installing: str | None = None
     installing_since: str | None = None
     install_error: str | None = None
+    # The failed install already told to Telegram / Discord (its installing_since), so it's said once.
+    failure_notified: str | None = None
 
     @property
     def available(self) -> bool:
@@ -177,6 +180,23 @@ def install_failure(state: UpdateState) -> str | None:
         version=state.installing, code=state.install_error)
 
 
+def untold_failure(storage) -> str | None:
+    """install_failure() of the last install when Telegram / Discord have not heard of it yet (the daemon's
+    notice, see failure_told); None when there is none or it was told. Like the Update window: only while
+    that update is still to do."""
+    state = load(storage)
+    if not state.available or state.failure_notified == (state.installing_since or state.installing):
+        return None
+    return install_failure(state)
+
+
+def failure_told(storage) -> None:
+    """The failure untold_failure() gave was sent: remember which install it was."""
+    state = _stored(storage)
+    state.failure_notified = state.installing_since or state.installing
+    save(storage, state)
+
+
 def _not_behind(state: UpdateState, running: str) -> UpdateState:
     """`state` without its update when that is `running` or older. A ccc that has no version (0.0.0-dev) can't
     compare, and check() never finds an update for it anyway."""
@@ -268,7 +288,8 @@ def check(storage, repo: Path = PROJECT_DIR, latest=releases.latest) -> UpdateSt
         installed = previous.installed
     state = UpdateState(checked_at=datetime.now().isoformat(timespec="seconds"), installed=installed,
                         notified_version=previous.notified_version, installing=previous.installing,
-                        installing_since=previous.installing_since, install_error=previous.install_error)
+                        installing_since=previous.installing_since, install_error=previous.install_error,
+                        failure_notified=previous.failure_notified)
     try:
         release = latest()
         if release and releases.is_newer(release.version, installed):

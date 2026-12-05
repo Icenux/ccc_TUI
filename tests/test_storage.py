@@ -744,7 +744,10 @@ def test_a_live_session_attached_before_flags_were_recorded_is_not_a_bypass_conv
     live = storage.create_queue("live", "/tmp/projekty/a", "s-live", delivery_mode=DeliveryMode.LIVE_TERMINAL)
     legacy = storage.create_queue("legacy", "/tmp/projekty/b", "s-legacy")
     plan = storage.create_queue("plan", "/tmp/projekty/c", "s-plan", launch_flags=["--permission-mode", "plan"])
-    assert storage.get_queue(live.id).launch_flags is None  # as an older ccc left it
+    assert storage.get_queue(live.id).launch_flags == []  # what create_queue writes now
+    with _sqlite3.connect(path) as raw:  # as an older ccc left it
+        raw.execute("UPDATE queues SET launch_flags = NULL WHERE id = ?", (live.id,))
+    assert storage.get_queue(live.id).launch_flags is None
     assert gitops.claude_can_run_commands(storage.get_queue(live.id))  # the trouble
 
     storage = Storage(path)
@@ -797,3 +800,18 @@ def test_the_oldest_migration_survives_another_process_doing_it_first(tmp_path):
     assert "queues_old_migration" not in tables
     queue = Storage(path).get_queue(1)
     assert (queue.name, queue.session_id, queue.project_path) == ("old", "s1", "/tmp/projekty/a")
+
+
+def test_record_model_usage_saves_what_the_runner_reports(storage):
+    # One place for a task's run and a one-shot agent's (review, workflow step): partial figures are fine.
+    q = storage.create_queue("a", "/tmp/projekty/a", "s-1")
+    run_id = storage.insert_prompt_run(PromptRun(
+        id=0, queue_id=q.id, queue_item_id=None, prompt_text="hi", started_at=datetime.now(),
+        finished_at=datetime.now(), status=RunStatus.SUCCESS))
+    storage.record_model_usage(run_id, {
+        "claude-sonnet-5": {"input_tokens": 10, "output_tokens": 5, "cache_read_tokens": 100, "cache_creation_tokens": 1},
+        "claude-opus-5": {"input_tokens": 2},
+    })
+    assert _tokens_by_model(storage) == {"claude-sonnet-5": 116, "claude-opus-5": 2}
+    storage.record_model_usage(run_id, {})
+    assert storage.queue_token_total(q.id) == 118

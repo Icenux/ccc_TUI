@@ -291,8 +291,7 @@ def record_run(storage, queue: Queue, label: str, result: RunResult, started: da
         duration_ms=result.duration_ms, num_turns=result.num_turns, result_text=result.result_text,
         error_text=result.error_text, **links,
     ))
-    for model_name, tokens in result.model_usage.items():
-        storage.insert_run_model_usage(run_id, model_name, **tokens)
+    storage.record_model_usage(run_id, result.model_usage)
 
 
 async def limits_until(storage, usage_fn: Callable | None, now: datetime) -> datetime | None:

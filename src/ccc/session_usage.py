@@ -47,7 +47,7 @@ def _record(data: dict) -> UsageRecord | None:
     if not isinstance(usage, dict) or not msg_id or not model or model in SKIPPED_MODELS:
         return None
     try:
-        at = datetime.fromisoformat(str(data["timestamp"]).replace("Z", "+00:00")).astimezone().replace(tzinfo=None)
+        at = transcript.parse_timestamp(str(data["timestamp"])).astimezone().replace(tzinfo=None)
     except (KeyError, ValueError):
         return None
 

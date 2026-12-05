@@ -78,6 +78,40 @@ def control_command(queue_id: int) -> list[str]:
                         "-t", managed_sessions.exact(queue_id))
 
 
+class Stop(threading.Event):
+    """The bridge's stop event. Setting it also ends the control client the
+    bridge reads from: the listening thread sits in a blocking read of the
+    client's output and would only notice the event at the session's next
+    line — until then the thread and its `tmux -C attach` stayed, one more
+    with every conversation opened."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._client: subprocess.Popen | None = None
+        self._lock = threading.Lock()
+
+    def attach(self, client: subprocess.Popen | None) -> None:
+        """The client being read now (None: none). One started while the
+        event was being set is ended right away."""
+        with self._lock:
+            self._client = client
+            if client is not None and self.is_set():
+                _end(client)
+
+    def set(self) -> None:
+        super().set()
+        with self._lock:
+            if self._client is not None:
+                _end(self._client)
+
+
+def _end(client: subprocess.Popen) -> None:
+    try:
+        client.kill()  # its output ends, and with it the read the bridge's thread waits in
+    except OSError:
+        pass
+
+
 def listen(queue_id: int, stop: threading.Event, on_copy=None) -> None:
     """Forward buffers until `stop` is set; reconnects if the session (or
     its server) goes away and comes back. `on_copy(text)`: ccc shows Claude
@@ -91,6 +125,8 @@ def listen(queue_id: int, stop: threading.Event, on_copy=None) -> None:
         except OSError:
             stop.wait(RETRY_SECONDS)
             continue
+        attach = getattr(stop, "attach", lambda client: None)  # a plain Event: stops at the next line only
+        attach(client)
         try:
             for line in client.stdout:
                 if stop.is_set():
@@ -102,13 +138,15 @@ def listen(queue_id: int, stop: threading.Event, on_copy=None) -> None:
                     elif (data := read_buffer(name)) is not None:
                         on_copy(data.decode("utf-8", "replace"))
         finally:
+            attach(None)
             client.kill()
             client.wait()
         stop.wait(RETRY_SECONDS)
 
 
-def start(queue_id: int, on_copy=None) -> threading.Event:
-    """Run the bridge in a daemon thread; set the returned event to stop."""
-    stop = threading.Event()
+def start(queue_id: int, on_copy=None) -> Stop:
+    """Run the bridge in a daemon thread; set the returned event to stop
+    (it ends the control client too, see Stop)."""
+    stop = Stop()
     threading.Thread(target=listen, args=(queue_id, stop, on_copy), daemon=True, name="clipboard-bridge").start()
     return stop

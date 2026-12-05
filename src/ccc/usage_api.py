@@ -9,10 +9,17 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ccc.transcript import parse_timestamp
+
 # The default account's login; None = in the folder Claude Code uses (CLAUDE_CONFIG_DIR, else ~/.claude).
 CREDENTIALS_PATH: Path | None = None
 CACHE_PATH = Path.home() / ".local" / "share" / "ccc" / "usage_cache.json"
 CACHE_TTL_SECONDS = 60
+# After a query that failed (offline, the endpoint's own rate limit, an expired login) the next one waits this
+# long: nothing is cached then, so every reader — each request of the app, each look of the daemon — would
+# start its own curl and wait for its timeout.
+FAILURE_TTL_SECONDS = 30
+_failed_at: dict[Path, float] = {}  # cache path (one per account) -> time.monotonic() of the failed query
 USAGE_ENDPOINT = "https://api.anthropic.com/api/oauth/usage"
 
 
@@ -98,7 +105,7 @@ def parse_window(data: dict | None) -> WindowUsage | None:
     if pct is None or not resets_at:
         return None
     try:
-        dt = datetime.fromisoformat(resets_at.replace("Z", "+00:00"))
+        dt = parse_timestamp(resets_at)
     except ValueError:
         return None
     return WindowUsage(utilization_pct=pct, resets_at=dt)
@@ -141,7 +148,7 @@ def _parse_limits(data: dict) -> list[Limit]:
         resets_at = None
         if isinstance(entry.get("resets_at"), str):
             try:
-                resets_at = datetime.fromisoformat(entry["resets_at"].replace("Z", "+00:00"))
+                resets_at = parse_timestamp(entry["resets_at"])
             except ValueError:
                 pass
         scope = entry.get("scope") if isinstance(entry.get("scope"), dict) else {}
@@ -293,7 +300,8 @@ def get_pro_usage(force_refresh: bool = False, profile: str = "") -> ProUsage | 
     windows) of an account — `profile` "" is the default one, a name one
     of ccc.profiles: every account has its own limits. Cached on disk for
     CACHE_TTL_SECONDS to avoid hammering the API every time the analytics
-    screen renders. Returns None when unavailable (API-key auth instead of
+    screen renders; a failed query is not repeated for FAILURE_TTL_SECONDS
+    (force_refresh asks anyway). Returns None when unavailable (API-key auth instead of
     OAuth login, offline, an agent that is not Claude Code, etc.) —
     callers should treat that as "unknown", not an error."""
     credentials = _credentials_path(profile)
@@ -309,11 +317,18 @@ def get_pro_usage(force_refresh: bool = False, profile: str = "") -> ProUsage | 
         except (OSError, json.JSONDecodeError, KeyError):
             pass
 
+        failed = _failed_at.get(cache_path)
+        if failed is not None and time.monotonic() - failed < FAILURE_TTL_SECONDS:
+            return _stale_cached_usage(cache_path)
+
     token = _read_oauth_token(credentials)
     usage = fetch_live_usage(token) if token else None
     if usage is None:
+        if token:  # without a login nothing was asked: nothing to hold back
+            _failed_at[cache_path] = time.monotonic()
         return _stale_cached_usage(cache_path)
 
+    _failed_at.pop(cache_path, None)
     _write_cache(cache_path, {"timestamp": time.time(), "data": _usage_to_cache(usage)})
     return usage
 

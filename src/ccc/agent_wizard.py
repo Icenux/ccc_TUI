@@ -21,6 +21,8 @@ from ccc.reviews import fit_argument
 
 MAX_PROMPT_CHARS = 8000
 GENERATE_MODEL = "sonnet"
+# A prompt of some 200 words takes well under a minute; one that hasn't come by now never will.
+GENERATE_TIMEOUT_SECONDS = 5 * 60
 READ_TOOLS = ("Read", "Grep", "Glob")
 
 
@@ -99,7 +101,18 @@ async def _run(request: str) -> RunResult:
                 *command(request), cwd=folder, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         except OSError as error:
             return RunResult(status=RunStatus.ERROR, error_text=str(error))
-        stdout, stderr = await proc.communicate()
+        try:
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), GENERATE_TIMEOUT_SECONDS)
+        except TimeoutError:
+            # The window waits for this answer: a Claude that hangs (no network, a login prompt) would leave it
+            # "writing" for good, and the process running after the window is closed.
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+            await proc.wait()
+            return RunResult(status=RunStatus.ERROR,
+                             error_text=_("timed out after {n} min").format(n=GENERATE_TIMEOUT_SECONDS // 60))
     return classify_output(stdout.decode("utf-8", errors="replace"), stderr.decode("utf-8", errors="replace"),
                            proc.returncode or 0)
 

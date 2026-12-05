@@ -676,6 +676,7 @@ CS: dict[str, str] = {
         "Doručeno do interaktivní relace — odpověď je v přepisu.",
     "session {session} already has a conversation in ccc": "relace {session} už v ccc konverzaci má",
     "✖ {name}: stopped on an error — {error}": "✖ {name}: zastaveno chybou — {error}",
+    "stopped after {count} usage limits in a row on this task: {error}": "zastaveno po {count} limitech využití za sebou u tohoto úkolu: {error}",
     "↻ {name}: Claude could not reach the API — trying again at {time}.": "↻ {name}: Claude se nedostal k API — zkusí to znovu v {time}.",
     "unknown error": "neznámá chyba",
     "queue {id}": "fronta {id}",

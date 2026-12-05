@@ -13,7 +13,7 @@ class DeliveryResult:
     error: str | None = None
 
 
-def deliver_to_live_session(session_id: str, prompt_text: str) -> DeliveryResult:
+def deliver_to_live_session(session_id: str, prompt_text: str, session=None) -> DeliveryResult:
     """Best-effort delivery of a prompt into a live interactive Claude Code
     session's own tmux pane via `tmux send-keys`, so the prompt visibly
     continues that terminal's conversation instead of running as a
@@ -30,9 +30,13 @@ def deliver_to_live_session(session_id: str, prompt_text: str) -> DeliveryResult
     Caller (QueueRuntime) is responsible for waiting until
     session_ready_for_input() is true before calling this — this function
     itself does not poll or wait, it makes exactly one delivery attempt.
+    `session`: the session as the caller has just found it (a
+    DiscoveredSession), so it isn't looked up a second time; without it
+    the sessions are discovered here.
     """
-    sessions = discover_sessions()
-    session = next((s for s in sessions if s.session_id == session_id), None)
+    if session is None:
+        sessions = discover_sessions()
+        session = next((s for s in sessions if s.session_id == session_id), None)
     if session is None:
         return DeliveryResult(delivered=False, error=_("session is no longer running"))
     if not session_ready_for_input(session):

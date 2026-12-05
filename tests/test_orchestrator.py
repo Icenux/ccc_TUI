@@ -257,8 +257,10 @@ async def test_live_terminal_item_waits_until_session_ready_then_delivers(storag
 
     delivered = []
 
-    def fake_deliver(session_id, prompt_text):
+    def fake_deliver(session_id, prompt_text, session=None):
         delivered.append((session_id, prompt_text))
+        # The session found ready is handed on: the delivery doesn't discover the sessions a second time.
+        assert session is not None and session.session_id == session_id and session.status == "idle"
         return DeliveryResult(delivered=True)
 
     monkeypatch.setattr("ccc.orchestrator.discover_sessions", fake_discover_sessions)
@@ -1264,3 +1266,153 @@ async def test_a_task_deleted_between_two_looks_does_not_crash_the_runtime(stora
     assert await _until(lambda: sent == ["one"])
     assert not runtime.crashed
     await runtime.stop()
+
+
+async def test_a_task_that_keeps_hitting_the_limit_stops_as_an_error(storage, project_dir, fast_poll, monkeypatch):
+    """Something that only reads like a usage limit must not be retried for good: after MAX_LIMIT_HITS waits in a
+    row on the same task the queue stops on it, visibly."""
+    from ccc import orchestrator
+
+    monkeypatch.setattr(orchestrator, "MAX_LIMIT_HITS", 3)
+    monkeypatch.setattr("ccc.orchestrator.last_human_text", lambda session_id: None)
+    calls = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        calls.append(prompt)
+        return RunResult(status=RunStatus.RATE_LIMITED, error_text="usage limit reached")
+
+    queue = enqueue_prompt(storage, project_dir, "one")
+    orch = Orchestrator(storage, run_fn=fake_run)
+    await orch.start_all()
+    assert await _until(lambda: storage.get_queue(queue.id).status == QueueStatus.BLOCKED_ERROR, timeout=5.0)
+    await asyncio.sleep(0.1)
+    await orch.stop_all()
+    assert len(calls) == 4  # three waits, and the fourth limit in a row ends it
+    assert "3 usage limits in a row" in storage.get_queue(queue.id).last_error
+    assert "usage limit reached" in storage.get_queue(queue.id).last_error
+
+
+async def test_a_limit_now_and_then_is_not_counted_against_the_task(storage, project_dir, fast_poll, monkeypatch):
+    from ccc import orchestrator
+
+    monkeypatch.setattr(orchestrator, "MAX_LIMIT_HITS", 1)
+    monkeypatch.setattr("ccc.orchestrator.last_human_text", lambda session_id: None)
+    sent = []
+    queue = enqueue_prompt(storage, project_dir, "one")
+    storage.add_queue_item(queue.id, "two")
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        sent.append(prompt)
+        limited = sent.count(prompt) == 1  # every task hits the limit once, then runs
+        return RunResult(status=RunStatus.RATE_LIMITED if limited else RunStatus.SUCCESS, error_text="usage limit reached")
+
+    orch = Orchestrator(storage, run_fn=fake_run)
+    await orch.start_all()
+    assert await _until(lambda: len(sent) == 4, timeout=5.0)
+    await orch.stop_all()
+    assert sent == ["one", "one", "two", "two"]
+    assert storage.get_queue(queue.id).status != QueueStatus.BLOCKED_ERROR
+
+
+async def test_a_fork_whose_first_task_failed_goes_on_in_its_own_session(storage, project_dir, fast_poll, monkeypatch, tmp_path):
+    """The fork exists (Claude Code wrote its transcript) though its first task hit a limit: the next try resumes
+    the fork — it does not fork the original again — and says "continue" when the prompt had arrived."""
+    _recorded(monkeypatch, "orig")
+    monkeypatch.setattr("ccc.orchestrator.find_transcript_path",
+                        lambda session_id: tmp_path / "t.jsonl" if session_id == "forked-id" else None)
+    asked = []
+    monkeypatch.setattr("ccc.orchestrator.last_human_text", lambda session_id: asked.append(session_id) or "hello")
+    q = start_conversation(storage, str(project_dir),
+                           toggle(toggle(DEFAULT_SELECTION, SESSION_RESUME, True), FORK, True), session_id="orig", interactive=False)
+    storage.add_queue_item(q.id, "hello")
+    calls = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        calls.append((session_id, resume, first_run_flags, prompt))
+        if len(calls) == 1:
+            return RunResult(status=RunStatus.RATE_LIMITED, error_text="usage limit reached", session_id="forked-id")
+        return RunResult(status=RunStatus.SUCCESS, session_id="forked-id")
+
+    orch = Orchestrator(storage, run_fn=fake_run)
+    await orch.start_all()
+    assert await _until(lambda: len(calls) == 2)
+    await orch.stop_all()
+    assert calls[0][2] == ["--resume", "orig", "--fork-session"]
+    assert calls[1] == ("forked-id", True, None, DEFAULT_CONTINUE_TEXT)
+    assert asked == ["forked-id"]  # the prompt is looked for in the fork's transcript, not the placeholder's
+
+
+async def test_a_fork_that_never_made_its_session_is_forked_again(storage, project_dir, fast_poll, monkeypatch):
+    _recorded(monkeypatch, "orig")
+    monkeypatch.setattr("ccc.orchestrator.find_transcript_path", lambda session_id: None)
+    monkeypatch.setattr("ccc.orchestrator.last_human_text", lambda session_id: None)
+    q = start_conversation(storage, str(project_dir),
+                           toggle(toggle(DEFAULT_SELECTION, SESSION_RESUME, True), FORK, True), session_id="orig", interactive=False)
+    storage.add_queue_item(q.id, "hello")
+    calls = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        calls.append(first_run_flags)
+        if len(calls) == 1:
+            return RunResult(status=RunStatus.RATE_LIMITED, error_text="usage limit reached", session_id="never-written")
+        return RunResult(status=RunStatus.SUCCESS, session_id="forked-id")
+
+    orch = Orchestrator(storage, run_fn=fake_run)
+    await orch.start_all()
+    assert await _until(lambda: len(calls) == 2)
+    await orch.stop_all()
+    assert calls == [["--resume", "orig", "--fork-session"]] * 2
+
+
+async def test_an_error_that_could_not_be_recorded_is_recorded_at_the_next_pass(storage, project_dir, fast_poll, monkeypatch):
+    """The task failed while the database was locked, so the failure could not be written either: it must not
+    stay 'running' with nothing running it — and must not run a second time."""
+    import sqlite3
+
+    calls = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        calls.append(prompt)
+        raise RuntimeError("boom")
+
+    insert, failed = storage.insert_prompt_run, []
+
+    def locked_once(run):
+        if not failed:
+            failed.append(1)
+            raise sqlite3.OperationalError("database is locked")
+        return insert(run)
+
+    monkeypatch.setattr(storage, "insert_prompt_run", locked_once)
+    queue = enqueue_prompt(storage, project_dir, "one")
+    item = storage.next_pending_item(queue.id)
+    orch = Orchestrator(storage, run_fn=fake_run)
+    await orch.start_all()
+    assert await _until(lambda: storage.get_queue(queue.id).status == QueueStatus.BLOCKED_ERROR)
+    await orch.stop_all()
+    assert calls == ["one"] and failed == [1]
+    assert storage.get_item(item.id).status == ItemStatus.FAILED
+    assert "boom" in storage.get_queue(queue.id).last_error
+    assert [r.error_text for r in storage.runs_for_queue(queue.id)] == ["RuntimeError: boom"]
+
+
+async def test_a_session_of_another_conversation_is_refused_once_not_at_every_pass(storage, project_dir, monkeypatch, caplog):
+    import logging
+
+    from ccc.models import DeliveryMode
+    from ccc.orchestrator import QueueRuntime
+    from ccc.session_discovery import DiscoveredSession
+
+    storage.create_queue("other", project_dir, "taken")
+    queue = storage.create_queue("a", project_dir, "s1", delivery_mode=DeliveryMode.REMOTE_CONTROL, launch_flags=[])
+    monkeypatch.setattr("ccc.orchestrator.managed_sessions.is_running", lambda _id: True)
+    monkeypatch.setattr("ccc.orchestrator.managed_sessions.capture", lambda _id: "")
+    monkeypatch.setattr("ccc.orchestrator.managed_sessions.pane_pid", lambda _id: 4242)
+    monkeypatch.setattr("ccc.orchestrator.discover_sessions", lambda: [DiscoveredSession(
+        session_id="taken", name="a", cwd=project_dir, kind="interactive", status="idle", pid=4242)])
+    runtime = QueueRuntime(storage, queue)
+    with caplog.at_level(logging.WARNING, logger="ccc.orchestrator"):
+        for _ in range(3):
+            await runtime._maintain_managed_session(queue, force=True)
+    assert len([r for r in caplog.records if "already belongs to another conversation" in r.message]) == 1
+    assert storage.get_queue(queue.id).session_id == "s1"

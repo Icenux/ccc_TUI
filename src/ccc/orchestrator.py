@@ -80,18 +80,24 @@ def enqueue_prompt(storage: Storage, project_path: str, prompt_text: str, name: 
     already-existing queue never re-checks the path."""
     queue = storage.get_queue_by_path(project_path)
     if queue is None:
-        if not Path(project_path).is_dir():
-            raise ValueError(_("'{path}' is not an existing directory").format(path=project_path))
-        queue = storage.create_queue(
-            name or Path(project_path).name or project_path,
-            project_path,
-            str(uuid.uuid4()),
-            profile=profiles.default_name(),
-        )
+        queue = _create_queue_for_path(storage, project_path, name)
     else:
         storage.ensure_not_archived(queue.id)
     storage.add_queue_item(queue.id, prompt_text)
     return queue
+
+
+def _create_queue_for_path(storage: Storage, project_path: str, name: str | None = None) -> Queue:
+    """A new headless conversation for a folder (enqueue_prompt, Orchestrator.get_or_create_queue). Raises
+    ValueError when the folder isn't there."""
+    if not Path(project_path).is_dir():
+        raise ValueError(_("'{path}' is not an existing directory").format(path=project_path))
+    return storage.create_queue(
+        name or Path(project_path).name or project_path,
+        project_path,
+        str(uuid.uuid4()),
+        profile=profiles.default_name(),
+    )
 
 
 def send_message(storage: Storage, queue_id: int, text: str) -> QueueItem:
@@ -295,6 +301,10 @@ def _inside_git_repo(path: str) -> bool:
 # connection_error): soon at first — after waking from hibernation the network is back in seconds — then less
 # often; about an hour in all, then it stops on the error and waits for you (r).
 CONNECTION_RETRY_SECONDS = (30, 60, 120, 300, 600, 1200, 1800)
+# How many times in a row one and the same task may end on a usage limit before it stops as an error. Each time
+# the queue has already waited for the reset the account reported: a task that still "hits the limit" after
+# that many resets is failing on something that only reads like one, and would otherwise be retried for good.
+MAX_LIMIT_HITS = 10
 
 
 class QueueRuntime:
@@ -319,6 +329,14 @@ class QueueRuntime:
         self._trust_confirm_pending = False
         # The item this runtime claimed ('running') but has not started working on yet — see _release_claimed.
         self._claimed: QueueItem | None = None
+        # A task that ended in an error which could not be written down (the database was locked then too):
+        # (queue, item, error) — written at the next pass, see _record_unrecorded.
+        self._unrecorded: tuple[Queue, QueueItem, str] | None = None
+        # Usage limits in a row on one task: (item id, how many) — see MAX_LIMIT_HITS.
+        self._limit_hits: tuple[int, int] = (0, 0)
+        # A session id the managed process reported that already belongs to another conversation: said once,
+        # not at every maintenance pass.
+        self._rejected_session: str | None = None
 
     def start(self) -> None:
         self._task = asyncio.create_task(self._loop())
@@ -383,8 +401,20 @@ class QueueRuntime:
         self.storage.release_claimed_item(self._claimed.id)
         self._claimed = None
 
+    def _record_unrecorded(self) -> None:
+        """A task whose error could not be recorded when it happened stays 'running' with nothing running it —
+        not shown as failed, never tried again, and only a daemon restart would touch it (and run it a second
+        time). Record the failure now; giving the task back instead would run again what Claude may have
+        finished. Raises what the database raises: the next pass tries again."""
+        if self._unrecorded is None:
+            return
+        queue, item, error = self._unrecorded
+        self._record_error_run(queue, item, error)
+        self._unrecorded = None
+
     async def _run(self) -> None:
         while True:
+            self._record_unrecorded()
             queue = self.storage.find_queue(self.queue.id)
             if queue is None:
                 logger.info("Queue %s was deleted, stopping its runtime", self.queue.id)
@@ -503,7 +533,8 @@ class QueueRuntime:
                 logger.exception(
                     "Unhandled error running queue '%s' (%s)", queue.name, queue.project_path
                 )
-                self._record_error_run(queue, item, f"{type(exc).__name__}: {exc}")
+                self._unrecorded = (queue, item, f"{type(exc).__name__}: {exc}")
+                self._record_unrecorded()  # a locked database here: _loop comes back and it is written then
 
     def _notify(self, text: str, category: str | None = None) -> None:
         if self.notifier is not None:
@@ -559,10 +590,7 @@ class QueueRuntime:
             return
 
         resume = queue.always_resume or self._has_run_before()
-        if item.continue_on_retry:
-            text = self.storage.get_setting("continue_text", DEFAULT_CONTINUE_TEXT) or DEFAULT_CONTINUE_TEXT
-        else:
-            text = item.prompt_text
+        text = self._continue_text() if item.continue_on_retry else item.prompt_text
         # Git only where Claude may run commands anyway — see gitops.
         git_allowed = gitops.claude_can_run_commands(queue)
         before = await asyncio.to_thread(gitops.snapshot, queue.project_path) if git_allowed else None
@@ -634,10 +662,21 @@ class QueueRuntime:
                 cache_creation_tokens=tokens.get("cache_creation_tokens", 0),
             )
 
+        session_id = queue.session_id
+        # The first task of a fork / from-PR conversation did not finish, but Claude Code made its session (the
+        # transcript is there): go on in that one. Forking the original once more would drop what the first
+        # try did — files half changed, nothing of it in the context — and repeat the prompt whole.
+        if (result.status != RunStatus.SUCCESS and queue.first_run_flags is not None and result.session_id
+                and result.session_id != queue.session_id
+                and await asyncio.to_thread(find_transcript_path, result.session_id) is not None
+                and self._adopt_session(queue, result.session_id, blocking=False)):
+            session_id = result.session_id
+
         if result.status == RunStatus.SUCCESS:
             self.storage.set_item_status(item.id, ItemStatus.DONE)
             self._backoff_seconds = None
             self._connection_retries = 0
+            self._limit_hits = (0, 0)
             if self.storage.next_pending_item(queue.id) is None:
                 reply = (result.result_text or "").strip()
                 self._notify(_("✅ {name}: queue finished.").format(name=queue.name) + (f"\n\n{reply[:300]}" if reply else ""),
@@ -647,11 +686,15 @@ class QueueRuntime:
             return
 
         if result.status == RunStatus.RATE_LIMITED:
+            hits = self._limit_hits[1] + 1 if self._limit_hits[0] == item.id else 1
+            self._limit_hits = (item.id, hits)
+            if hits > MAX_LIMIT_HITS:
+                self._limit_hits = (0, 0)
+                self._fail_item(queue, item, _("stopped after {count} usage limits in a row on this task: {error}").format(
+                    count=MAX_LIMIT_HITS, error=result.error_text or _("unknown error")))
+                return
             self.storage.set_item_status(item.id, ItemStatus.PENDING)
-            reached = await asyncio.to_thread(last_human_text, queue.session_id)
-            if reached is not None and reached.strip() == text.strip():
-                # Claude had started on it — resume rather than repeat it.
-                self.storage.set_item_continue_on_retry(item.id, True)
+            await self._continue_if_reached(item, session_id, text)
             now = datetime.now()
             retry_at = retry_time_after_rate_limit(await asyncio.to_thread(usage_of, queue, True), now)
             if retry_at is None:
@@ -663,21 +706,31 @@ class QueueRuntime:
             return
 
         if result.connection_error and self._connection_retries < len(CONNECTION_RETRY_SECONDS):
-            await self._retry_after_connection_error(queue, item, text)
+            await self._retry_after_connection_error(queue, item, text, session_id)
             return
         self._connection_retries = 0
         self._fail_item(queue, item, result.error_text)
 
-    async def _retry_after_connection_error(self, queue: Queue, item: QueueItem, text: str) -> None:
+    def _continue_text(self) -> str:
+        """What is sent instead of a prompt that had reached the conversation before a limit cut it short."""
+        return self.storage.get_setting("continue_text", DEFAULT_CONTINUE_TEXT) or DEFAULT_CONTINUE_TEXT
+
+    async def _continue_if_reached(self, item: QueueItem, session_id: str, text: str) -> None:
+        """A task going back to its place: when its prompt is the last thing the session got from a human,
+        Claude had started on it — the next try resumes it rather than repeating it."""
+        reached = await asyncio.to_thread(last_human_text, session_id)
+        if reached is not None and reached.strip() == text.strip():
+            self.storage.set_item_continue_on_retry(item.id, True)
+
+    async def _retry_after_connection_error(self, queue: Queue, item: QueueItem, text: str,
+                                            session_id: str | None = None) -> None:
         """Claude Code could not reach the API (no network yet after waking from hibernation, Wi-Fi gone, the API
         briefly down): the task goes back to its place and runs again in a while by itself — resumed, not repeated,
         when Claude had started on it. After CONNECTION_RETRY_SECONDS it stops on the error as any other."""
         delay = CONNECTION_RETRY_SECONDS[self._connection_retries]
         self._connection_retries += 1
         self.storage.set_item_status(item.id, ItemStatus.PENDING)
-        reached = await asyncio.to_thread(last_human_text, queue.session_id)
-        if reached is not None and reached.strip() == text.strip():
-            self.storage.set_item_continue_on_retry(item.id, True)
+        await self._continue_if_reached(item, session_id or queue.session_id, text)
         when = datetime.now() + timedelta(seconds=delay)
         self.storage.update_item_schedule(item.id, when)
         if self._connection_retries == 1:
@@ -704,7 +757,8 @@ class QueueRuntime:
                 break
             await self._wait_for_wake_or_poll(POLL_INTERVAL_SECONDS)
 
-        result = await asyncio.to_thread(deliver_to_live_session, queue.session_id, item.prompt_text)
+        # The session found ready just above: not looked up a second time for the delivery itself.
+        result = await asyncio.to_thread(deliver_to_live_session, queue.session_id, item.prompt_text, session)
         if not result.delivered:
             self._record_error_run(queue, item, result.error or _("delivery to live terminal failed"))
             return
@@ -777,10 +831,14 @@ class QueueRuntime:
             return
         # What you typed into Claude Code yourself shows in the list too.
         self.storage.set_live_busy(queue.id, session.status == "busy")
-        if session.session_id != queue.session_id:
-            # Fork / from-PR, but also a plain --resume: the process writes to a new session id,
-            # and the app (API) must read that transcript, not the old one.
-            self._adopt_session(queue, session.session_id, blocking=queue.first_run_flags is not None)
+        # Fork / from-PR, but also a plain --resume: the process writes to a new session id,
+        # and the app (API) must read that transcript, not the old one.
+        blocking = queue.first_run_flags is not None
+        if (session.session_id not in (queue.session_id, self._rejected_session)
+                and not self._adopt_session(queue, session.session_id, blocking=blocking) and not blocking):
+            # Another conversation's, and only worth a warning: said once, not every 10 s. (A fork that can't
+            # have its session keeps stopping on that error, as before.)
+            self._rejected_session = session.session_id
         limit_text = managed_sessions.limit_message(pane)
         blocked = session.state == "blocked" or limit_text is not None
         if blocked and not self._managed_was_blocked and queue.status not in (
@@ -789,8 +847,7 @@ class QueueRuntime:
         ):
             # Hit a usage limit mid-work: queue a "continue" ahead of
             # everything and wait for the reset (or for the user).
-            text = self.storage.get_setting("continue_text", DEFAULT_CONTINUE_TEXT) or DEFAULT_CONTINUE_TEXT
-            self.storage.add_queue_item_front(queue.id, text)
+            self.storage.add_queue_item_front(queue.id, self._continue_text())
             now_dt = datetime.now()
             retry_at = retry_time_after_rate_limit(
                 await asyncio.to_thread(usage_of, queue, True), now_dt
@@ -825,9 +882,7 @@ class QueueRuntime:
                     break
             await self._wait_for_wake_or_poll(POLL_INTERVAL_SECONDS)
 
-        text = item.prompt_text
-        if item.continue_on_retry:
-            text = self.storage.get_setting("continue_text", DEFAULT_CONTINUE_TEXT) or DEFAULT_CONTINUE_TEXT
+        text = self._continue_text() if item.continue_on_retry else item.prompt_text
         result = await asyncio.to_thread(managed_sessions.paste_and_submit, queue.id, text)
         if not result.delivered:
             self._record_error_run(queue, item, result.error or _("delivery to the interactive session failed"))
@@ -855,21 +910,25 @@ class QueueRuntime:
                 break
             await asyncio.sleep(min(1.0, DELIVERY_SETTLE_SECONDS))
 
-    def _adopt_session(self, queue: Queue, session_id: str, blocking: bool = True) -> None:
+    def _adopt_session(self, queue: Queue, session_id: str, blocking: bool = True) -> bool:
         """After the first successful run of a fork / from-PR conversation,
         switch the queue from its placeholder id to the session Claude Code
-        actually created, so later messages --resume that one."""
+        actually created, so later messages --resume that one. False when the
+        session already belongs to another conversation (blocking: the queue
+        then stops on that error; otherwise it is only logged)."""
         try:
             self.storage.set_queue_session(queue.id, session_id)
         except sqlite3.IntegrityError:
             if not blocking:
                 logger.warning("session %s already belongs to another conversation; keeping '%s' on its own", session_id, queue.name)
-                return
+                return False
             self.storage.update_queue_status(
                 queue.id,
                 QueueStatus.BLOCKED_ERROR,
                 last_error=_("session {session} already has a conversation in ccc").format(session=session_id),
             )
+            return False
+        return True
 
     def _record_error_run(self, queue: Queue, item: QueueItem, error_text: str) -> None:
         now = datetime.now()
@@ -973,14 +1032,7 @@ class Orchestrator:
             if existing.id not in self.runtimes:
                 self._start_runtime(existing)
             return existing
-        if not Path(project_path).is_dir():
-            raise ValueError(_("'{path}' is not an existing directory").format(path=project_path))
-        queue = self.storage.create_queue(
-            name or project_path.rstrip("/").split("/")[-1],
-            project_path,
-            str(uuid.uuid4()),
-            profile=profiles.default_name(),
-        )
+        queue = _create_queue_for_path(self.storage, project_path, name)
         self._start_runtime(queue)
         return queue
 

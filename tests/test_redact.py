@@ -40,6 +40,13 @@ def test_password_in_url():
     ('"client_secret": "abcdef123456"', f'"client_secret": "{MASK}"'),
     ("api_key: 9f8e7d6c5b4a", f"api_key: {MASK}"),
     ("export GITLAB_TOKEN='zzzzzzzzzz'", f"export GITLAB_TOKEN='{MASK}'"),
+    # A quoted value is masked whole, also when the secret is not its first word.
+    ('password = "my secret phrase"', f'password = "{MASK}"'),
+    ('password="correct horse battery" next', f'password="{MASK}" next'),
+    ("PASSPHRASE_SECRET='a b c d e f'", f"PASSPHRASE_SECRET='{MASK}'"),
+    ('token="abcdef123456', f'token="{MASK}'),  # never closed: up to the first space, as before
+    ("password=123456789", f"password={MASK}"),  # a number may be a password, but hardly a token
+    ("api_key: 20260101", f"api_key: {MASK}"),
 ])
 def test_named_secrets(text, expected):
     assert redact(text) == expected
@@ -52,6 +59,10 @@ def test_named_secrets(text, expected):
     "Fixed the login redirect; the password field now validates.",
     "author=User",
     "max_tokens=4096",
+    "max_tokens: 200000",
+    '"input_tokens": 1234567,',
+    'token_budget="1500000"',
+    'token: "<paste it here>"',
     "passed=123456",
 ])
 def test_harmless_text_is_left_alone(text):
@@ -98,6 +109,8 @@ def test_a_long_text_of_name_characters_is_masked_in_no_time():
     assert redact(blob) == blob
     assert redact(f"{blob} DB_PASSWORD=hunter2secret {blob}") == f"{blob} DB_PASSWORD={MASK} {blob}"
     assert redact("token-" * 9000 + "=hunter2secret") == "token-" * 9000 + f"={MASK}"
+    unclosed = "token=\"abc def ' " * 4000  # after each name a quote that never closes
+    assert redact(unclosed) == unclosed
     assert time.perf_counter() - started < 1.0
 
 

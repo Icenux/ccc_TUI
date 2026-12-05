@@ -46,10 +46,14 @@ _NAMED = re.compile(
          (?=[A-Za-z0-9_.-]*?(?:pass(?:word|wd)|secret|token|api[_-]?key|apikey|
             access[_-]?key|private[_-]?key|client[_-]?secret|authorization|credentials?))
          (?P<name>[A-Za-z0-9_.-]+)
-         ["']?\s*[:=]\s*["']?)
-        (?P<value>[^\s"'`,;]{6,})""",
+         ["']?\s*[:=]\s*)
+        (?:(?P<quote>["'])(?P<quoted>[^"'\n]{6,})(?P=quote)   # a quoted value is the secret whole, spaces too
+           |(?P<open>["']?)(?P<value>[^\s"'`,;]{6,}))""",
     re.I | re.X,
 )
+# A name that tells of a secret only by "token", and a plain number under it: a count (max_tokens: 200000).
+_OTHER_THAN_TOKEN = re.compile(r"pass(?:word|wd)|secret|key|authorization|credential", re.I)
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 # Values that look like an assignment but aren't a secret worth hiding.
 _HARMLESS = re.compile(r"^(?:\$\{?\w+\}?|<[^>]*>|\*+|x+|true|false|null|none|required|optional|bearer|basic|\[redacted\])$", re.I)
@@ -60,10 +64,13 @@ def _keep_prefix(match: re.Match) -> str:
 
 
 def _named(match: re.Match) -> str:
-    value = match.group("value")
+    quote = match.group("quote") or ""
+    value = match.group("quoted") if quote else match.group("value")
     if _HARMLESS.match(value) or MASK in value:
         return match.group(0)
-    return match.group("keep") + MASK
+    if _NUMBER.fullmatch(value) and not _OTHER_THAN_TOKEN.search(match.group("name")):
+        return match.group(0)
+    return match.group("keep") + (quote or match.group("open")) + MASK + quote
 
 
 def redact(text: str, known: Iterable[str | None] = ()) -> str:

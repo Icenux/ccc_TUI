@@ -102,3 +102,55 @@ def test_both_daemon_units_leave_the_tmux_server_alive_on_restart():
     root = Path(__file__).resolve().parent.parent
     for unit in ("deploy/systemd/ccc.service", "packaging/files/ccc.service"):
         assert "\nKillMode=process\n" in (root / unit).read_text(), unit
+
+
+@pytest.mark.asyncio
+async def test_a_loop_that_dies_is_logged_not_silent(caplog):
+    import logging
+
+    from ccc import daemon
+
+    async def broken():
+        raise RuntimeError("no such table")
+
+    async def fine():
+        await asyncio.sleep(3600)
+
+    with caplog.at_level(logging.ERROR, logger="ccc.daemon"):
+        dead, alive = daemon._watched(broken(), "backups"), daemon._watched(fine(), "usage")
+        await asyncio.sleep(0.01)
+        alive.cancel()
+        await asyncio.gather(dead, alive, return_exceptions=True)
+        await asyncio.sleep(0)
+    messages = [r.getMessage() for r in caplog.records]
+    assert len(messages) == 1 and "backups loop stopped" in messages[0] and "no such table" in messages[0]
+
+
+@pytest.mark.asyncio
+async def test_the_last_notifications_are_sent_before_the_daemon_ends(tmp_path, monkeypatch):
+    """A queue that finishes as the daemon is told to stop: its notice is on its way in a thread — the daemon
+    waits for it instead of ending under it."""
+    import time
+
+    from ccc import daemon
+
+    sent = []
+
+    def slow_send(self, text, category=None):
+        time.sleep(0.2)
+        sent.append(text)
+        return True
+
+    monkeypatch.setattr(daemon.Notifier, "configured", lambda self, category=None: True)
+    monkeypatch.setattr(daemon.Notifier, "send_now", slow_send)
+    db_path = str(tmp_path / "daemon.db")
+    project_dir = tmp_path / "proj"
+    project_dir.mkdir()
+    enqueue_prompt(Storage(db_path), str(project_dir), "hello")
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        os.kill(os.getpid(), signal.SIGTERM)  # stopped while the task is ending
+        return RunResult(status=RunStatus.SUCCESS, result_text="done")
+
+    await asyncio.wait_for(_run(db_path, run_fn=fake_run), timeout=5)
+    assert any("queue finished" in text for text in sent)

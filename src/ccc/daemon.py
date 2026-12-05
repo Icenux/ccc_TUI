@@ -280,35 +280,54 @@ async def _run(db_path: str, run_fn: RunFn = execute) -> bool:
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop_event.set)
 
-    heartbeat = asyncio.create_task(heartbeat_loop(storage))
-    backups = asyncio.create_task(backup_loop(db_path, default_backup_dir(db_path), notifier=notifier))
-    usage = asyncio.create_task(usage_loop(storage))
-    archives = asyncio.create_task(archive_loop(storage))
-    scheduled = asyncio.create_task(routines_loop(storage, notifier=notifier))
-    reviewing = asyncio.create_task(reviews_loop(storage, notifier))
-    goal_loops = asyncio.create_task(goals_loop(storage, notifier))
-    flows = asyncio.create_task(workflows_loop(storage, notifier))
-    updating = asyncio.create_task(update_loop(storage, notifier))
-    watching = asyncio.create_task(watch_loop(storage, notifier, db_path))
-    api_up = asyncio.create_task(api_loop())
-    upgrades = asyncio.create_task(upgrade_loop(storage, stop_event))
+    loops = [
+        _watched(heartbeat_loop(storage), "heartbeat"),
+        _watched(backup_loop(db_path, default_backup_dir(db_path), notifier=notifier), "backups"),
+        _watched(usage_loop(storage), "usage"),
+        _watched(archive_loop(storage), "archives"),
+        _watched(routines_loop(storage, notifier=notifier), "routines"),
+        _watched(reviews_loop(storage, notifier), "reviews"),
+        _watched(goals_loop(storage, notifier), "goals"),
+        _watched(workflows_loop(storage, notifier), "workflows"),
+        _watched(update_loop(storage, notifier), "updates"),
+        _watched(watch_loop(storage, notifier, db_path), "watch"),
+        _watched(api_loop(), "api"),
+    ]
+    upgrades = _watched(upgrade_loop(storage, stop_event), "upgrades")
     await stop_event.wait()
     upgraded = upgrades.done() and not upgrades.cancelled() and upgrades.exception() is None
     logger.info("ccc daemon shutting down")
-    heartbeat.cancel()
-    backups.cancel()
-    usage.cancel()
-    archives.cancel()
-    scheduled.cancel()
-    reviewing.cancel()
-    goal_loops.cancel()
-    flows.cancel()
-    updating.cancel()
-    watching.cancel()
-    api_up.cancel()
-    upgrades.cancel()
+    for task in (*loops, upgrades):
+        task.cancel()
     await orchestrator.stop_all()
+    # The notices of the last moments ("queue finished", an error) are sent in threads of their own: let them
+    # get out before the process ends — but a network that hangs must not hold the shutdown.
+    try:
+        await asyncio.wait_for(notifier.drain(), NOTIFY_DRAIN_SECONDS)
+    except Exception:  # noqa: BLE001 — also a timeout; nothing more to do about a notice at shutdown
+        logger.warning("the last notifications were not all sent")
     return upgraded
+
+
+NOTIFY_DRAIN_SECONDS = 5.0
+
+
+def _watched(loop, name: str) -> asyncio.Task:
+    """One of the daemon's loops as a task. They run until cancelled and handle their own errors; one that
+    ends anyway (an exception outside its try) would otherwise stop silently — no backups, no update checks —
+    with nothing in the log until the daemon is restarted: say it."""
+    task = asyncio.create_task(loop, name=name)
+    task.add_done_callback(_log_ended)
+    return task
+
+
+def _log_ended(task: asyncio.Task) -> None:
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None:
+        logger.error("the daemon's %s loop stopped on an error and does not run any more: %r", task.get_name(), exc,
+                     exc_info=exc)
 
 
 def run_daemon(db_path: str, run_fn: RunFn = execute) -> bool:

@@ -53,7 +53,10 @@ def test_collector_counts_only_rc_queues_since_creation_incl_subagents(tmp_path)
     collector.collect(storage)  # idempotent
     assert storage.queue_token_total(rc.id) == 100 + 4
     assert storage.queue_token_total(headless.id) == 0
-    assert dict(storage.total_tokens_by_model()) == {"claude-opus-5-5": 100, "claude-haiku-5-5": 4}
+    by_model: dict[str, int] = {}
+    for _day, _queue, model, tokens in storage.token_entries():
+        by_model[model] = by_model.get(model, 0) + tokens
+    assert by_model == {"claude-opus-5-5": 100, "claude-haiku-5-5": 4}
 
     # a fresh collector (daemon restart) re-reads from the start without double counting
     UsageCollector(projects_root=tmp_path / "projects").collect(storage)
@@ -71,4 +74,4 @@ def test_daily_totals_and_delete_include_session_usage(tmp_path):
     assert dict(storage.daily_token_totals()) == {today: 100}
     assert storage.queue_token_total(rc.id, day=datetime.now().date()) == 100
     storage.delete_queue(rc.id)
-    assert storage.total_tokens_by_model() == [("claude-opus-5-5", 100)]  # history survives
+    assert [entry[2:] for entry in storage.token_entries()] == [("claude-opus-5-5", 100)]  # history survives

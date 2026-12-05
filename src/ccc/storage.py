@@ -303,6 +303,30 @@ CREATE TABLE IF NOT EXISTS board_tiles (
 """
 
 
+_TOKEN_COLUMNS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens")
+
+
+def _tokens(alias: str = "") -> str:
+    """SQL for all the tokens of a row: the four kinds added up (`alias`: the table's, with its dot)."""
+    return " + ".join(f"{alias}{column}" for column in _TOKEN_COLUMNS)
+
+
+def _token_rows(runs_where: str = "", replies_where: str = "") -> str:
+    """SQL for every use of tokens ccc knows of, as rows (day, queue_id, model, t): headless runs per model
+    (a run without a per-model breakdown as "unknown") and the replies of interactive sessions. The one
+    source of token numbers, so a conversation's total and the sum of its days always agree. The filters
+    go on prompt_runs `r` and on session_usage."""
+    return (
+        f" SELECT substr(r.started_at, 1, 10) AS day, r.queue_id AS queue_id, m.model AS model, {_tokens('m.')} AS t"
+        f" FROM run_model_usage m JOIN prompt_runs r ON r.id = m.prompt_run_id{runs_where}"
+        " UNION ALL"
+        f" SELECT substr(r.started_at, 1, 10), r.queue_id, 'unknown', {_tokens('r.')} FROM prompt_runs r"
+        f" WHERE NOT EXISTS (SELECT 1 FROM run_model_usage m WHERE m.prompt_run_id = r.id){runs_where.replace(' WHERE ', ' AND ', 1)}"
+        " UNION ALL"
+        f" SELECT substr(at, 1, 10), queue_id, model, {_tokens()} FROM session_usage{replies_where}"
+    )
+
+
 def _dump_flags(flags: list[str] | None) -> str | None:
     return json.dumps(flags) if flags is not None else None
 
@@ -399,9 +423,22 @@ class Storage:
         ).fetchone()
         if row is None or "project_path TEXT NOT NULL UNIQUE" not in row[0]:
             return  # already migrated (or a brand-new DB, already correct)
+        try:
+            self._rebuild_queues_for_unique_session(conn)
+        except sqlite3.OperationalError:
+            # Two processes opening the old file at once: the other one rebuilt the table while this one waited
+            # for its lock, and the rebuild no longer fits what is there. Nothing of it is kept (one
+            # transaction); fine when the table is the new one by now, an error like any other when not.
+            conn.rollback()
+            row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='queues'").fetchone()
+            if row is None or "project_path TEXT NOT NULL UNIQUE" in row[0]:
+                raise
+
+    @staticmethod
+    def _rebuild_queues_for_unique_session(conn: sqlite3.Connection) -> None:
         conn.executescript(
             """
-            BEGIN;
+            BEGIN IMMEDIATE;
             ALTER TABLE queues RENAME TO queues_old_migration;
             CREATE TABLE queues (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1715,23 +1752,6 @@ class Storage:
             )
             conn.commit()
 
-    def total_tokens_by_model(self) -> list[tuple[str, int]]:
-        """All-time total tokens (input+output+cache_read+cache_creation)
-        per model actually used, across every run ccc has
-        executed — descending by volume. This is ccc's own
-        recorded history, not an account-wide limit from Anthropic (which
-        doesn't expose a per-model breakdown on every plan)."""
-        with closing(self._connect()) as conn:
-            rows = conn.execute(
-                "SELECT model, SUM(t) AS total FROM ("
-                " SELECT model, input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens AS t"
-                " FROM run_model_usage UNION ALL"
-                " SELECT model, input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens"
-                " FROM session_usage"
-                ") GROUP BY model ORDER BY total DESC"
-            ).fetchall()
-            return [(r[0], r[1] or 0) for r in rows]
-
     def run_summary_since(self, since: datetime) -> dict:
         """Tasks that finished since `since`: how many, in how many conversations, how many succeeded, the cost."""
         with closing(self._connect()) as conn:
@@ -1785,17 +1805,11 @@ class Storage:
         a more honest usage indicator than cost_usd for a subscription
         plan, since it reflects the same pool the account's usage limit
         actually draws from, not a notional per-token dollar price."""
+        # The local day, as the stored times are: SQLite's date('now') is UTC, a day off around midnight.
+        since = (datetime.now().date() - timedelta(days=days)).isoformat()
         with closing(self._connect()) as conn:
             rows = conn.execute(
-                "SELECT day, SUM(t) FROM ("
-                " SELECT substr(started_at, 1, 10) AS day,"
-                " input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens AS t"
-                " FROM prompt_runs WHERE started_at >= date('now', ?) UNION ALL"
-                " SELECT substr(at, 1, 10),"
-                " input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens"
-                " FROM session_usage WHERE at >= date('now', ?)"
-                ") GROUP BY day ORDER BY day",
-                (f"-{days} days", f"-{days} days"),
+                f"SELECT day, SUM(t) FROM ({_token_rows()}) WHERE day >= ? GROUP BY day ORDER BY day", (since,)
             ).fetchall()
             return [(r[0], r[1] or 0) for r in rows]
 
@@ -1819,19 +1833,13 @@ class Storage:
 
     def queue_token_total(self, queue_id: int, day=None) -> int:
         """All tokens a conversation used — headless runs plus replies of its
-        remote-control session — optionally only on one day."""
-        day_filter = " AND substr({col}, 1, 10) = ?" if day is not None else ""
-        args = (queue_id, day.isoformat()) if day is not None else (queue_id,)
+        remote-control session — optionally only on one day. From the same rows as token_entries()."""
+        sql = f"SELECT SUM(t) FROM ({_token_rows(' WHERE r.queue_id = ?', ' WHERE queue_id = ?')})"
+        args: tuple = (queue_id,) * 3
+        if day is not None:
+            sql, args = sql + " WHERE day = ?", (*args, day.isoformat())
         with closing(self._connect()) as conn:
-            runs = conn.execute(
-                "SELECT SUM(input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens) "
-                "FROM prompt_runs WHERE queue_id = ?" + day_filter.format(col="started_at"), args
-            ).fetchone()[0]
-            replies = conn.execute(
-                "SELECT SUM(input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens) "
-                "FROM session_usage WHERE queue_id = ?" + day_filter.format(col="at"), args
-            ).fetchone()[0]
-            return (runs or 0) + (replies or 0)
+            return conn.execute(sql, args).fetchone()[0] or 0
 
     # --- token history (see token_stats) -------------------------------------
 
@@ -1840,22 +1848,8 @@ class Storage:
         and model, from headless runs (per model; runs without a per-model
         breakdown as "unknown") and remote-control replies. start/end are
         "YYYY-MM-DD", end exclusive."""
-        def total(alias: str = "") -> str:
-            return " + ".join(f"{alias}{c}" for c in ("input_tokens", "output_tokens", "cache_read_tokens",
-                                                       "cache_creation_tokens"))
-
-        t, rt, mt = total(), total("r."), total("m.")
-        sql = (
-            "SELECT day, queue_id, model, SUM(t) FROM ("
-            f" SELECT substr(r.started_at, 1, 10) AS day, r.queue_id AS queue_id, m.model AS model, {mt} AS t"
-            " FROM run_model_usage m JOIN prompt_runs r ON r.id = m.prompt_run_id"
-            " UNION ALL"
-            f" SELECT substr(r.started_at, 1, 10), r.queue_id, 'unknown', {rt} FROM prompt_runs r"
-            " WHERE NOT EXISTS (SELECT 1 FROM run_model_usage m WHERE m.prompt_run_id = r.id)"
-            " UNION ALL"
-            f" SELECT substr(at, 1, 10), queue_id, model, {t} FROM session_usage"
-            ") WHERE t > 0 AND day >= ? AND day < ? GROUP BY day, queue_id, model ORDER BY day"
-        )
+        sql = (f"SELECT day, queue_id, model, SUM(t) FROM ({_token_rows()})"
+               " WHERE t > 0 AND day >= ? AND day < ? GROUP BY day, queue_id, model ORDER BY day")
         with closing(self._connect()) as conn:
             rows = conn.execute(sql, (start or "0000", end or "9999")).fetchall()
             return [(r[0], r[1], r[2], r[3]) for r in rows]

@@ -58,12 +58,12 @@ async def test_persists_per_model_usage(storage, project_dir):
 
     for _ in range(50):
         await asyncio.sleep(0.01)
-        if storage.total_tokens_by_model():
+        if storage.token_entries():
             break
 
     await orch.stop_all()
 
-    assert storage.total_tokens_by_model() == [("claude-sonnet-5", 6)]
+    assert [(model, tokens) for _day, _queue, model, tokens in storage.token_entries()] == [("claude-sonnet-5", 6)]
 
 
 async def test_second_prompt_resumes_session(storage, project_dir):

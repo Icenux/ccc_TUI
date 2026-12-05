@@ -894,10 +894,10 @@ def test_pairing_payload_and_qr(storage):
 
     from ccc import pairing
 
-    payload = pairing.payload("https://xia.tail0ffcfb.ts.net:8737", "abc_-123")
+    payload = pairing.payload("https://git.example.ts.net:8737", "abc_-123")
     query = parse_qs(urlsplit(payload).query)
     assert payload.startswith("ccc://pair?")
-    assert query == {"server": ["https://xia.tail0ffcfb.ts.net:8737"], "code": ["abc_-123"]}
+    assert query == {"server": ["https://git.example.ts.net:8737"], "code": ["abc_-123"]}
     lines = pairing.qr_lines(payload)
     assert len({len(line) for line in lines}) == 1  # a rectangle
     assert set("".join(lines)) <= set(" ▀▄█")
@@ -1016,7 +1016,7 @@ def test_cli_pair_can_save_the_qr_as_a_picture(storage, monkeypatch, tmp_path, c
 
     from ccc import api_cli, pairing
 
-    monkeypatch.setattr(pairing, "tailscale_url", lambda: "https://xia.ts.net:8737")
+    monkeypatch.setattr(pairing, "tailscale_url", lambda: "https://git.example.ts.net:8737")
     monkeypatch.setattr(pairing, "api_reachable", lambda server: True)
     target = tmp_path / "out" / "qr.png"
     assert api_cli.run(storage, "", Namespace(api_command="pair", server=None, image=str(target))) == 0

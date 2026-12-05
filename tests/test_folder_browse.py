@@ -79,6 +79,6 @@ def test_find_projects_depth_limit(tmp_path):
 
 def test_mount_points_only_other_disks(tmp_path):
     mounts = tmp_path / "mounts"
-    mounts.write_text("/dev/sda1 / ext4 rw 0 0\n/dev/sdb1 /mnt/samsung ext4 rw 0 0\ntmpfs /run/user/1000 tmpfs rw 0 0\n"
-                      "/dev/sdc1 /media/xia/USB\\040STICK vfat rw 0 0\n")
-    assert fb.mount_points(str(mounts), user="xia") == ["/mnt/samsung", "/media/xia/USB STICK"]
+    mounts.write_text("/dev/sda1 / ext4 rw 0 0\n/dev/sdb1 /mnt/disk ext4 rw 0 0\ntmpfs /run/user/1000 tmpfs rw 0 0\n"
+                      "/dev/sdc1 /media/user/USB\\040STICK vfat rw 0 0\n")
+    assert fb.mount_points(str(mounts), user="user") == ["/mnt/disk", "/media/user/USB STICK"]

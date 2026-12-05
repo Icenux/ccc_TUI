@@ -134,8 +134,9 @@ device asking for what is not allowed — each kind at most once in
 `ccc api doctor` (or *Security check* in Settings) checks the lot at once and says what to do: the API
 listens on this computer only (the tailnet reaches it through
 `tailscale serve`), nothing is on the public internet (`tailscale funnel`),
-the database is private (mode 600 in a 700 folder — ccc sets it itself), how
-many devices may do everything, which have not been seen for 90 days, the
+the database is private (mode 600 in a 700 folder — ccc sets it itself), no
+device is still signed in after 30 days without a sign of it (the daemon signs
+those out by itself, so one left means the daemon is not running), the
 limits and whether alarms can reach you. It exits with 1 when something is
 wrong. The `ccc-api` service also runs hardened (no new privileges, only
 TCP and unix sockets, files private to you).

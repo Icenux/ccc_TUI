@@ -125,7 +125,8 @@ kód, požadavek se špatným tokenem, zařízení chce, co není povolené — 
 poslouchá jen na tomto počítači (tailnet k němu vede přes
 `tailscale serve`), nic není na veřejném internetu (`tailscale funnel`),
 databáze je soukromá (práva 600 ve složce 700 — nastaví si je ccc samo),
-kolik zařízení smí všechno, která nebyla vidět 90 dní, omezení a jestli se
+žádné zařízení nezůstalo přihlášené po 30 dnech bez známky života (taková
+odhlašuje démon sám, takže když nějaké zbylo, démon neběží), omezení a jestli se
 k tobě dostanou poplachy. Při nálezu problému skončí s kódem 1. Služba
 `ccc-api` také běží zpřísněná (žádné nové oprávnění, jen TCP a unixové
 sokety, soubory soukromé jen pro tebe).

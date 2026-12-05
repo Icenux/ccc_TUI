@@ -263,3 +263,26 @@ def test_switches_in_a_body_are_true_or_false_never_a_text(storage, tmp_path):
     assert _error(lambda: endpoint.save_prompt_presets(
         {"presets": [{"name": "Tests", "text": "Run the tests", "send_now": "false"}]})).status == 400
     assert _error(lambda: endpoint.agent_prompt({"description": "reviews", "claude": "yes"})).status == 400
+
+
+def test_the_app_sets_export_and_analytics_folders_only_inside_the_allowed_ones(storage, tmp_path):
+    from ccc import api_scope
+
+    allowed, outside = tmp_path / "projekty", tmp_path / "elsewhere"
+    allowed.mkdir()
+    outside.mkdir()
+    api_scope.add_root(storage, str(allowed))
+    endpoint = api.Api(storage)
+
+    for key in ("export_folder", "archive_folder"):
+        error = _error(lambda: endpoint.change_settings({key: str(outside), "continue_text": "go on"}))
+        assert isinstance(error, api_scope.FolderNotAllowed) and error.status == 403
+        assert endpoint.settings()[key] == "" and endpoint.settings()["continue_text"] != "go on"  # nothing was written
+        assert endpoint.change_settings({key: str(allowed / "out")})[key] == str(allowed / "out")
+
+    # One set on the computer stays when the app sends the settings back as it got them, and can be cleared.
+    storage.set_setting("export_folder", str(outside))
+    sent_back = endpoint.settings()
+    kept = endpoint.change_settings({"export_folder": sent_back["export_folder"], "archive_folder": sent_back["archive_folder"]})
+    assert kept["export_folder"] == str(outside)
+    assert endpoint.change_settings({"export_folder": ""})["export_folder"] == ""

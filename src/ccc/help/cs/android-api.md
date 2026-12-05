@@ -98,8 +98,10 @@ a jak volně ji smí appka založit, rozhoduje počítač — ne telefon:
   (`--remove` zruší, bez volby vypíše). `~`, `/` a složky nad domovskou
   se odmítnou: to by byl celý účet. Dokud žádnou nenastavíš, smí appka
   jen složky, ve kterých už ccc konverzace má — nedojde do `~` ani `/` (konverzace kdysi založená v `~` nic dalšího neotevře).
-  Kontrola sleduje symlinky. Týká se zakládání konverzace, prompt do živé relace, `GET /sessions`
-  a `GET /mcp-servers`; složka mimo dostane `403`.
+  Kontrola sleduje symlinky. Týká se zakládání konverzace, promptu do živé relace, `GET /sessions`,
+  `GET /mcp-servers`, agentů (`/agents`) a složek pro export a analytiku nastavených z appky
+  (`POST /settings`: složku nastavenou na počítači lze ponechat nebo zrušit, nová musí ležet v povolených
+  složkách); složka mimo dostane `403`.
 - **Bypass permissions:** z appky se odmítne (`403`), dokud
   nespustíš `ccc api skip-permissions on` (`off` to vrátí). Do té doby je
   výchozí volba v appce *Manual*: schvaluješ v appce.

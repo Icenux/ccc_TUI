@@ -10,7 +10,8 @@ every permission check, are decided on the computer, not by the phone:
   until then the phone's default is "Manual" (approve in the app).
 
 It reaches every endpoint that takes a folder: starting a conversation,
-the sessions of a folder, the MCP servers of a folder."""
+prompting a live session, the sessions, MCP servers and agents of a folder,
+and the folders ccc writes exports and analytics into when the app sets them."""
 from __future__ import annotations
 
 import os

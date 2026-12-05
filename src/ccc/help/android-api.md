@@ -107,7 +107,9 @@ not the phone — decides where and how freely the app may start one:
   above your home are refused: that would be the whole account. Until you set one, the app
   may use only the folders ccc already has conversations in — it cannot
   walk to `~` or `/` (a conversation once started in `~` opens nothing). The check follows symlinks. It covers starting a
-  conversation, prompting a live session, `GET /sessions` and `GET /mcp-servers`; a folder outside
+  conversation, prompting a live session, `GET /sessions`, `GET /mcp-servers`, the agents (`/agents`) and
+  the export and analytics folders set from the app (`POST /settings`: one set on the computer can be kept
+  or cleared, a new one must be inside the allowed folders); a folder outside
   gets `403`.
 - **Bypass permissions:** refused (`403`) from the app until
   `ccc api skip-permissions on` (`off` takes it back). Meanwhile the app's

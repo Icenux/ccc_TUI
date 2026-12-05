@@ -30,7 +30,8 @@ TELEGRAM_TEST = "✅ ccc: Telegram notifications work."
 DISCORD_TEST = "✅ ccc: Discord notifications work."
 
 
-def _folder(value: str) -> str:
+def _folder_setting(value: str) -> str:
+    """A folder as the settings keep it (~ expanded), "" for none."""
     return str(Path(value.strip()).expanduser()) if value.strip() else ""
 
 
@@ -303,10 +304,16 @@ class ViewEndpoints:
         choice("export_send", {v for v, _label in SEND_CHOICES}, EXPORT_SEND_KEY)
         if "continue_text" in body:
             changes["continue_text"] = text_of(body, "continue_text").strip() or DEFAULT_CONTINUE_TEXT
-        if "export_folder" in body:
-            changes[EXPORT_FOLDER_KEY] = _folder(text_of(body, "export_folder"))
-        if "archive_folder" in body:
-            changes[ARCHIVE_FOLDER_KEY] = _folder(text_of(body, "archive_folder"))
+        for key, setting in (("export_folder", EXPORT_FOLDER_KEY), ("archive_folder", ARCHIVE_FOLDER_KEY)):
+            if key not in body:
+                continue
+            folder = _folder_setting(text_of(body, key))
+            # Where ccc writes files is decided on the computer, like where a conversation may start
+            # (api_scope): the app may keep or clear a folder, and set a new one only inside the allowed ones
+            # — POST /analytics/archive writes there at once.
+            if folder and folder != current[key]:
+                api_scope.check_folder(s, folder)
+            changes[setting] = folder
         if "telegram_chat" in body:
             changes[TELEGRAM_CHAT_KEY] = text_of(body, "telegram_chat").strip()
         if text_of(body, "telegram_token").strip():

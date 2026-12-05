@@ -61,7 +61,6 @@ CATEGORIES = (
 CATEGORY_KEYS = tuple(c[0] for c in CATEGORIES)
 # Categories that no longer exist; apps from before still send them (ignored).
 RETIRED_CATEGORIES = ("context",)
-CHANNELS = ("telegram", "discord")
 
 
 def _channel_key(channel: str) -> str:

@@ -59,7 +59,7 @@ def run(storage, db_path: str, args: argparse.Namespace) -> int:
             state=_("yes") if api_scope.skip_allowed(storage) else _("no")))
         return 0
     if args.api_command == "log":
-        entries = storage.list_audit(args.n)
+        entries = storage.list_audit(max(1, args.n))  # a negative number would list everything
         for entry in reversed(entries):
             e = {k: api_audit.clean(str(v), 400) for k, v in entry.items()}  # rows written before the cleaning, too
             # Asked of the row itself: cleaned, a missing device is the text "None".
@@ -80,7 +80,9 @@ def run(storage, db_path: str, args: argparse.Namespace) -> int:
         devices = storage.list_devices(include_revoked=args.all)
         for device in devices:
             seen = device.last_seen_at.strftime("%Y-%m-%d %H:%M") if device.last_seen_at else _("never")
-            line = f"{device.id:>3}  {device.name}  ·  {_('last seen')} {seen}  {device.last_ip}".rstrip()
+            # The name and the address came from the phone (rows written before they were cleaned, too).
+            name, address = api_audit.clean(device.name, api.DEVICE_NAME_LENGTH), api_audit.clean(device.last_ip or "", 64)
+            line = f"{device.id:>3}  {name}  ·  {_('last seen')} {seen}  {address}".rstrip()
             if device.revoked_at:
                 line += f"  ·  {_('signed out')} {device.revoked_at.strftime('%Y-%m-%d %H:%M')} ({api.revoked_label(device)})"
             print(line)

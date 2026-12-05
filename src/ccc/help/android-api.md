@@ -50,7 +50,7 @@ token.
    shell) shows a QR code; in the app choose *Connect → Scan QR*. The
    code holds the API's address and a one-time pairing code, good for 5
    minutes and for one phone; the app trades it for a token of its own
-   (`POST /pair`, the one request that needs no token), so nothing is
+   (`POST /pair`, which needs no token), so nothing is
    typed and the token never goes through the picture. The QR has a window of its own; once the
    phone has paired it closes and the Devices list highlights the new
    device. That list (right below, in the same tab) shows every signed-in phone (name, when it paired,
@@ -81,7 +81,7 @@ usage limit or a finished reply. No push server is involved; on Xiaomi
 / HyperOS allow the app to run in the background, or the system stops
 it.
 
-**Updates:** `GET /status` has `update` (the newer GitHub release: `version`, `installed`, `notes`, `can_apply`, why not; `behind`, `remote_head` and `commits` are kept for older apps: 1, the version and the first lines of the notes); `GET /status` also has `restart_needed` (ccc was upgraded under its running processes) and `POST /restart` restarts ccc's services — only while no task runs (409 with the reason). `POST /update/check` looks now, `POST /update` updates ccc (move to the release, install, restart; 409 with the reason when it can't) — see [Settings](settings.md#updating-ccc). The app shows a banner with an *Update* button; the events stream says `update` when a new version appears.
+**Updates:** `GET /status` has `update` (the newer GitHub release: `version`, `installed`, `notes`, `can_apply`, why not; `behind`, `remote_head` and `commits` are kept for older apps: 1, the version and the first lines of the notes); `GET /status` also has `restart_needed` (ccc was upgraded under its running processes) and `POST /restart` restarts ccc's services — only while no task runs (409 with the reason). `POST /update` updates ccc (move to the release, install, restart; 409 with the reason when it can't) — see [Settings](settings.md#updating-ccc). The app shows a banner with an *Update* button; the events stream says `update` when a new version appears.
 
 ## Updating the app
 
@@ -107,7 +107,9 @@ not the phone — decides where and how freely the app may start one:
   above your home are refused: that would be the whole account. Until you set one, the app
   may use only the folders ccc already has conversations in — it cannot
   walk to `~` or `/` (a conversation once started in `~` opens nothing). The check follows symlinks. It covers starting a
-  conversation, prompting a live session, `GET /sessions` and `GET /mcp-servers`; a folder outside
+  conversation, prompting a live session, `GET /sessions`, `GET /mcp-servers`, the agents (`/agents`) and
+  the export and analytics folders set from the app (`POST /settings`: one set on the computer can be kept
+  or cleared, a new one must be inside the allowed folders); a folder outside
   gets `403`.
 - **Bypass permissions:** refused (`403`) from the app until
   `ccc api skip-permissions on` (`off` takes it back). Meanwhile the app's
@@ -121,7 +123,7 @@ If a token is ever misused you should be able to see it and hear of it.
 The API logs everything that changes something, every refusal (`401` /
 `403`) and every pairing — never the query, the body or typed keys, only
 the path and the folder of a new conversation. Read it with
-`ccc api log` (`-n` how many), in *Devices → Activity*, or `GET /audit`. The newest 5000 entries are kept.
+`ccc api log` (`-n` how many) or in *Devices → Activity*. The newest 5000 entries are kept.
 
 Through your Telegram / Discord notifications ([Settings](settings.md))
 ccc also tells you at once about what is out of the ordinary: a new
@@ -134,8 +136,9 @@ device asking for what is not allowed — each kind at most once in
 `ccc api doctor` (or *Security check* in Settings) checks the lot at once and says what to do: the API
 listens on this computer only (the tailnet reaches it through
 `tailscale serve`), nothing is on the public internet (`tailscale funnel`),
-the database is private (mode 600 in a 700 folder — ccc sets it itself), how
-many devices may do everything, which have not been seen for 90 days, the
+the database is private (mode 600 in a 700 folder — ccc sets it itself), no
+device is still signed in after 30 days without a sign of it (the daemon signs
+those out by itself, so one left means the daemon is not running), the
 limits and whether alarms can reach you. It exits with 1 when something is
 wrong. The `ccc-api` service also runs hardened (no new privileges, only
 TCP and unix sockets, files private to you).
@@ -175,9 +178,10 @@ settings it shows are the ones that apply to both sides.
 
 | | |
 |---|---|
+| `GET /health` | `{"ok": true}`, without a token: only that the API answers (ccc asks it before it shows a pairing QR) |
 | `GET /status` | the daemon running?, how many conversations, running, waiting for approval |
 | `GET /conversations` | the list in the TUI's order, with groups, states (`status` is the queue's; `live_busy` is true while an interactive Claude Code works in its terminal, so the TUI and the app show it as running; `context`: how full its context window is — `percent`, `tokens`, `window` — as Claude Code's status line reports it via [`ccc statusline`](command-line.md#status-line), `null` until it did), queued messages and markers, and its git state (`git`: branch, added, removed, ahead, behind; `null` where Claude may not run commands) and its latest [goal loop](goal.md) (`goal`: id, status, status_label, phase_label, round, max_rounds, finished_at; while it runs and for a day after it ended, else `null`); `?archived=1` the archive |
-| `GET /conversations/{id}` | one, with its queued messages (`queued`; `sending` is true for the one ccc has taken and is waiting for Claude Code to be free) and approvals waiting |
+| `GET /conversations/{id}` | one as in the list (without `git` and `goal`: those are the list's), with its `session_id`, `flags`, queued messages (`queued`; `sending` is true for the one ccc has taken and is waiting for Claude Code to be free) and approvals waiting |
 | `GET /conversations/{id}/messages` | its transcript, each message with an `index`; `?after=N` only newer ones, `?before=N` older ones, `?limit=` how many (200, at most 1000) |
 | `POST /conversations/{id}/messages` | `{"text": "…"}` queues a message, as the message box does |
 | `POST /conversations/{id}/retry` | retry / resume a blocked or paused conversation (`r`) |
@@ -203,10 +207,9 @@ settings it shows are the ones that apply to both sides.
 | `GET /live-sessions` | [Claude Code sessions](live-sessions.md) running on the computer (`kind`, `status`, `state` as Claude Code names them, plus `kind_label`, `status_label`, `state_label` in the request's language); `POST /live-sessions/{id}/prompt` `{"prompt"}` |
 | `GET /analytics?year=&month=` | a month's tokens per day, model and conversation, the months there are ([Analytics](analytics.md)); `POST /analytics/archive` archives finished months now |
 | `GET /settings` | ccc's [settings](settings.md) with the choices for each (secrets only as set / not set); `POST` changes some of them; `POST /settings/telegram-test`, `telegram-off`, `discord-test`, `discord-off` |
-| `POST /prompt-presets` | `{"presets": [{"name", "text", "send_now"}]}` — all of them, in order; `POST /launch-presets` saves a New conversation preset, `POST /launch-presets/delete` `{"name"}` |
+| `POST /prompt-presets` | `{"presets": [{"name", "text", "send_now"}]}` — all of them, in order |
 | `GET /conversations/{id}/terminal` | what an interactive conversation's Claude Code shows now — its screen with colours (ANSI) and cursor; `?history=N` adds the N lines that scrolled off above it as `history` (empty in Claude Code's fullscreen mode, which keeps its scrollback itself: use PageUp/PageDown) |
 | `POST /conversations/{id}/terminal` | into its Claude Code: `{"paste", "submit", "now"}` text as one paste (Enter after it unless `submit` is false; with `now`, Claude Code's own "send now" — Ctrl+X Ctrl+S, `chat:sendNow` — instead: Claude looks at it at once rather than after its turn), `{"keys": […]}` keys (Enter, Escape, Tab, BTab, arrows, Home, End, PageUp, PageDown, BSpace, Space, C-c, C-d, C-l, C-o, C-r, C-t, C-u), `{"type": "y"}` a few characters |
-| `POST /backup` | back the database up now |
 | `GET /launch-options` | the options a conversation can be started with (keys and labels); each group's `color` (`#rrggbb`, `null` = none) is its title's colour in the New conversation window |
 | `GET /accounts` | the Claude accounts a conversation can run under: `accounts` (`name` — `""` is the one ccc was started with —, `label`, `kind` `claude` \| `command`, `color` `#rrggbb` or `null`, `plan` and `tier` from its login, e.g. `max`, `default_claude_max_20x` — empty when unknown, `statusline` — whether its Claude Code reports the context fill to ccc (`null`: unknown / not Claude Code)) and `default`, the one preselected; accounts are added on the computer |
 | `POST /accounts/statusline` | connect ccc's status line in an account's Claude Code: `{"account"}`; its conversations then report how full their context is; a status line of the user's own stays (handed over with `--then`) |
@@ -225,10 +228,10 @@ settings it shows are the ones that apply to both sides.
 | `POST /agents/prompt` | `{"description", "access", "claude"}` → `{"prompt", "by"}`: a short outline, or with `"claude": true` instructions written by Claude (one call without tools, one at a time: `429` when another is running, `502` with the reason when Claude could not) |
 | `GET /mcp-servers?path=` | names of the MCP servers configured for a folder (tick them as `mcp:<name>` in `options`, together with `mcp_select`); `?account=` as for `GET /agents` |
 | `GET /sessions?path=` | Claude Code sessions recorded in a folder, newest first (to resume one: `session_id` in `POST /conversations` with `session_resume`); `?account=` as for `GET /agents` |
-| `GET /launch-presets` | the New conversation presets and the last choice |
+| `GET /launch-presets` | the New conversation presets and the last choice (saved in the TUI's New conversation window); `POST /launch-presets/delete` `{"name"}` removes one |
 | `GET /prompt-presets` | the preset prompts (Alt+1 … 9 in ccc) |
 | `POST /pair` | `{"code", "name"}` — no token needed: trades a pairing code from the QR for a new device; answers `{"token", "device_id", "name", "version"}`, 401 when the code is wrong, used or run out |
-| `GET /devices` | the devices signed in: name, made, last seen, address; `current` marks the caller. `POST /devices/{id}` `{"name"}` renames one, `DELETE /devices/{id}` signs it out at once (open connections too; the row stays as history). `GET /devices?all=1` adds the signed-out ones with `revoked_at` and `revoked_by` (`app`, `computer`, `inactive`, `token`) |
+| `GET /devices` | the devices signed in: name, made, last seen, address; `current` marks the caller. `DELETE /devices/{id}` signs one out at once (open connections too; the row stays as history). `GET /devices?all=1` adds the signed-out ones with `revoked_at` and `revoked_by` (`app`, `computer`, `inactive`, `token`) |
 | `GET /groups` | the grouping and your own groups; `POST /groups/rename` `{"old", "new"}`, `POST /groups/delete` `{"name"}` |
 | `GET /search?q=` | search every conversation (archived too), newest first |
 | `GET /waiting` | conversations that need you, most urgent first (Alt+N in ccc) |

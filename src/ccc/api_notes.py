@@ -13,6 +13,7 @@ GET, DELETE with ?archived=1            the same on the archived notes (listed, 
 The path is always in the query or the body (never in the URL path), so a folder in it needs no escaping."""
 from __future__ import annotations
 
+from functools import wraps
 from http import HTTPStatus
 from pathlib import Path
 
@@ -28,8 +29,15 @@ def _archived(query: dict) -> bool:
     return query.get("archived") in ("1", "true")
 
 
-def _failed(error: notes.NoteError) -> ApiError:
-    return ApiError(_STATUS[error.kind], error.message)
+def _note_errors(endpoint):
+    """A NoteError of ccc.notes (a bad path, no such note, a note changed meanwhile) as the endpoint's 4xx."""
+    @wraps(endpoint)
+    def wrapped(*args, **kwargs):
+        try:
+            return endpoint(*args, **kwargs)
+        except notes.NoteError as error:
+            raise ApiError(_STATUS[error.kind], error.message) from None
+    return wrapped
 
 
 class NoteEndpoints:
@@ -52,44 +60,32 @@ class NoteEndpoints:
     def notes(self, query: str, archived: bool = False) -> list[dict]:
         return notes.list_notes(self._notes_root(archived), query)
 
+    @_note_errors
     def note(self, path: str, archived: bool = False) -> dict:
-        try:
-            return notes.read_note(self._notes_root(archived), path)
-        except notes.NoteError as error:
-            raise _failed(error) from None
+        return notes.read_note(self._notes_root(archived), path)
 
+    @_note_errors
     def create_note(self, body: dict) -> dict:
-        try:
-            return notes.create_note(self._notes_root(), body.get("path"), body.get("content", ""))
-        except notes.NoteError as error:
-            raise _failed(error) from None
+        return notes.create_note(self._notes_root(), body.get("path"), body.get("content", ""))
 
+    @_note_errors
     def update_note(self, body: dict) -> dict:
-        try:
-            return notes.update_note(self._notes_root(), body.get("path"), body.get("content"), body.get("version"))
-        except notes.NoteError as error:
-            raise _failed(error) from None
+        return notes.update_note(self._notes_root(), body.get("path"), body.get("content"), body.get("version"))
 
+    @_note_errors
     def rename_note(self, body: dict) -> dict:
-        try:
-            return notes.rename_note(self._notes_root(), body.get("path"), body.get("to"))
-        except notes.NoteError as error:
-            raise _failed(error) from None
+        return notes.rename_note(self._notes_root(), body.get("path"), body.get("to"))
 
+    @_note_errors
     def archive_note(self, body: dict) -> dict:
         """{"path", "archived": true} into the archive, false back into the list."""
         archived = body.get("archived")
         if not isinstance(archived, bool):
             raise ApiError(HTTPStatus.BAD_REQUEST, _("archived must be true or false."))
-        try:
-            move = notes.archive_note if archived else notes.restore_note
-            return move(self._notes_root(), body.get("path"))
-        except notes.NoteError as error:
-            raise _failed(error) from None
+        move = notes.archive_note if archived else notes.restore_note
+        return move(self._notes_root(), body.get("path"))
 
+    @_note_errors
     def delete_note(self, path: str, archived: bool = False) -> dict:
-        try:
-            notes.delete_note(self._notes_root(archived), path)
-        except notes.NoteError as error:
-            raise _failed(error) from None
+        notes.delete_note(self._notes_root(archived), path)
         return {"ok": True}

@@ -26,7 +26,7 @@ import threading
 from http import HTTPStatus
 
 from ccc import agent_templates, agent_wizard, agents, api_scope
-from ccc.api_common import ApiError, account_of, route, text_of
+from ccc.api_common import ApiError, account_of, flag_of, route, text_of
 from ccc.i18n import _
 
 MAX_PROMPT = 20000
@@ -198,7 +198,7 @@ class SubagentEndpoints:
         access = body.get("access", agent_wizard.DEFAULT_ACCESS)
         if not isinstance(access, str) or access not in agent_wizard.BY_ACCESS:
             raise _bad(_("Unknown access: {access}").format(access=access))
-        if body.get("claude") is not True:
+        if not flag_of(body, "claude", False):
             return {"prompt": agent_wizard.outline_prompt(job, access), "by": "outline"}
         if not job.strip():
             raise _bad(_("Describe what the agent is for first."))

@@ -196,16 +196,13 @@ def test_prompt_and_launch_presets_saved(storage):
     assert [(p["number"], p["name"], p["send_now"]) for p in saved] == [(1, "Tests", True), (2, "Commit", False)]
     assert _error(lambda: endpoint.save_prompt_presets({"presets": [{"name": "", "text": "x"}]})).status == 400
 
-    endpoint.save_launch_preset({"name": "Review", "options": ["perm_plan", "model_opus"], "remote_control": True})
+    from ccc.presets import LaunchChoice, save_preset
+
+    save_preset(storage, "Review", LaunchChoice(frozenset({"perm_plan", "model_opus"}), True, True))  # saved in the TUI
     preset = endpoint.launch_presets()["presets"][0]
     assert preset["name"] == "Review" and "model_opus" in preset["options"] and preset["remote_control"]
     endpoint.route("POST", "/api/v1/launch-presets/delete", {}, {"name": "Review"})
     assert endpoint.launch_presets()["presets"] == []
-
-
-def test_backup_now(storage, tmp_path):
-    result = api.Api(storage).route("POST", "/api/v1/backup", {}, {})[1]
-    assert result["path"].startswith(str(tmp_path / "backups"))
 
 
 # --- Claude Code's terminal --------------------------------------------------------------
@@ -255,3 +252,37 @@ def test_live_session_words_follow_the_request_language():
     finally:
         i18n.end_request(token)
     assert _session_word("idle") == "idle"
+
+
+def test_switches_in_a_body_are_true_or_false_never_a_text(storage, tmp_path):
+    q = _queue(storage, tmp_path)
+    endpoint = api.Api(storage)
+    routine = {"conversation_id": q.id, "name": "Nightly", "prompt": "run", "kind": "daily", "value": "03:00"}
+    assert _error(lambda: endpoint.add_routine({**routine, "fresh": "no"})).status == 400
+    assert endpoint.add_routine({**routine, "fresh": None})["routines"][0]["fresh"] is False
+    assert _error(lambda: endpoint.save_prompt_presets(
+        {"presets": [{"name": "Tests", "text": "Run the tests", "send_now": "false"}]})).status == 400
+    assert _error(lambda: endpoint.agent_prompt({"description": "reviews", "claude": "yes"})).status == 400
+
+
+def test_the_app_sets_export_and_analytics_folders_only_inside_the_allowed_ones(storage, tmp_path):
+    from ccc import api_scope
+
+    allowed, outside = tmp_path / "projekty", tmp_path / "elsewhere"
+    allowed.mkdir()
+    outside.mkdir()
+    api_scope.add_root(storage, str(allowed))
+    endpoint = api.Api(storage)
+
+    for key in ("export_folder", "archive_folder"):
+        error = _error(lambda key=key: endpoint.change_settings({key: str(outside), "continue_text": "go on"}))
+        assert isinstance(error, api_scope.FolderNotAllowed) and error.status == 403
+        assert endpoint.settings()[key] == "" and endpoint.settings()["continue_text"] != "go on"  # nothing was written
+        assert endpoint.change_settings({key: str(allowed / "out")})[key] == str(allowed / "out")
+
+    # One set on the computer stays when the app sends the settings back as it got them, and can be cleared.
+    storage.set_setting("export_folder", str(outside))
+    sent_back = endpoint.settings()
+    kept = endpoint.change_settings({"export_folder": sent_back["export_folder"], "archive_folder": sent_back["archive_folder"]})
+    assert kept["export_folder"] == str(outside)
+    assert endpoint.change_settings({"export_folder": ""})["export_folder"] == ""

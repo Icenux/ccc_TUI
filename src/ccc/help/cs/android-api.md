@@ -47,7 +47,7 @@ požadavek potřebuje token.
    v terminálu) ukáže QR kód; v aplikaci zvol *Připojení → Skenovat QR*.
    Kód obsahuje adresu API a jednorázový párovací kód, platný 5 minut a
    pro jeden telefon; aplikace ho vymění za vlastní token (`POST /pair`,
-   jediný požadavek bez tokenu), takže se nic nepíše a token obrázkem
+   požadavek bez tokenu), takže se nic nepíše a token obrázkem
    neprochází. QR kód má vlastní okno; jakmile se telefon spáruje, samo se zavře
    a seznam Zařízení nové zařízení zvýrazní. Seznam (hned pod tím, na téže záložce) vypisuje všechny
    přihlášené telefony (název, kdy se spároval, naposledy vidět, adresa),
@@ -74,7 +74,7 @@ o schválení — odpovíš přímo v oznámení —, chybě, limitu využití n
 hotové odpovědi. Žádný push server se nepoužívá; na Xiaomi / HyperOS
 aplikaci povol běh na pozadí, jinak ji systém zastaví.
 
-**Aktualizace:** `GET /status` má `update` (novější vydání na GitHubu: `version`, `installed`, `notes`, `can_apply`, proč ne; `behind`, `remote_head` a `commits` zůstávají pro starší aplikace: 1, verze a první řádky poznámek); `GET /status` má také `restart_needed` (ccc bylo aktualizováno pod běžícími procesy) a `POST /restart` restartuje služby ccc — jen když neběží žádný úkol (jinak 409 s důvodem). `POST /update/check` zjistí hned, `POST /update` aktualizuje ccc (přepnutí na vydání, instalace, restart; 409 s důvodem, když to nejde) — viz [Nastavení](settings.md#aktualizace-ccc). Aplikace ukáže banner s tlačítkem *Aktualizovat*; proud událostí hlásí `update`, když se objeví nová verze.
+**Aktualizace:** `GET /status` má `update` (novější vydání na GitHubu: `version`, `installed`, `notes`, `can_apply`, proč ne; `behind`, `remote_head` a `commits` zůstávají pro starší aplikace: 1, verze a první řádky poznámek); `GET /status` má také `restart_needed` (ccc bylo aktualizováno pod běžícími procesy) a `POST /restart` restartuje služby ccc — jen když neběží žádný úkol (jinak 409 s důvodem). `POST /update` aktualizuje ccc (přepnutí na vydání, instalace, restart; 409 s důvodem, když to nejde) — viz [Nastavení](settings.md#aktualizace-ccc). Aplikace ukáže banner s tlačítkem *Aktualizovat*; proud událostí hlásí `update`, když se objeví nová verze.
 
 ## Aktualizace aplikace
 
@@ -98,8 +98,10 @@ a jak volně ji smí appka založit, rozhoduje počítač — ne telefon:
   (`--remove` zruší, bez volby vypíše). `~`, `/` a složky nad domovskou
   se odmítnou: to by byl celý účet. Dokud žádnou nenastavíš, smí appka
   jen složky, ve kterých už ccc konverzace má — nedojde do `~` ani `/` (konverzace kdysi založená v `~` nic dalšího neotevře).
-  Kontrola sleduje symlinky. Týká se zakládání konverzace, prompt do živé relace, `GET /sessions`
-  a `GET /mcp-servers`; složka mimo dostane `403`.
+  Kontrola sleduje symlinky. Týká se zakládání konverzace, promptu do živé relace, `GET /sessions`,
+  `GET /mcp-servers`, agentů (`/agents`) a složek pro export a analytiku nastavených z appky
+  (`POST /settings`: složku nastavenou na počítači lze ponechat nebo zrušit, nová musí ležet v povolených
+  složkách); složka mimo dostane `403`.
 - **Bypass permissions:** z appky se odmítne (`403`), dokud
   nespustíš `ccc api skip-permissions on` (`off` to vrátí). Do té doby je
   výchozí volba v appce *Manual*: schvaluješ v appce.
@@ -112,7 +114,7 @@ Kdyby se token někdy zneužil, musíš to vidět a dozvědět se o tom. API
 zaznamenává všechno, co něco mění, každé odmítnutí (`401` / `403`)
 a každé párování — nikdy dotaz, tělo požadavku ani napsané klávesy, jen
 cestu a složku nové konverzace. Přečteš to přes `ccc api log` (`-n`
-kolik), v *Zařízení → Aktivita* nebo `GET /audit`. Uchovává se
+kolik) nebo v *Zařízení → Aktivita*. Uchovává se
 posledních 5000 záznamů.
 
 Přes oznámení do Telegramu / Discordu ([Nastavení](settings.md)) ti ccc
@@ -125,7 +127,8 @@ kód, požadavek se špatným tokenem, zařízení chce, co není povolené — 
 poslouchá jen na tomto počítači (tailnet k němu vede přes
 `tailscale serve`), nic není na veřejném internetu (`tailscale funnel`),
 databáze je soukromá (práva 600 ve složce 700 — nastaví si je ccc samo),
-kolik zařízení smí všechno, která nebyla vidět 90 dní, omezení a jestli se
+žádné zařízení nezůstalo přihlášené po 30 dnech bez známky života (taková
+odhlašuje démon sám, takže když nějaké zbylo, démon neběží), omezení a jestli se
 k tobě dostanou poplachy. Při nálezu problému skončí s kódem 1. Služba
 `ccc-api` také běží zpřísněná (žádné nové oprávnění, jen TCP a unixové
 sokety, soubory soukromé jen pro tebe).
@@ -166,9 +169,10 @@ jen to, co platí pro obě strany.
 
 | | |
 |---|---|
+| `GET /health` | `{"ok": true}`, bez tokenu: jen že API odpovídá (ccc se ptá, než ukáže párovací QR) |
 | `GET /status` | běží daemon?, kolik konverzací, kolik běží, kolik čeká na schválení |
 | `GET /conversations` | seznam v pořadí jako v TUI, se skupinami, stavy (`status` je stav fronty; `live_busy` je true, dokud v terminálu pracuje interaktivní Claude Code, takže ho TUI i appka ukážou jako běžící; `context`: jak je zaplněné jeho kontextové okno — `percent`, `tokens`, `window` — podle stavového řádku Claude Code přes [`ccc statusline`](command-line.md#stavovy-radek), do té doby `null`), zprávami ve frontě a značkami, a stavem gitu (`git`: větev, přidané, odebrané, před, za; `null`, kde Claude nesmí spouštět příkazy) a její poslední [smyčkou k cíli](goal.md) (`goal`: id, status, status_label, phase_label, round, max_rounds, finished_at; za běhu a den po skončení, jinak `null`); `?archived=1` archiv |
-| `GET /conversations/{id}` | jedna konverzace s jejími zprávami ve frontě (`queued`; `sending` je true u té, kterou ccc převzalo a čeká, až bude Claude Code volný) a čekajícími schváleními |
+| `GET /conversations/{id}` | jedna konverzace jako v seznamu (bez `git` a `goal`: ty má jen seznam), se `session_id`, `flags`, zprávami ve frontě (`queued`; `sending` je true u té, kterou ccc převzalo a čeká, až bude Claude Code volný) a čekajícími schváleními |
 | `GET /conversations/{id}/messages` | její přepis, každá zpráva s `index`; `?after=N` jen novější, `?before=N` starší, `?limit=` kolik (200, nejvýš 1000) |
 | `POST /conversations/{id}/messages` | `{"text": "…"}` zařadí zprávu do fronty, jako pole pro zprávu |
 | `POST /conversations/{id}/retry` | zopakovat / obnovit zablokovanou nebo pozastavenou konverzaci (`r`) |
@@ -194,10 +198,9 @@ jen to, co platí pro obě strany.
 | `GET /live-sessions` | [relace Claude Code](live-sessions.md) běžící na počítači (`kind`, `status`, `state` tak, jak je pojmenoval Claude Code, a `kind_label`, `status_label`, `state_label` v jazyce požadavku); `POST /live-sessions/{id}/prompt` `{"prompt"}` |
 | `GET /analytics?year=&month=` | tokeny měsíce po dnech, modelech a konverzacích, měsíce s daty ([Analytika](analytics.md)); `POST /analytics/archive` archivuje skončené měsíce hned |
 | `GET /settings` | [nastavení](settings.md) ccc s možnostmi u každého (tajné údaje jen jako nastaveno / nenastaveno); `POST` některá změní; `POST /settings/telegram-test`, `telegram-off`, `discord-test`, `discord-off` |
-| `POST /prompt-presets` | `{"presets": [{"name", "text", "send_now"}]}` — všechny, v pořadí; `POST /launch-presets` uloží předvolbu nové konverzace, `POST /launch-presets/delete` `{"name"}` |
+| `POST /prompt-presets` | `{"presets": [{"name", "text", "send_now"}]}` — všechny, v pořadí |
 | `GET /conversations/{id}/terminal` | co teď ukazuje Claude Code interaktivní konverzace — obrazovka s barvami (ANSI) a kurzorem; `?history=N` přidá jako `history` N řádků, které odjely nahoru (v celoobrazovkovém režimu Claude Code je prázdná, ten si historii drží sám: PageUp/PageDown) |
 | `POST /conversations/{id}/terminal` | do jejího Claude Code: `{"paste", "submit", "now"}` text jako jedno vložení (potom Enter, pokud `submit` není false; s `now` místo Enteru „odeslat ihned“ Claude Code — Ctrl+X Ctrl+S, `chat:sendNow` — Claude se na to podívá hned, ne až po svém tahu), `{"keys": […]}` klávesy (Enter, Escape, Tab, BTab, šipky, Home, End, PageUp, PageDown, BSpace, Space, C-c, C-d, C-l, C-o, C-r, C-t, C-u), `{"type": "y"}` pár znaků |
-| `POST /backup` | zálohovat databázi hned |
 | `GET /launch-options` | volby, se kterými jde konverzace založit (klíče a popisky); `color` skupiny (`#rrggbb`, `null` = žádná) je barva jejího nadpisu v okně Nová konverzace |
 | `GET /accounts` | účty Claude, pod kterými může konverzace běžet: `accounts` (`name` — `""` je účet, se kterým byl spuštěn ccc —, `label`, `kind` `claude` \| `command`, `color` `#rrggbb` nebo `null`, `plan` a `tier` z přihlášení účtu, např. `max`, `default_claude_max_20x` — prázdné, když nejsou známé, `statusline` — jestli jeho Claude Code hlásí ccc zaplnění kontextu (`null`: nevíme / není Claude Code)) a `default`, předvybraný účet; účty se přidávají na počítači |
 | `POST /accounts/statusline` | připojit stavový řádek ccc v Claude Code účtu: `{"account"}`; jeho konverzace pak hlásí, jak plný mají kontext; vlastní stavový řádek uživatele zůstane (předá se přes `--then`) |
@@ -216,10 +219,10 @@ jen to, co platí pro obě strany.
 | `POST /agents/prompt` | `{"description", "access", "claude"}` → `{"prompt", "by"}`: stručná osnova, nebo s `"claude": true` instrukce napsané Claudem (jedno volání bez nástrojů, vždy jen jedno: `429`, když už jiné běží, `502` s důvodem, když Claude nemohl) |
 | `GET /mcp-servers?path=` | názvy MCP serverů nastavených pro složku (zaškrtnou se jako `mcp:<název>` v `options`, spolu s `mcp_select`); `?account=` jako u `GET /agents` |
 | `GET /sessions?path=` | relace Claude Code ve složce, nejnovější první (k pokračování: `session_id` v `POST /conversations` se `session_resume`); `?account=` jako u `GET /agents` |
-| `GET /launch-presets` | předvolby okna Nová konverzace a poslední volba |
+| `GET /launch-presets` | předvolby okna Nová konverzace a poslední volba (ukládají se v TUI v okně Nová konverzace); `POST /launch-presets/delete` `{"name"}` jednu smaže |
 | `GET /prompt-presets` | přednastavené prompty (Alt+1 … 9 v ccc) |
 | `POST /pair` | `{"code", "name"}` — bez tokenu: vymění párovací kód z QR za nové zařízení; vrátí `{"token", "device_id", "name", "version"}`, 401 při špatném, použitém nebo prošlém kódu |
-| `GET /devices` | přihlášená zařízení: jméno, vytvoření, naposledy vidět, adresa; `current` označí volajícího. `POST /devices/{id}` `{"name"}` jedno přejmenuje, `DELETE /devices/{id}` ho hned odhlásí (i otevřená spojení; řádek zůstane jako historie). `GET /devices?all=1` přidá odhlášená s `revoked_at` a `revoked_by` (`app`, `computer`, `inactive`, `token`) |
+| `GET /devices` | přihlášená zařízení: jméno, vytvoření, naposledy vidět, adresa; `current` označí volajícího. `DELETE /devices/{id}` jedno hned odhlásí (i otevřená spojení; řádek zůstane jako historie). `GET /devices?all=1` přidá odhlášená s `revoked_at` a `revoked_by` (`app`, `computer`, `inactive`, `token`) |
 | `GET /groups` | seskupení a tvé vlastní skupiny; `POST /groups/rename` `{"old", "new"}`, `POST /groups/delete` `{"name"}` |
 | `GET /search?q=` | hledání ve všech konverzacích (i archivovaných), nejnovější první |
 | `GET /waiting` | konverzace, které tě potřebují, nejnaléhavější první (Alt+N v ccc) |

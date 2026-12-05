@@ -18,7 +18,7 @@ framework to install for a handful of JSON endpoints.
 
 GET  /api/v1/health                       {"ok": true} — the one other request without a token: tells the pairing (ccc.pairing) the API is up
 GET  /api/v1/status                       daemon, counts, language, the update found, whether a restart is needed
-GET  /api/v1/conversations[?archived=1]   the list, with groups
+GET  /api/v1/conversations[?archived=1]   the list, with groups, each folder's git state and the latest goal loop
 GET  /api/v1/conversations/{id}           one, with its queued messages and approvals
 GET  /api/v1/conversations/{id}/messages  the transcript (?after=N new ones, ?before=N older, ?limit=)
 POST /api/v1/conversations/{id}/messages  {"text"}: queue a message
@@ -36,16 +36,14 @@ POST /api/v1/conversations/{id}/switches  {"paused"} / {"auto_continue"}
 GET  /api/v1/conversations/{id}/overview  at a glance: now, changes, usage, errors
 GET  /api/v1/groups                       grouping mode and own groups; POST groups/rename, groups/delete
 GET  /api/v1/search?q=                    search every conversation
-POST /api/v1/update/check                 look for a new ccc version now; POST /api/v1/update applies it
+POST /api/v1/update                       update ccc to the release found (GET /status says which)
 POST /api/v1/restart                      restart ccc's services (GET /status says restart_needed after an upgrade)
 GET  /api/v1/waiting                      conversations that need you (Alt+N)
 GET  /api/v1/prompt-presets               the preset prompts (Alt+1 … 9)
 POST /api/v1/pair                         {"code", "name"}: the one request without a token — trades a pairing code (ccc.pairing) for a device and its token
-GET  /api/v1/audit                        what the devices did: the newest first, ?limit= (100); changes, refusals and pairings only — see ccc.api_audit
 GET  /api/v1/devices                      the devices signed in; "current" marks the caller; ?all=1 adds the signed-out ones (history, with revoked_at / revoked_by)
 POST /api/v1/conversations/{id}/rename   {"name"}: rename a conversation
 GET  /api/v1/notes (and POST, /notes/item, /notes/rename)   ccc's own Markdown notes (#223) — see ccc.api_notes
-POST /api/v1/devices/{id}                 {"name"}: rename a device
 DELETE /api/v1/devices/{id}               sign a device out (the caller too); the row stays as history
 GET  /api/v1/launch-presets               New conversation presets and the last choice
 GET  /api/v1/sessions?path=               Claude Code sessions of a folder (to resume one)
@@ -65,7 +63,6 @@ GET  /api/v1/events                       Server-Sent Events: "changed" with wha
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -86,7 +83,7 @@ from ccc.api_notes import NoteEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
 from ccc.api_subagents import SubagentEndpoints
 from ccc import api_audit, api_scope
-from ccc.api_common import ApiError, account_of, ids_of, int_of, iso, route, text_of
+from ccc.api_common import ApiError, account_of, fingerprint, flag_of, ids_of, int_of, iso, route, text_of
 from ccc.api_views import ViewEndpoints
 from ccc.heartbeat import daemon_alive
 from ccc.i18n import _
@@ -113,18 +110,18 @@ EVENTS_KEEPALIVE_SECONDS = 15.0
 EVENTS_TOUCH_SECONDS = 30.0  # while the connection is open the device is "seen" this often
 # A conversation without a transcript yet: look for it again after this.
 TRANSCRIPT_LOOKUP_SECONDS = 10.0
+# The parsed transcripts kept in memory: the conversations read last. An older one is read again from its
+# file when it is opened (the events carry the tools' whole inputs — every conversation ever opened would
+# stay in memory for as long as the API runs).
+TRANSCRIPTS_KEPT = 12
 DECISIONS = ("allow", "always", "deny")
-
-
-def _digest(value: str) -> str:
-    return hashlib.sha256(value.encode()).hexdigest()
 
 
 def add_device(storage: Storage, name: str) -> tuple[Device, str]:
     """A device with a token of its own. Only the
     token's SHA-256 is kept, so this is the one time it can be shown."""
     value = secrets.token_urlsafe(32)
-    return storage.add_device(name.strip() or ORIGINAL_NAME, _digest(value)), value
+    return storage.add_device(name.strip() or ORIGINAL_NAME, fingerprint(value)), value
 
 
 def new_token(storage: Storage, name: str = ORIGINAL_NAME) -> str:
@@ -166,7 +163,7 @@ def client_ip(peer: str, forwarded_for: str) -> str:
 
 
 def authenticate(storage: Storage, given: str) -> Device | None:
-    return storage.device_by_token(_digest(given)) if given else None
+    return storage.device_by_token(fingerprint(given)) if given else None
 
 
 def token_valid(storage: Storage, given: str) -> bool:
@@ -210,7 +207,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         ok = route
         return [
             ok(r"/status", lambda ids, q, b: self.status()),
-            ok(r"/update/check", lambda ids, q, b: self.update_check(), "POST"),
             ok(r"/update", lambda ids, q, b: self.update_apply(), "POST"),
             ok(r"/restart", lambda ids, q, b: self.restart(), "POST"),
             ok(r"/conversations", lambda ids, q, b: self.conversations(archived=q.get("archived") in ("1", "true"))),
@@ -252,9 +248,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/allowed-folders", lambda ids, q, b: self.allowed_folders()),
             ok(r"/launch-presets", lambda ids, q, b: self.launch_presets()),
             ok(r"/prompt-presets", lambda ids, q, b: self.prompt_presets()),
-            ok(r"/audit", lambda ids, q, b: self.audit(int_of(q, "limit") or 100)),
             ok(r"/devices", lambda ids, q, b: self.devices(int_of(q, CALLER), q.get("all") in ("1", "true"))),
-            ok(r"/devices/(\d+)", lambda ids, q, b: self.rename_device(*ids, b), "POST"),
             ok(r"/devices/(\d+)", lambda ids, q, b: self.remove_device(*ids), "DELETE"),
         ] + self._agent_routes() + self._subagent_routes() + self._subagent_run_routes() + self._view_routes() + self._note_routes()
 
@@ -297,13 +291,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
              "revoked_at": iso(d.revoked_at), "revoked_by": d.revoked_by or None}
             for d in self.storage.list_devices(include_revoked=history)]}
 
-    def audit(self, limit: int) -> dict:
-        """What the devices did (api_audit), the newest first."""
-        return {"entries": [
-            {"at": e["at"], "device_id": e["device_id"], "device": e["device_name"], "ip": e["ip"],
-             "method": e["method"], "path": e["path"], "status": e["status"], "detail": e["detail"]}
-            for e in self.storage.list_audit(max(1, min(limit, 1000)))]}
-
     def pair(self, body: dict, ip: str) -> dict:
         """A phone that scanned the QR: its code for a device of its own."""
         from ccc import pairing
@@ -315,14 +302,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         device, token = paired
         self.storage.touch_device(device.id, ip)
         return {"token": token, "device_id": device.id, "name": device.name, "version": updates.running_version()}
-
-    def rename_device(self, device_id: int, body: dict) -> dict:
-        name = _device_name(text_of(body, "name"))
-        if not name:
-            raise ApiError(HTTPStatus.BAD_REQUEST, _("The device needs a name."))
-        if not self.storage.rename_device(device_id, name):
-            raise ApiError(HTTPStatus.NOT_FOUND, _("No such device."))
-        return {"ok": True}
 
     def remove_device(self, device_id: int) -> dict:
         if not self.storage.revoke_device(device_id, REVOKED_BY_APP):
@@ -340,10 +319,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                 "commits": state.commits, "version": state.version, "installed": state.installed,
                 "notes": state.notes, "error": state.error, "checked_at": state.checked_at,
                 "can_apply": state.available and reason is None, "reason": reason}
-
-    def update_check(self) -> dict:
-        updates.check(self.storage)
-        return self._update() or {"available": False}
 
     def restart(self) -> dict:
         ok, message = updates.restart(self.storage)
@@ -367,9 +342,12 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             info = {"key": group.key, "title": group.title} if group is not None else None
             listed += [(q, info) for q in members]
         latest_goals = self.storage.latest_goals()
-        return [self._summary(q, q.id in unseen, q.id in waiting, info, latest_goals.get(q.id)) for q, info in listed]
+        # The git state and the goal loop are the list's alone: the app reads neither from one conversation,
+        # which it asks for again at every change of the open one.
+        return [dict(self._summary(q, q.id in unseen, q.id in waiting, info),
+                     git=self._git_of(q), goal=self._goal_of(latest_goals.get(q.id))) for q, info in listed]
 
-    def _summary(self, q, unseen: bool, needs_approval: bool, group: dict | None, goal=None) -> dict:
+    def _summary(self, q, unseen: bool, needs_approval: bool, group: dict | None) -> dict:
         return {
             "id": q.id,
             "name": q.name,
@@ -394,8 +372,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             "next_retry_at": iso(q.next_retry_at),
             "updated_at": iso(q.updated_at),
             "group": group,
-            "git": self._git_of(q),
-            "goal": self._goal_of(goal),
         }
 
     @staticmethod
@@ -437,21 +413,20 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
     def conversation(self, queue_id: int) -> dict:
         q = self._queue(queue_id)
         own = self.storage.conversation_groups().get(q.id)
+        permissions = self.storage.pending_permission_requests(q.id)
         summary = self._summary(
-            q, q.id in self.storage.unseen_queue_ids(), q.id in self.storage.queues_waiting_for_approval(),
+            q, q.id in self.storage.unseen_queue_ids(), bool(permissions),
             {"key": f"own:{own}", "title": own} if own else None,  # its own group (the list adds projects)
-            self.storage.latest_goals().get(q.id),
         )
         summary.update({
             "session_id": q.session_id,
             "flags": launch_options.describe_flags(q.launch_flags),
             "remote_control_url": q.remote_control_url,
             "queued": [
-                {"id": item.id, "text": item.prompt_text, "not_before": iso(item.not_before),
-                 "sending": item.status == ItemStatus.RUNNING}  # taken by ccc, waiting for Claude Code to be free
+                self._task(item, sending=item.status == ItemStatus.RUNNING)  # taken by ccc, waiting for Claude Code to be free
                 for item in self.storage.list_undelivered_items(q.id)
             ],
-            "permissions": [self._permission(r) for r in self.storage.pending_permission_requests(q.id)],
+            "permissions": [self._permission(r) for r in permissions],
         })
         return summary
 
@@ -542,12 +517,14 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         return {
             "paused": queue.paused,
             "auto_continue": queue.auto_continue,
-            "tasks": [
-                {"id": item.id, "text": item.prompt_text, "not_before": iso(item.not_before),
-                 "by_routine": item.routine_id is not None}
-                for item in self.storage.list_pending_items(queue_id)
-            ],
+            "tasks": [self._task(item, by_routine=item.routine_id is not None)
+                      for item in self.storage.list_pending_items(queue_id)],
         }
+
+    @staticmethod
+    def _task(item, **more) -> dict:
+        """A task (a queued message) as every answer shows it, with what that answer adds."""
+        return {"id": item.id, "text": item.prompt_text, "not_before": iso(item.not_before), **more}
 
     def add_task(self, queue_id: int, body: dict) -> dict:
         """{"text", "when"}: when is empty (as soon as possible), HH:MM, YYYY-MM-DD HH:MM or "reset"."""
@@ -556,7 +533,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         if not text:
             raise ApiError(HTTPStatus.BAD_REQUEST, _("The task is empty."))
         item = self.storage.add_queue_item(queue_id, text, not_before=self._when(body, queue_id))
-        return {"id": item.id, "text": item.prompt_text, "not_before": iso(item.not_before)}
+        return self._task(item)
 
     def edit_task(self, item_id: int, body: dict) -> dict:
         """{"text"} and / or {"when"} of a task that hasn't started."""
@@ -906,6 +883,8 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         account = body.get("account")
         if account is not None and not isinstance(account, str):
             raise ApiError(HTTPStatus.BAD_REQUEST, _("account must be a text."))
+        auto_continue, remote_control = flag_of(body, "auto_continue", True), flag_of(body, "remote_control", False)
+        interactive, worktree = flag_of(body, "interactive", True), flag_of(body, "worktree", False)
         for name in launch_options.agent_names(selection):
             # Among the agents of the account the conversation will run under: each has its own ~/.claude/agents.
             if agents.find(name, folder, profiles.for_new_conversation(account)) is None:
@@ -914,18 +893,14 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             queue = start_conversation(
                 self.storage, folder, selection,
                 name=text_of(body, "name"), session_id=text_of(body, "session_id") or None, pr=text_of(body, "pr"),
-                auto_continue=bool(body.get("auto_continue", True)),
-                remote_control=bool(body.get("remote_control", False)),
-                interactive=bool(body.get("interactive", True)),
-                worktree=bool(body.get("worktree", False)),
-                profile=account,
+                auto_continue=auto_continue, remote_control=remote_control, interactive=interactive,
+                worktree=worktree, profile=account,
             )
         except ValueError as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from exc
         from ccc.presets import LaunchChoice, save_last
 
-        save_last(self.storage, LaunchChoice(selection, bool(body.get("auto_continue", True)),
-                                             bool(body.get("remote_control", False))))
+        save_last(self.storage, LaunchChoice(selection, auto_continue, remote_control))
         prompt = body.get("prompt")
         if isinstance(prompt, str) and prompt.strip():
             try:
@@ -971,18 +946,29 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         for request in self.storage.pending_permission_requests_all():  # oldest first
             waiting[request.queue_id] = (waiting.get(request.queue_id, (0, 0))[0] + 1, request.id)
         own = self.storage.conversation_groups()
+        latest_goals = self.storage.latest_goals()
         result = {}
-        for q in self.storage.list_queues():
-            transcript = self._transcript(q.session_id)
+        queues = self.storage.list_queues()
+        for q in queues:
+            # An archived conversation gets no new transcript: no search through every project for it.
+            transcript = self._transcript(q.session_id, look_up=not q.archived)
             try:
                 size = transcript.path.stat().st_size if transcript.path else 0
             except OSError:
                 size = 0
+            # Its tasks as shown (which, their text, time and order; the one being sent), not only how many:
+            # a task edited, moved or rescheduled on the computer is a change too.
+            tasks = tuple((item.id, hash(item.prompt_text), item.not_before, item.status.value)
+                          for item in self.storage.list_undelivered_items(q.id))
+            goal = latest_goals.get(q.id)
             result[q.id] = (
                 q.name, q.status.value, q.archived, q.paused, q.last_error, own.get(q.id),
-                self.storage.count_pending_items(q.id), waiting.get(q.id), q.id in unseen, size, q.live_busy,
+                tasks, waiting.get(q.id), q.id in unseen, size, q.live_busy,
                 q.context_percent, q.context_tokens, q.context_window, q.context_model,
+                q.auto_continue, q.next_retry_at,
+                (goal.id, goal.status.value, goal.phase, goal.round) if goals.shown(goal) else None,
             )
+        self._forget_transcripts({q.session_id for q in queues})
         # Not a conversation: a new ccc version (updates) — told to the app as "update".
         state = updates.load(self.storage)
         result[UPDATE_KEY] = (state.version,) if state.available else ()
@@ -1005,14 +991,18 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             raise ApiError(HTTPStatus.NOT_FOUND, _("No such conversation."))
         return queue
 
-    def _transcript(self, session_id: str) -> _Transcript:
+    def _transcript(self, session_id: str, look_up: bool = True) -> _Transcript:
         with self._lock:
             cached = self._transcripts.setdefault(session_id, _Transcript())
             now = time.monotonic()
-            if cached.path is None and now - cached.looked_up >= TRANSCRIPT_LOOKUP_SECONDS:
-                cached.looked_up = now
-                cached.path = find_transcript_path(session_id)
-            return cached
+            due = look_up and cached.path is None and now - cached.looked_up >= TRANSCRIPT_LOOKUP_SECONDS
+            if due:
+                cached.looked_up = now  # so that nobody else looks meanwhile
+        if due:
+            # Outside the lock: the search goes through every project's folder, and the lock is what every
+            # conversation's messages wait for.
+            cached.path = find_transcript_path(session_id)
+        return cached
 
     def _events(self, session_id: str) -> list[TranscriptEvent]:
         cached = self._transcript(session_id)
@@ -1024,7 +1014,20 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             except OSError:
                 return list(cached.events)
             cached.events.extend(events)
-            return list(cached.events)
+            result = list(cached.events)
+            # The one just read is the newest; of the others only TRANSCRIPTS_KEPT keep their events.
+            if session_id in self._transcripts:
+                self._transcripts[session_id] = self._transcripts.pop(session_id)
+            read = [t for t in self._transcripts.values() if t.offset]
+            for old in read[:-TRANSCRIPTS_KEPT]:
+                old.events, old.offset = [], 0
+            return result
+
+    def _forget_transcripts(self, sessions: set[str]) -> None:
+        """Drop what is cached of the conversations that are gone (deleted here or in the TUI)."""
+        with self._lock:
+            for session_id in set(self._transcripts) - sessions:
+                del self._transcripts[session_id]
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -1101,7 +1104,9 @@ class _Handler(BaseHTTPRequestHandler):
         api_audit.alarm_for(self.api.storage, status, method, path, ip, device)
 
     def _client_ip(self) -> str:
-        return client_ip(self.client_address[0], self.headers.get("X-Forwarded-For", ""))
+        # A header is whatever was sent: printable and short before it is kept as the device's address,
+        # logged, or told to a notification channel.
+        return api_audit.clean(client_ip(self.client_address[0], self.headers.get("X-Forwarded-For", "")), 64)
 
     def _authorized(self) -> bool:
         header = self.headers.get("Authorization", "")

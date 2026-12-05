@@ -1644,6 +1644,7 @@ CS: dict[str, str] = {
     "A task is running ({names}) — the restart would stop it.": "Běží úkol ({names}) — restart by ho zastavil.",
     "Installing ccc {head} — ccc restarts when that is done.": "Instaluje se ccc {head} — po dokončení se ccc restartuje.",
     "ccc {version} is being installed — ccc restarts when that is done.": "Instaluje se ccc {version} — po dokončení se ccc restartuje.",
+    "ccc {version} is installed.": "ccc {version} je nainstalováno.",
     "Installing ccc {version} failed (exit code {code}) — see update.log; ccc was not updated.": "Instalace ccc {version} selhala (návratový kód {code}) — viz update.log; ccc se neaktualizovalo.",
     "Installing ccc {version} did not finish — see update.log; ccc was not updated.": "Instalace ccc {version} nedoběhla — viz update.log; ccc se neaktualizovalo.",
     "⬆️ ccc update available: {version} (installed: {installed}).": "⬆️ Je dostupná aktualizace ccc: {version} (nainstalováno: {installed}).",

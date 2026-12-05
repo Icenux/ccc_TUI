@@ -783,8 +783,8 @@ def test_update_endpoint_applies(storage, monkeypatch):
     from ccc import updates
 
     server = api.Api(storage)
-    monkeypatch.setattr(updates, "apply", lambda st: (True, "Updated to abc — ccc is restarting."))
-    assert server.route("POST", "/api/v1/update", {}, {})[1] == {"ok": True, "message": "Updated to abc — ccc is restarting."}
+    monkeypatch.setattr(updates, "apply", lambda st: (True, "Installing ccc 0.2.0 — ccc restarts when that is done."))
+    assert server.route("POST", "/api/v1/update", {}, {})[1] == {"ok": True, "message": "Installing ccc 0.2.0 — ccc restarts when that is done."}
     monkeypatch.setattr(updates, "apply", lambda st: (False, "A task is running (shop) — the restart would stop it."))
     with pytest.raises(api.ApiError) as error:
         server.route("POST", "/api/v1/update", {}, {})

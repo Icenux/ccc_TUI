@@ -141,3 +141,38 @@ def test_the_config_file_is_private_complete_and_written_once(tmp_path, monkeypa
     assert os.listdir(tmp_path / "cfg") == [os.path.basename(path)]  # no temporary file left
     stamp = os.stat(path).st_mtime_ns
     assert mcp_servers.write_config(config) == path and os.stat(path).st_mtime_ns == stamp
+
+
+def test_a_new_config_file_takes_the_unused_old_ones_away(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+    import time
+
+    monkeypatch.setenv("CCC_MCP_DIR", str(tmp_path / "cfg"))
+    old = Path(mcp_servers.write_config({"mcpServers": {"docs": {"command": "docs-mcp", "env": {"TOKEN": "old"}}}}))
+    used = Path(mcp_servers.write_config({"mcpServers": {"web": {"command": "web-mcp"}}}))
+    young = Path(mcp_servers.write_config({"mcpServers": {"db": {"command": "db-mcp"}}}))
+    long_ago = time.time() - 2 * mcp_servers.PRUNE_MIN_AGE_SECONDS
+    os.utime(old, (long_ago, long_ago))
+    os.utime(used, (long_ago, long_ago))
+    # A session started with the file (like `claude --mcp-config <file>`) that still runs.
+    session = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "--mcp-config", str(used)])
+    try:
+        new = Path(mcp_servers.write_config({"mcpServers": {"docs": {"command": "docs-mcp", "env": {"TOKEN": "new"}}}}))
+        assert not old.exists()  # the rotated token is gone from the disk
+        assert used.exists() and young.exists() and new.exists()
+    finally:
+        session.kill()
+        session.wait()
+
+
+def test_nothing_is_removed_where_the_running_processes_cant_be_seen(tmp_path, monkeypatch):
+    import os
+
+    monkeypatch.setenv("CCC_MCP_DIR", str(tmp_path / "cfg"))
+    old = Path(mcp_servers.write_config({"mcpServers": {"docs": {"command": "docs-mcp"}}}))
+    os.utime(old, (0, 0))
+    monkeypatch.setattr(mcp_servers, "_command_lines", lambda: None)
+    mcp_servers.write_config({"mcpServers": {"web": {"command": "web-mcp"}}})
+    assert old.exists()

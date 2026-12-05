@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from ccc import mcp_servers, profiles
+from ccc import claude_config, mcp_servers, profiles
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ def valid_id(plugin_id: str) -> bool:
 
 def installed(profile: str = "") -> list[str]:
     """Ids (`name@marketplace`) of the installed plugins."""
-    plugins = mcp_servers._json_object(_config_dir(profile) / "plugins" / "installed_plugins.json").get("plugins")
+    plugins = claude_config.json_object(_config_dir(profile) / "plugins" / "installed_plugins.json").get("plugins")
     if not isinstance(plugins, dict):
         return []
     return sorted(pid for pid in plugins if isinstance(pid, str) and valid_id(pid))
@@ -40,23 +40,20 @@ def installed(profile: str = "") -> list[str]:
 
 def enabled_by_default(profile: str = "") -> list[str]:
     """Installed plugins the user's own settings.json has switched on."""
-    enabled = mcp_servers._json_object(_config_dir(profile) / "settings.json").get("enabledPlugins")
+    enabled = claude_config.json_object(_config_dir(profile) / "settings.json").get("enabledPlugins")
     if not isinstance(enabled, dict):
         return []
     return sorted(pid for pid in installed(profile) if enabled.get(pid) is True)
 
 
 def marker(selected) -> str:
-    return MARKER + ",".join(sorted(selected))
+    return claude_config.marker(MARKER, selected)
 
 
 def selected_ids(flags: list[str] | None) -> list[str] | None:
     """Ids allowed by the marker in `flags`; None when there is none
     (the conversation inherits the user's plugins)."""
-    for flag in flags or []:
-        if flag.startswith(MARKER):
-            return [p for p in flag[len(MARKER):].split(",") if p]
-    return None
+    return claude_config.selected(MARKER, flags)
 
 
 def resolve_flags(flags: list[str] | None, profile: str = "") -> list[str] | None:

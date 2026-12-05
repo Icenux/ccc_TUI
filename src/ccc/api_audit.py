@@ -93,14 +93,15 @@ def alarm(storage, kind: str, text: str, now: float | None = None, category: str
 
 
 def alarm_for(storage, status: int, method: str, path: str, ip: str, device) -> None:
-    """The alarm, if any, for a request that ended with `status`."""
+    """The alarm, if any, for a request that ended with `status`. What it quotes of the request (the name, the
+    path, the address) is made printable and short, as in the log: it ends up in a chat app."""
     if status == HTTPStatus.UNAUTHORIZED and path.endswith("/pair"):
-        alarm(storage, "pair-failed", _("ccc API: a wrong pairing code from {ip}.").format(ip=ip))
+        alarm(storage, "pair-failed", _("ccc API: a wrong pairing code from {ip}.").format(ip=clean(ip, 64)))
     elif status == HTTPStatus.UNAUTHORIZED:
-        alarm(storage, "bad-token", _("ccc API: a request with a wrong token from {ip}.").format(ip=ip))
+        alarm(storage, "bad-token", _("ccc API: a request with a wrong token from {ip}.").format(ip=clean(ip, 64)))
     elif status == HTTPStatus.FORBIDDEN and device is not None:
         alarm(storage, f"forbidden-{device.id}", _("ccc API: {name} tried {method} {path}, which is not allowed.").format(
-            name=device.name, method=method, path=path))
+            name=clean(device.name, 60), method=method, path=clean(path)))
     elif status == HTTPStatus.CREATED and path.endswith("/pair") and device is not None:
         alarm(storage, f"paired-{device.id}", _("ccc API: a new device was paired: {name} from {ip}.").format(
-            name=device.name, ip=ip), category=CAT_DEVICES)
+            name=clean(device.name, 60), ip=clean(ip, 64)), category=CAT_DEVICES)

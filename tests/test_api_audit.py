@@ -144,3 +144,52 @@ def test_cli_log_shows_a_dash_for_an_entry_without_a_device(storage, capsys):  #
     api_cli.run(storage, "", Namespace(api_command="log", n=10))
     out = capsys.readouterr().out
     assert "·  —  100.1.1.1" in out and "None" not in out
+
+
+def test_what_an_alarm_quotes_of_a_request_is_printable_and_short(storage, sent):  # noqa: F811
+    # A row kept before names were cleaned, or a device named by hand in the database.
+    device = storage.add_device("Pix\x1b[31mel" + "x" * 200, "digest")
+    api_audit.alarm_for(storage, 403, "POST", "/api/v1/x\x1b[2J" + "p" * 900, "1.2.3.4", device)
+    api_audit.alarm_for(storage, 401, "GET", "/api/v1/status", "1.2.3.4\x1b[31m" + "9" * 300, None)
+    assert len(sent) == 2 and not any("\x1b" in text for text in sent)
+    assert "Pix?[31mel" in sent[0] and all(len(text) < 600 for text in sent)
+
+
+def test_cli_devices_prints_a_name_from_outside_harmlessly(storage, capsys):  # noqa: F811
+    from argparse import Namespace
+
+    from ccc import api_cli
+
+    device = storage.add_device("Pix\x1b[31mel", "digest")
+    storage.touch_device(device.id, "100.1.1.1\x07")
+    api_cli.run(storage, "", Namespace(api_command="devices", all=False))
+    out = capsys.readouterr().out
+    assert "Pix?[31mel" in out and "\x1b" not in out and "\x07" not in out
+
+
+def test_a_signed_out_device_is_told_with_a_printable_name(storage):  # noqa: F811
+    from ccc import watch
+    from ccc.models import REVOKED_BY_COMPUTER
+
+    device = storage.add_device("Pix\x1b[31mel", "digest")
+    notifier = type("N", (), {"send_now": lambda self, text, category: None})()
+    assert watch.devices_tick(storage, notifier) == []  # only remembers
+    storage.revoke_device(device.id, REVOKED_BY_COMPUTER)
+    [told] = watch.devices_tick(storage, notifier)
+    assert "Pix?[31mel" in told and "\x1b" not in told
+
+
+def test_the_address_a_header_names_is_kept_printable(server, storage):  # noqa: F811
+    import urllib.request
+
+    base, token = server
+    [device] = storage.list_devices()
+    with storage._connect() as conn:  # not seen for long: this request writes the address
+        conn.execute("UPDATE devices SET last_seen_at = NULL WHERE id = ?", (device.id,))
+        conn.commit()
+    request = urllib.request.Request(f"{base}/api/v1/status", headers={
+        "Authorization": f"Bearer {token}", "X-Forwarded-For": "100.64.0.7\t\x7f" + "9" * 200})
+    with urllib.request.urlopen(request, timeout=5) as reply:
+        assert reply.status == 200
+    address = storage.list_devices()[0].last_ip
+    assert address.startswith("100.64.0.7??9") and len(address) == 64

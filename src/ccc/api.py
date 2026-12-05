@@ -1110,7 +1110,9 @@ class _Handler(BaseHTTPRequestHandler):
         api_audit.alarm_for(self.api.storage, status, method, path, ip, device)
 
     def _client_ip(self) -> str:
-        return client_ip(self.client_address[0], self.headers.get("X-Forwarded-For", ""))
+        # A header is whatever was sent: printable and short before it is kept as the device's address,
+        # logged, or told to a notification channel.
+        return api_audit.clean(client_ip(self.client_address[0], self.headers.get("X-Forwarded-For", "")), 64)
 
     def _authorized(self) -> bool:
         header = self.headers.get("Authorization", "")

@@ -1645,6 +1645,7 @@ CS: dict[str, str] = {
     "Installing ccc {head} — ccc restarts when that is done.": "Instaluje se ccc {head} — po dokončení se ccc restartuje.",
     "ccc {version} is being installed — ccc restarts when that is done.": "Instaluje se ccc {version} — po dokončení se ccc restartuje.",
     "ccc {version} is installed.": "ccc {version} je nainstalováno.",
+    "The task is too long for this agent: its command takes the prompt as one argument, which can be {limit} kB at most (this one is {size} kB). Shorten it, or point the agent to a file.": "Úkol je pro tohoto agenta příliš dlouhý: jeho příkaz bere prompt jako jeden argument a ten může mít nejvýš {limit} kB (tento má {size} kB). Zkraťte ho, nebo agenta odkažte na soubor.",
     "Installing ccc {version} failed (exit code {code}) — see update.log; ccc was not updated.": "Instalace ccc {version} selhala (návratový kód {code}) — viz update.log; ccc se neaktualizovalo.",
     "Installing ccc {version} did not finish — see update.log; ccc was not updated.": "Instalace ccc {version} nedoběhla — viz update.log; ccc se neaktualizovalo.",
     "⬆️ ccc update available: {version} (installed: {installed}).": "⬆️ Je dostupná aktualizace ccc: {version} (nainstalováno: {installed}).",

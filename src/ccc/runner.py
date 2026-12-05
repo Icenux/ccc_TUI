@@ -257,9 +257,13 @@ async def _execute_command(agent, project_path, session_id, prompt, resume, env)
     """One headless run of a command profile (ccc.backends)."""
     from ccc import backends
 
+    command = backends.run_command(agent, session_id, prompt, resume, project_path)
+    refused = backends.too_long(command)
+    if refused:
+        return RunResult(status=RunStatus.ERROR, error_text=refused, session_id=session_id)
     try:
         proc = await asyncio.create_subprocess_exec(
-            *backends.run_command(agent, session_id, prompt, resume, project_path),
+            *command,
             cwd=project_path, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=env,
         )
     except OSError as exc:

@@ -224,6 +224,24 @@ def test_execute_runs_the_command_profile(agent, tmp_path):
     assert result.status == RunStatus.ERROR
 
 
+def test_a_prompt_too_long_for_an_argument_is_refused_in_words(agent, tmp_path):
+    # Over the system's limit for one argument the command could not start at all ("Argument list too
+    # long"); a command profile has no other way to take its prompt, so the task is refused, and says why.
+    import asyncio
+    from ccc import backends
+
+    profiles.add_command("echo", run="echo got {prompt}")
+    assert backends.too_long(["echo", "x" * backends.MAX_ARGUMENT_BYTES]) is None
+    assert "129 kB" in backends.too_long(["echo", "x" * (backends.MAX_ARGUMENT_BYTES + 1)])
+    assert backends.too_long(["echo", "ž" * 70_000]) is not None  # bytes count, not characters
+    result = asyncio.run(runner.execute(str(tmp_path), "sid1", "x" * 200_000, False, profile="echo"))
+    assert result.status == RunStatus.ERROR and "too long for this agent" in result.error_text
+    assert "Argument list too long" not in result.error_text and result.session_id == "sid1"
+    # Just under the limit it still runs as before.
+    result = asyncio.run(runner.execute(str(tmp_path), "sid1", "x" * 120_000, False, profile="echo"))
+    assert result.status == RunStatus.SUCCESS and len(result.result_text) == 120_004
+
+
 # --- The default profile of new conversations ---
 
 def _project(tmp_path):

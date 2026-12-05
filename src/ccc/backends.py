@@ -14,8 +14,12 @@ from __future__ import annotations
 
 import shlex
 
+from ccc.i18n import _
 from ccc.models import RunStatus
 from ccc.profiles import Profile, fill
+
+# Linux gives a program no single argument longer than 128 KiB (MAX_ARG_STRLEN, its ending NUL counted).
+MAX_ARGUMENT_BYTES = 128 * 1024 - 1
 
 
 def _values(profile: Profile, session_id: str, project: str, prompt: str = "") -> dict[str, str]:
@@ -33,6 +37,21 @@ def _argv(template: str, values: dict[str, str]) -> list[str]:
 def run_command(profile: Profile, session_id: str, prompt: str, resume: bool, project: str) -> list[str]:
     template = (profile.resume if resume and profile.resume else profile.run)
     return _argv(template, _values(profile, session_id, project, prompt))
+
+
+def too_long(argv: list[str]) -> str | None:
+    """Why this command line can't be started — an argument (the prompt, in practice: a workflow step carrying
+    a plan and the findings so far) is longer than the system allows — in words for the user; None when it can.
+    Claude Code gets such a prompt on its standard input (runner.prompt_on_stdin). A command profile can't:
+    its contract is the command line with {prompt} in it, and nothing says the agent behind it reads a
+    prompt from its input — it would start with no task at all. Refused here instead of failing at exec
+    with "Argument list too long"."""
+    longest = max((len(arg.encode("utf-8", errors="replace")) for arg in argv), default=0)
+    if longest <= MAX_ARGUMENT_BYTES:
+        return None
+    return _("The task is too long for this agent: its command takes the prompt as one argument, "
+             "which can be {limit} kB at most (this one is {size} kB). Shorten it, or point the agent to a file.").format(
+                 limit=MAX_ARGUMENT_BYTES // 1024, size=longest // 1024 + 1)
 
 
 def interactive_command(profile: Profile, session_id: str, project: str) -> list[str]:

@@ -275,7 +275,7 @@ def test_the_app_sets_export_and_analytics_folders_only_inside_the_allowed_ones(
     endpoint = api.Api(storage)
 
     for key in ("export_folder", "archive_folder"):
-        error = _error(lambda: endpoint.change_settings({key: str(outside), "continue_text": "go on"}))
+        error = _error(lambda key=key: endpoint.change_settings({key: str(outside), "continue_text": "go on"}))
         assert isinstance(error, api_scope.FolderNotAllowed) and error.status == 403
         assert endpoint.settings()[key] == "" and endpoint.settings()["continue_text"] != "go on"  # nothing was written
         assert endpoint.change_settings({key: str(allowed / "out")})[key] == str(allowed / "out")

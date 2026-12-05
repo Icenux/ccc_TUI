@@ -17,16 +17,17 @@ def test_a_database_from_the_time_of_roles_still_works(tmp_path):
     assert api.add_device(reopened, "New")[0].name == "New"
 
 
-def test_a_pairing_code_made_while_roles_existed_still_redeems(storage):  # noqa: F811
+def test_a_pairing_code_holds_no_role(storage):  # noqa: F811
     code, _expires = pairing.new_code(storage)
     stored = storage.get_setting(pairing.CODE_KEY)
-    assert stored.count("|") == 1
+    assert stored.count("|") == 1  # the fingerprint and when it runs out
+    # A code with a role after it was good for five minutes while roles existed: none can be left to redeem.
     storage.set_setting(pairing.CODE_KEY, stored + "|operate")
-    assert pairing.redeem(storage, code, "Phone")[0].name == "Phone"
+    assert pairing.redeem(storage, code, "Phone") is None
 
 
 def test_every_device_reaches_settings_routines_and_the_terminal(server, storage):  # noqa: F811
     base, _token = server
     token = api.add_device(storage, "Phone")[1]
-    for path in ("settings", "routines", "audit"):
+    for path in ("settings", "routines", "devices"):
         assert _call(f"{base}/api/v1/{path}", token)[0] == 200

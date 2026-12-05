@@ -484,6 +484,12 @@ class QueueRuntime:
                     await self._wait_for_wake_or_poll(min(remaining, POLL_INTERVAL_SECONDS))
                     continue
 
+            if queue.delivery_mode == DeliveryMode.HEADLESS and folders.running_neighbour(self.storage, queue):
+                # It can't start now anyway (see below): don't ask the account's usage for it at every poll — when
+                # that question fails it is not cached, and each waiting conversation would ask every 5 s.
+                await self._wait_for_wake_or_poll(POLL_INTERVAL_SECONDS)
+                continue
+
             if queue.delivery_mode == DeliveryMode.HEADLESS or queue.delivery_mode.managed:
                 # Don't even start Claude while a limit window is used up —
                 # or above the reserve the user keeps for themselves.

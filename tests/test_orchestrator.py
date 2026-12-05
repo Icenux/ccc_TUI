@@ -1416,3 +1416,34 @@ async def test_a_session_of_another_conversation_is_refused_once_not_at_every_pa
             await runtime._maintain_managed_session(queue, force=True)
     assert len([r for r in caplog.records if "already belongs to another conversation" in r.message]) == 1
     assert storage.get_queue(queue.id).session_id == "s1"
+
+
+async def test_a_conversation_waiting_for_its_neighbour_does_not_ask_for_usage(storage, tmp_path, fast_poll, monkeypatch):
+    """Two conversations in one folder take turns; the one that waits must not ask the account's usage at every
+    poll (an answer that fails isn't cached: that would be a request every 5 s for each waiting conversation)."""
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    first = storage.create_queue("first", str(folder), "s1", launch_flags=[])
+    second = storage.create_queue("second", str(folder), "s2", launch_flags=[])
+    asked = []
+    monkeypatch.setattr("ccc.orchestrator.usage_of", lambda queue, force_refresh=False: asked.append(queue.name))
+    release = asyncio.Event()
+    ran = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None):
+        ran.append(prompt)
+        if prompt == "long":
+            await release.wait()
+        return RunResult(status=RunStatus.SUCCESS)
+
+    storage.add_queue_item(first.id, "long")
+    orch = Orchestrator(storage, run_fn=fake_run)
+    await orch.start_all()
+    assert await _until(lambda: ran == ["long"])
+    storage.add_queue_item(second.id, "waits")
+    await asyncio.sleep(0.3)  # many polls of the waiting conversation
+    assert ran == ["long"] and "second" not in asked
+    release.set()
+    assert await _until(lambda: ran == ["long", "waits"])
+    await orch.stop_all()
+    assert "second" in asked  # asked once it could really start

@@ -257,12 +257,7 @@ def running_version() -> str:
     return installed_version()
 
 
-def _latest() -> releases.Release | None:
-    """The newest release with the ccc artifact."""
-    return releases.parse_release(releases.fetch())
-
-
-def check(storage, repo: Path = PROJECT_DIR, latest=_latest) -> UpdateState:
+def check(storage, repo: Path = PROJECT_DIR, latest=releases.latest) -> UpdateState:
     """Ask GitHub for the latest release and compare with this ccc; the
     outcome is saved (an error as well — "can't look" is something to show)."""
     previous = load(storage)
@@ -471,7 +466,7 @@ def verify_artifact(artifact: Path, url: str, download=releases.download) -> str
     for listing in listings:
         listing.unlink(missing_ok=True)  # one left by an earlier update must not vouch for this artifact
     expected = None
-    for source, listing in zip(sources, listings):
+    for source, listing in zip(sources, listings, strict=True):
         try:
             download(source, listing)
             expected = releases.parse_checksums(listing.read_text(errors="replace"), name)
@@ -489,7 +484,7 @@ def verify_artifact(artifact: Path, url: str, download=releases.download) -> str
 
 
 def apply(storage, repo: Path = PROJECT_DIR, spawn=spawn_install, units=installed_units,
-          latest=_latest, download=releases.download) -> tuple[bool, str]:
+          latest=releases.latest, download=releases.download) -> tuple[bool, str]:
     """Move to the new release and restart. (True, message) once the install is on its way — whether it
     worked is known only when the installer ends (see _settle: load() tells); (False, why) when not —
     nothing is changed then."""

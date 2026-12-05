@@ -59,6 +59,8 @@ class CliBar(App):
         super().__init__()
         self.storage = Storage(db_path)
         self._target_shown: str | None = None
+        self._bridge = None  # the running clipboard bridge's stop event, and whose session it listens to
+        self._bridge_for: int | None = None
         self.register_theme(theme.THEME)
         self.theme = theme.NAME
 
@@ -74,9 +76,23 @@ class CliBar(App):
             self.set_interval(0.5, self.refresh_target)
             return
         # Copies made in Claude Code → your device's clipboard.
+        self.follow_bridge()
+        self.set_interval(REFRESH_SECONDS, self.follow_bridge)
+
+    def follow_bridge(self) -> None:
+        """The clipboard bridge listens to the conversation shown now. The bar
+        outlives the one it was started for — switching conversations only
+        respawns Claude's pane (cli_pane.open) — and a bridge left on the
+        first one copied nothing from the others, and kept reconnecting to
+        a session that was archived or ended."""
         current = cli_pane.find() if cli_pane.available() else None
-        if current is not None:
-            clipboard_bridge.start(current[1])
+        queue_id = current[1] if current is not None else None
+        if queue_id == self._bridge_for:
+            return
+        if self._bridge is not None:
+            self._bridge.set()
+        self._bridge_for = queue_id
+        self._bridge = clipboard_bridge.start(queue_id) if queue_id is not None else None
 
     def board_window(self) -> str | None:
         """This bar's window, when it's a board's (else None)."""

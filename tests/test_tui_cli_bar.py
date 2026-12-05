@@ -48,3 +48,29 @@ async def test_bar_follows_preset_changes(storage, monkeypatch):
         await app.refresh_presets()
         await pilot.pause()
         assert len(app.query(".bar-preset")) == 1
+
+
+def test_clipboard_bridge_follows_the_conversation_shown(storage, monkeypatch):
+    import threading
+
+    shown = {"pane": ("%1", 7)}
+    started = []
+
+    def start(queue_id):
+        started.append((queue_id, threading.Event()))
+        return started[-1][1]
+
+    monkeypatch.setattr(cli_bar.cli_pane, "available", lambda: True)
+    monkeypatch.setattr(cli_bar.cli_pane, "find", lambda: shown["pane"])
+    monkeypatch.setattr(cli_bar.clipboard_bridge, "start", start)
+    app = cli_bar.CliBar(storage.db_path)
+    app.follow_bridge()
+    app.follow_bridge()  # the same conversation: the bridge is left alone
+    assert [queue_id for queue_id, _stop in started] == [7]
+    shown["pane"] = ("%1", 9)  # another conversation in the same pane: cli_pane.open respawned it
+    app.follow_bridge()
+    assert [queue_id for queue_id, _stop in started] == [7, 9]
+    assert started[0][1].is_set() and not started[1][1].is_set()
+    shown["pane"] = None  # the pane closed: nothing to listen to
+    app.follow_bridge()
+    assert started[1][1].is_set() and len(started) == 2

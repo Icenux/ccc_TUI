@@ -63,7 +63,6 @@ GET  /api/v1/events                       Server-Sent Events: "changed" with wha
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -84,7 +83,7 @@ from ccc.api_notes import NoteEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
 from ccc.api_subagents import SubagentEndpoints
 from ccc import api_audit, api_scope
-from ccc.api_common import ApiError, account_of, flag_of, ids_of, int_of, iso, route, text_of
+from ccc.api_common import ApiError, account_of, fingerprint, flag_of, ids_of, int_of, iso, route, text_of
 from ccc.api_views import ViewEndpoints
 from ccc.heartbeat import daemon_alive
 from ccc.i18n import _
@@ -118,15 +117,11 @@ TRANSCRIPTS_KEPT = 12
 DECISIONS = ("allow", "always", "deny")
 
 
-def _digest(value: str) -> str:
-    return hashlib.sha256(value.encode()).hexdigest()
-
-
 def add_device(storage: Storage, name: str) -> tuple[Device, str]:
     """A device with a token of its own. Only the
     token's SHA-256 is kept, so this is the one time it can be shown."""
     value = secrets.token_urlsafe(32)
-    return storage.add_device(name.strip() or ORIGINAL_NAME, _digest(value)), value
+    return storage.add_device(name.strip() or ORIGINAL_NAME, fingerprint(value)), value
 
 
 def new_token(storage: Storage, name: str = ORIGINAL_NAME) -> str:
@@ -168,7 +163,7 @@ def client_ip(peer: str, forwarded_for: str) -> str:
 
 
 def authenticate(storage: Storage, given: str) -> Device | None:
-    return storage.device_by_token(_digest(given)) if given else None
+    return storage.device_by_token(fingerprint(given)) if given else None
 
 
 def token_valid(storage: Storage, given: str) -> bool:
@@ -428,8 +423,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             "flags": launch_options.describe_flags(q.launch_flags),
             "remote_control_url": q.remote_control_url,
             "queued": [
-                {"id": item.id, "text": item.prompt_text, "not_before": iso(item.not_before),
-                 "sending": item.status == ItemStatus.RUNNING}  # taken by ccc, waiting for Claude Code to be free
+                self._task(item, sending=item.status == ItemStatus.RUNNING)  # taken by ccc, waiting for Claude Code to be free
                 for item in self.storage.list_undelivered_items(q.id)
             ],
             "permissions": [self._permission(r) for r in permissions],
@@ -523,12 +517,14 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         return {
             "paused": queue.paused,
             "auto_continue": queue.auto_continue,
-            "tasks": [
-                {"id": item.id, "text": item.prompt_text, "not_before": iso(item.not_before),
-                 "by_routine": item.routine_id is not None}
-                for item in self.storage.list_pending_items(queue_id)
-            ],
+            "tasks": [self._task(item, by_routine=item.routine_id is not None)
+                      for item in self.storage.list_pending_items(queue_id)],
         }
+
+    @staticmethod
+    def _task(item, **more) -> dict:
+        """A task (a queued message) as every answer shows it, with what that answer adds."""
+        return {"id": item.id, "text": item.prompt_text, "not_before": iso(item.not_before), **more}
 
     def add_task(self, queue_id: int, body: dict) -> dict:
         """{"text", "when"}: when is empty (as soon as possible), HH:MM, YYYY-MM-DD HH:MM or "reset"."""
@@ -537,7 +533,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         if not text:
             raise ApiError(HTTPStatus.BAD_REQUEST, _("The task is empty."))
         item = self.storage.add_queue_item(queue_id, text, not_before=self._when(body, queue_id))
-        return {"id": item.id, "text": item.prompt_text, "not_before": iso(item.not_before)}
+        return self._task(item)
 
     def edit_task(self, item_id: int, body: dict) -> dict:
         """{"text"} and / or {"when"} of a task that hasn't started."""

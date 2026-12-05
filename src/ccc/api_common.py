@@ -3,6 +3,7 @@ ccc.api_views) share: the error they raise, reading a request, writing
 times, and a route of the route table."""
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import datetime
 from functools import cache
@@ -59,6 +60,11 @@ def account_of(value) -> str:
     if name and profiles.get(name) is None:
         raise ApiError(HTTPStatus.NOT_FOUND, _("No account '{name}'.").format(name=name))
     return name
+
+
+def fingerprint(secret: str) -> str:
+    """What ccc keeps of a token or a pairing code instead of the secret itself: its SHA-256."""
+    return hashlib.sha256(secret.encode()).hexdigest()
 
 
 def iso(value: datetime | None) -> str | None:

@@ -70,7 +70,7 @@ def test_the_token_from_before_devices_becomes_a_device(tmp_path):
     path = tmp_path / "old.db"
     Storage(path)
     with sqlite3.connect(path) as conn:
-        conn.execute("INSERT INTO settings (key, value) VALUES ('api_token_sha256', ?)", (api._digest("old-token"),))
+        conn.execute("INSERT INTO settings (key, value) VALUES ('api_token_sha256', ?)", (api.fingerprint("old-token"),))
     storage = Storage(path)
     assert api.token_valid(storage, "old-token")
     assert storage.get_setting("api_token_sha256") is None
@@ -1520,3 +1520,12 @@ def test_a_switch_left_out_or_null_is_its_default(storage, tmp_path):
     q = _queue(storage, tmp_path)
     made = api.Api(storage).create({"path": q.project_path, "interactive": False, "auto_continue": None, "name": "second"})
     assert made["auto_continue"] is True
+
+
+def test_a_pairing_setting_that_is_no_code_of_ours_is_just_a_wrong_code(storage):
+    from ccc import pairing
+    from ccc.api_common import fingerprint
+
+    storage.set_setting(pairing.CODE_KEY, f"{fingerprint('abc')}|not a time")
+    assert pairing.redeem(storage, "abc", "Phone") is None  # once a ValueError: a 500 from POST /pair
+    assert storage.list_devices() == []

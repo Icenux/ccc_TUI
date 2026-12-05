@@ -767,6 +767,14 @@ def test_status_carries_the_update(storage, monkeypatch):
     monkeypatch.setattr(updates, "refusal", lambda st, *a: "A task is running (shop)")
     update = api.Api(storage).status()["update"]
     assert update["version"] == "0.2.0" and update["commits"] == ["one", "two"] and update["notes"] == "one\ntwo" and "android" not in update and not update["can_apply"] and "shop" in update["reason"]
+    assert update["installing"] is None and update["install_error"] is None
+    updates.save(storage, updates.UpdateState(version="0.2.0", installed="0.1.0", installing="0.2.0",
+                                              installing_since=datetime.now().isoformat()))
+    assert api.Api(storage).status()["update"]["installing"] == "0.2.0"
+    updates.save(storage, updates.UpdateState(version="0.2.0", installed="0.1.0", installing="0.2.0",
+                                              installing_since=datetime.now().isoformat(), install_error="1"))
+    update = api.Api(storage).status()["update"]
+    assert update["installing"] is None and "exit code 1" in update["install_error"]
     storage.set_setting(updates.CHECK_KEY, "off")
     assert api.Api(storage).status()["update"] is None
 
@@ -942,7 +950,6 @@ def test_signing_out_keeps_the_device_as_read_only_history(storage):
     assert storage.revoke_device(phone.id, "app")
     assert not storage.revoke_device(phone.id, "computer")  # once: the first way stays
     assert not api.token_valid(storage, phone_token)
-    assert not storage.rename_device(phone.id, "Renamed")
     assert [d.name for d in storage.list_devices()] == ["Tablet"]
     history = {d.name: d for d in storage.list_devices(include_revoked=True)}
     assert history["Phone"].revoked_by == "app" and history["Phone"].revoked_at is not None

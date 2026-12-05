@@ -1603,12 +1603,6 @@ class Storage:
                          (datetime.now().isoformat(), ip, device_id))
             conn.commit()
 
-    def rename_device(self, device_id: int, name: str) -> bool:
-        with closing(self._connect()) as conn:
-            changed = conn.execute("UPDATE devices SET name = ? WHERE id = ? AND revoked_at IS NULL", (name, device_id)).rowcount
-            conn.commit()
-        return bool(changed)
-
     AUDIT_KEEP = 5000  # entries of known devices
     AUDIT_KEEP_STRANGERS = 1000  # entries without a device (wrong tokens, pairing): a scan must not push the rest out
 

@@ -800,3 +800,18 @@ def test_the_oldest_migration_survives_another_process_doing_it_first(tmp_path):
     assert "queues_old_migration" not in tables
     queue = Storage(path).get_queue(1)
     assert (queue.name, queue.session_id, queue.project_path) == ("old", "s1", "/tmp/projekty/a")
+
+
+def test_record_model_usage_saves_what_the_runner_reports(storage):
+    # One place for a task's run and a one-shot agent's (review, workflow step): partial figures are fine.
+    q = storage.create_queue("a", "/tmp/projekty/a", "s-1")
+    run_id = storage.insert_prompt_run(PromptRun(
+        id=0, queue_id=q.id, queue_item_id=None, prompt_text="hi", started_at=datetime.now(),
+        finished_at=datetime.now(), status=RunStatus.SUCCESS))
+    storage.record_model_usage(run_id, {
+        "claude-sonnet-5": {"input_tokens": 10, "output_tokens": 5, "cache_read_tokens": 100, "cache_creation_tokens": 1},
+        "claude-opus-5": {"input_tokens": 2},
+    })
+    assert _tokens_by_model(storage) == {"claude-sonnet-5": 116, "claude-opus-5": 2}
+    storage.record_model_usage(run_id, {})
+    assert storage.queue_token_total(q.id) == 118

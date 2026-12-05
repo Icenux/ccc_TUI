@@ -3,10 +3,10 @@
 #   ccc.tar.gz  ccc (the TUI, daemon and API) as a Python sdist, its version stamped
 #               from the tag;
 #   ccc_all.deb the system package (/usr/lib/ccc), built and tested here but NOT attached:
-#               the release key never leaves the maintainer's machine, so
-#               ccc-deb-sign-upload.sh X.Y.Z (~/Documents/CC/bin) downloads the "deb" artifact
-#               of this run, signs SHA256SUMS locally and attaches ccc_all.deb, SHA256SUMS and
-#               SHA256SUMS.asc together. The shared APT repository Icenux
+#               the release key never leaves the maintainer's machine, so the maintainer's
+#               ccc-deb-sign-upload.sh X.Y.Z (kept outside the repository) downloads the "deb"
+#               artifact of this run, signs SHA256SUMS locally and attaches ccc_all.deb,
+#               SHA256SUMS and SHA256SUMS.asc together. The shared APT repository Icenux
 #               (github.com/Icenux/icenux) takes the package from there.
 # A release made by hand with the tag is kept; an artifact already published is never replaced.
 name: Release

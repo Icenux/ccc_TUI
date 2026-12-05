@@ -171,6 +171,13 @@ def _made_by_ccc(text: str) -> bool:
     return text.startswith("---") and len(parts) == 3 and MARKER in parts[1].splitlines()
 
 
+def _write(path: Path, content: str) -> None:
+    """Written beside the note and moved over it: Obsidian (or a sync of the vault) never sees half a note."""
+    tmp = path.with_suffix(".md.tmp")
+    tmp.write_text(content, encoding="utf-8")
+    tmp.replace(path)
+
+
 def _write_if_changed(path: Path, content: str) -> bool:
     if path.exists():
         current = path.read_text(encoding="utf-8")
@@ -179,9 +186,7 @@ def _write_if_changed(path: Path, content: str) -> bool:
             return False
         if current == content:
             return False
-    tmp = path.with_suffix(".md.tmp")
-    tmp.write_text(content, encoding="utf-8")
-    tmp.replace(path)
+    _write(path, content)
     return True
 
 
@@ -189,9 +194,7 @@ def _write_new(path: Path, content: str) -> bool:
     """Archive notes are written once; an existing file is left as it is."""
     if path.exists():
         return False
-    tmp = path.with_suffix(".md.tmp")
-    tmp.write_text(content, encoding="utf-8")
-    tmp.replace(path)
+    _write(path, content)
     return True
 
 

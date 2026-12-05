@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from ccc.transcript import find_transcript_path
+from ccc.transcript import find_transcript_path, parse_timestamp
 
 AGENT_TOOLS = ("Agent", "Task")
 RUNNING, DONE, ERROR, STOPPED = "running", "done", "error", "stopped"
@@ -91,7 +91,7 @@ def _when(raw) -> datetime | None:
     if not isinstance(raw, str):
         return None
     try:
-        return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return parse_timestamp(raw)
     except ValueError:
         return None
 

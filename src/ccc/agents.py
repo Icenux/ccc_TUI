@@ -17,13 +17,12 @@ import json
 import logging
 import os
 import re
-import shutil
 import tempfile
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
-from ccc import profiles
+from ccc import profiles, trash
 from ccc.i18n import N_, _
 
 logger = logging.getLogger(__name__)
@@ -395,13 +394,8 @@ def delete_agent(agent: Agent) -> Path:
     path = agent.path
     if path.suffix != ".md" or path.parent.name != "agents":
         raise ValueError(_("{file} is not an agent file.").format(file=display_path_of(path)))
-    target_dir = trash_dir()
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    target = target_dir / f"{stamp}-{agent.scope}-{path.name}"
     try:
-        target_dir.mkdir(parents=True, exist_ok=True)
-        os.chmod(target_dir, 0o700)
-        shutil.move(os.fspath(path), os.fspath(target))
+        return trash.move_into(path, trash_dir(), f"{stamp}-{agent.scope}-{path.name}")
     except OSError as error:
         raise ValueError(_("Could not remove the agent: {error}").format(error=error.strerror or error)) from None
-    return target

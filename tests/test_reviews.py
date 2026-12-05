@@ -59,13 +59,25 @@ def test_parse_verdict(text, verdict, reason):
 
 def test_the_reviewer_can_only_read_and_isnt_saved():
     cmd = reviews.command("check it", "opus")
-    assert cmd[:3] == ["claude", "-p", "check it"]
+    assert cmd[:2] == ["claude", "-p"]
     assert "--no-session-persistence" in cmd
     assert cmd[cmd.index("--tools") + 1] == "Read,Grep,Glob"  # no Bash: it can't run anything
     assert cmd[cmd.index("--permission-mode") + 1] == "dontAsk"
     assert cmd[cmd.index("--setting-sources") + 1] == "user"  # none of the reviewed project's settings
-    assert cmd[-2:] == ["--model", "opus"]
+    assert cmd[-4:] == ["--model", "opus", "--", "check it"]
     assert "--model" not in reviews.command("check it", None)
+
+
+def test_a_prompt_starting_with_a_dash_isnt_read_as_an_option():
+    # Everything after "--" is the prompt, whatever it starts with (as runner.build_command does).
+    assert reviews.command("- check the list", None)[-2:] == ["--", "- check the list"]
+
+
+async def test_a_reviewer_that_never_answers_is_ended(tmp_path, monkeypatch):
+    monkeypatch.setattr(reviews, "command", lambda prompt, model: ["sleep", "60"])
+    monkeypatch.setattr(reviews, "EXECUTE_TIMEOUT_SECONDS", 0.2)
+    result = await reviews.execute(str(tmp_path), "check it", None)
+    assert result.status == RunStatus.ERROR and "timed out" in result.error_text
 
 
 def test_model_follows_the_setting_or_the_conversation(storage, queue):
@@ -337,14 +349,14 @@ async def test_one_failing_review_doesnt_stop_the_others(storage, queue, tmp_pat
     _task_run(storage, other)
     first = reviews.request(storage, queue.id)
     second = reviews.request(storage, other.id)
-    record = reviews._record_run
+    record = reviews.record_run
 
-    def failing_record(storage_, queue_, review, result, started):
-        if review.id == first.id:
+    def failing_record(storage_, queue_, label, result, started, review_id):
+        if review_id == first.id:
             raise RuntimeError("disk full")
-        record(storage_, queue_, review, result, started)
+        record(storage_, queue_, label, result, started, review_id=review_id)
 
-    monkeypatch.setattr(reviews, "_record_run", failing_record)
+    monkeypatch.setattr(reviews, "record_run", failing_record)
     done = await reviews.tick(storage, FakeReviewer("VERDICT: PASS — fine", "VERDICT: PASS — fine"),
                               usage_fn=_no_usage)
     assert {r.id: r.status for r in done} == {first.id: ReviewStatus.ERROR, second.id: ReviewStatus.DONE}
@@ -361,7 +373,7 @@ def test_reviews_a_stopped_daemon_left_running_wait_again(storage, queue):
 
 def test_a_prompt_too_long_for_one_argument_loses_its_middle_not_its_end():
     prompt = "start " + "ž" * 200_000 + "\nVERDICT: PASS — what you verified"
-    fitted = reviews.command(prompt, None)[2]
+    fitted = reviews.command(prompt, None)[-1]
     assert len(fitted.encode()) <= reviews.PROMPT_MAX_BYTES < 128 * 1024
     assert fitted.startswith("start ") and fitted.endswith("VERDICT: PASS — what you verified")
     assert "cut here" in fitted

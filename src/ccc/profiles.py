@@ -216,15 +216,6 @@ def config_dir(name: str | None) -> Path:
     return profile.config_dir if profile else default_config_dir()
 
 
-def all_config_dirs() -> list[Path]:
-    """Every directory conversations may live in: the default one first."""
-    dirs = [default_config_dir()]
-    for profile in list_profiles():
-        if profile.config_dir not in dirs:
-            dirs.append(profile.config_dir)
-    return dirs
-
-
 def _env_values(profile: Profile) -> dict[str, str]:
     """What a command profile's `env` templates are filled with."""
     return {"{url}": profile.url, "{key}": profile.key, "{model}": profile.model}
@@ -295,6 +286,11 @@ def validate_name(name: str) -> str:
     return name
 
 
+def _taken_folders(profiles: dict) -> set[Path]:
+    """The folders a new profile can't have: the other profiles' and the default one."""
+    return {Path(os.path.normpath(e["dir"])) for e in profiles.values()} | {Path(os.path.normpath(default_config_dir()))}
+
+
 def add(name: str, directory: str | None = None) -> Profile:
     """Create a profile. The directory defaults to ~/.claude-<name> and is
     created (0700) when missing; signing in is done by the user in it."""
@@ -306,7 +302,7 @@ def add(name: str, directory: str | None = None) -> Profile:
     if not path.is_absolute():
         raise ProfileError(_("The folder must be an absolute path."))
     path = Path(os.path.normpath(path))
-    taken = {Path(os.path.normpath(e["dir"])) for e in profiles.values()} | {Path(os.path.normpath(default_config_dir()))}
+    taken = _taken_folders(profiles)
     if path in taken:
         raise ProfileError(_("This folder already belongs to another profile (or is the default one)."))
     if path.exists() and not path.is_dir():
@@ -403,7 +399,7 @@ def found_folders() -> list[tuple[str, Path]]:
     except OSError:
         return []
     profiles = _read()
-    taken = {Path(os.path.normpath(e["dir"])) for e in profiles.values()} | {Path(os.path.normpath(default_config_dir()))}
+    taken = _taken_folders(profiles)
     found = []
     for folder in candidates:
         if Path(os.path.normpath(folder)) in taken or not any((folder / m).exists() for m in _CONFIG_MARKERS):

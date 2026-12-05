@@ -37,6 +37,7 @@ def test_command_gives_claude_no_tools_and_no_saved_session():
     cmd = w.command("hello")
     assert cmd[cmd.index("--tools") + 1] == "" and "--no-session-persistence" in cmd
     assert cmd[cmd.index("--permission-mode") + 1] == "dontAsk"
+    assert w.command("- a job")[-2:] == ["--", "- a job"]  # never read as an option
 
 
 @pytest.mark.parametrize("raw, expected", [

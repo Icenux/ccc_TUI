@@ -98,11 +98,21 @@ def start(storage, queue_id: int, goal: str, check_command: str = "", max_rounds
         raise ValueError(_("A goal is already running in this conversation."))
     if reviews.active(storage, queue_id) is not None:
         raise ValueError(_("A review of this conversation is already waiting or running."))
+    _no_workflow(storage, queue_id)
     rounds = max(1, min(int(max_rounds), MAX_ROUNDS))
     created = storage.add_goal(queue_id, goal, check_command.strip(), rounds, storage.last_run_id(queue_id))
     item = storage.add_queue_item(queue_id, first_prompt(created))
     storage.update_goal(created.id, item_id=item.id)
     return storage.get_goal(created.id)
+
+
+def _no_workflow(storage, queue_id: int) -> None:
+    """ValueError when a workflow runs in the conversation: it and a goal
+    (or a review loop) would each put their tasks into the same queue."""
+    from ccc import workflows  # it imports this module
+
+    if workflows.active(storage, queue_id) is not None:
+        raise ValueError(_("A workflow is already running in this conversation."))
 
 
 def stop(storage, queue_id: int) -> bool:
@@ -215,6 +225,9 @@ async def advance(storage, goal: Goal, notifier=None, check_fn=run_check) -> Goa
                 error=queue.last_error or "?"), notifier)
         if item.status != ItemStatus.DONE or not await asyncio.to_thread(reviews.ready, storage, queue):
             return goal
+        goal = storage.get_goal(goal.id)
+        if goal.status != GoalStatus.RUNNING:
+            return goal  # stopped while its session was asked whether it's idle
         storage.update_goal(goal.id, phase=GoalPhase.CHECKING)
         goal = storage.get_goal(goal.id)
 
@@ -222,6 +235,10 @@ async def advance(storage, goal: Goal, notifier=None, check_fn=run_check) -> Goa
         # ccc runs the command only where Claude may run commands anyway.
         if goal.check_command and gitops.claude_can_run_commands(queue):
             passed, output = await asyncio.to_thread(check_fn, goal.check_command, queue.project_path)
+            goal = storage.get_goal(goal.id)
+            if goal.status != GoalStatus.RUNNING:
+                # Stopped while the check ran (it takes minutes): no next round, no review.
+                return goal
             if not passed:
                 return _next_round(storage, goal, _("The check `{command}` failed:\n{output}").format(
                     command=goal.check_command, output=output), notifier=notifier)

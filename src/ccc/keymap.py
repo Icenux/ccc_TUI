@@ -326,10 +326,6 @@ def current(storage) -> dict[str, str]:
     return effective(load(storage))
 
 
-def key_of(storage, action_id: str) -> str:
-    return current(storage)[action_id]
-
-
 def problems(action_id: str, key: str, keys: dict[str, str]) -> list[str]:
     """Why `key` can't be `action_id`'s key, the other keys being `keys`
     (translated sentences; empty = it's free)."""

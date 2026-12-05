@@ -3,7 +3,6 @@ import subprocess
 import sys
 
 import pytest
-from textual.app import App
 from textual.widgets import Input, TextArea
 
 from ccc import external_editor

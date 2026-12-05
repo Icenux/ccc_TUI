@@ -85,6 +85,15 @@ def _count(text: str, unit_max: int) -> int:
     return n
 
 
+def _weekly(value: str) -> tuple[int, int, int]:
+    """(day, hour, minute) of "monday 08:00"; ValueError with a message for the user."""
+    day_text, _sep, time_text = value.partition(" ")
+    day = _DAYS.get(day_text.strip().lower())
+    if day is None:
+        raise ValueError(_("“{text}” isn't a day — write e.g. monday 08:00.").format(text=day_text))
+    return (day, *_time(time_text or "09:00"))
+
+
 def to_cron(kind: str, value: str) -> str:
     """The cron pattern of a schedule; ValueError with a message for the user."""
     value = value.strip()
@@ -98,11 +107,7 @@ def to_cron(kind: str, value: str) -> str:
         hour, minute = _time(value or "09:00")
         return f"{minute} {hour} * * {'*' if kind == DAILY else '1-5'}"
     if kind == WEEKLY:
-        day_text, _sep, time_text = value.partition(" ")
-        day = _DAYS.get(day_text.strip().lower())
-        if day is None:
-            raise ValueError(_("“{text}” isn't a day — write e.g. monday 08:00.").format(text=day_text))
-        hour, minute = _time(time_text or "09:00")
+        day, hour, minute = _weekly(value)
         return f"{minute} {hour} * * {day}"
     if kind == CRON:
         Cron.parse(value)
@@ -122,10 +127,8 @@ def describe(kind: str, value: str) -> str:
         text = _("every day at {time}") if kind == DAILY else _("Mon–Fri at {time}")
         return text.format(time=f"{hour:02d}:{minute:02d}")
     if kind == WEEKLY:
-        day_text, _sep, time_text = value.partition(" ")
-        hour, minute = _time(time_text or "09:00")
-        return _("{days} at {time}").format(days=_(_WEEKDAY_LABELS[_DAYS[day_text.lower()]]),
-                                            time=f"{hour:02d}:{minute:02d}")
+        day, hour, minute = _weekly(value)
+        return _("{days} at {time}").format(days=_(_WEEKDAY_LABELS[day]), time=f"{hour:02d}:{minute:02d}")
     return f"cron {value}"
 
 
@@ -136,26 +139,29 @@ def next_run(cron: str, after: datetime) -> datetime | None:
 def add(storage, queue_id: int, name: str, prompt_text: str, kind: str, value: str,
         target: RoutineTarget = RoutineTarget.SAME, now: datetime | None = None) -> Routine:
     """Create a routine (ValueError for a schedule or text that won't do)."""
+    # (An empty prompt is refused first, by _fields.)
+    if prompt_text.strip() and storage.find_queue(queue_id) is None:
+        raise ValueError(_("That conversation doesn't exist."))
+    fields = _fields(name, prompt_text, kind, value, now)
+    return storage.add_routine(queue_id, fields["name"], fields["prompt_text"], kind, fields["schedule_value"],
+                               fields["cron"], target, fields["next_run_at"])
+
+
+def _fields(name: str, prompt_text: str, kind: str, value: str, now: datetime | None) -> dict:
+    """What add() and update() store of what was typed: the texts trimmed,
+    a name from the prompt's first line when none was given, the schedule
+    as a cron pattern and its next time. ValueError as they raise it."""
     if not prompt_text.strip():
         raise ValueError(_("The routine needs a prompt."))
-    if storage.find_queue(queue_id) is None:
-        raise ValueError(_("That conversation doesn't exist."))
     cron = to_cron(kind, value)
-    name = name.strip() or prompt_text.strip().splitlines()[0][:40]
-    return storage.add_routine(queue_id, name, prompt_text.strip(), kind, value.strip(), cron, target,
-                               next_run(cron, now or datetime.now()))
+    return {"name": name.strip() or prompt_text.strip().splitlines()[0][:40], "prompt_text": prompt_text.strip(),
+            "schedule_value": value.strip(), "cron": cron, "next_run_at": next_run(cron, now or datetime.now())}
 
 
 def update(storage, routine_id: int, *, queue_id: int, name: str, prompt_text: str, kind: str, value: str,
            target: RoutineTarget, now: datetime | None = None) -> None:
-    if not prompt_text.strip():
-        raise ValueError(_("The routine needs a prompt."))
-    cron = to_cron(kind, value)
-    storage.update_routine(
-        routine_id, queue_id=queue_id, name=name.strip() or prompt_text.strip().splitlines()[0][:40],
-        prompt_text=prompt_text.strip(), schedule_kind=kind, schedule_value=value.strip(), cron=cron,
-        target=target, next_run_at=next_run(cron, now or datetime.now()),
-    )
+    storage.update_routine(routine_id, queue_id=queue_id, schedule_kind=kind, target=target,
+                           **_fields(name, prompt_text, kind, value, now))
 
 
 def set_enabled(storage, routine_id: int, enabled: bool, now: datetime | None = None) -> None:

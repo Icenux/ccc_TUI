@@ -7,7 +7,7 @@ from __future__ import annotations
 import argparse
 import time
 
-from ccc import workflows
+from ccc import loops_cli, workflows
 from ccc.i18n import _
 from ccc.models import WorkflowStatus
 from ccc.routines_cli import conversation_id
@@ -56,7 +56,9 @@ def _line(run) -> str:
 
 def wait(storage, run_id: int, sleep=time.sleep) -> int:
     told = False
-    while True:
+
+    def ended() -> int | None:
+        nonlocal told
         run = storage.get_workflow_run(run_id)
         if run.status in workflows.FINISHED:
             print(_line(run))
@@ -67,73 +69,67 @@ def wait(storage, run_id: int, sleep=time.sleep) -> int:
             print(_("Waits for your answer: ccc workflow approve|reject {conversation}").format(
                 conversation=run.queue_id))
             told = True
-        sleep(WAIT_POLL_SECONDS)
+        return None
+
+    return loops_cli.wait_for(ended, sleep, WAIT_POLL_SECONDS)
 
 
-def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int:
+@loops_cli.command_runner
+def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
     command = args.workflow_command
-    try:
-        if command == "templates":
-            for name, definition in workflows.templates(storage).items():
-                built_in = "" if name not in workflows.BUILT_IN else "  " + _("(built-in)")
-                print(f"{name}{built_in} — {workflows.title(name, definition)}")
-                print(f"    {workflows.describe(workflows.validate(definition))}")
-            return 0
-        if command == "import":
-            data, definition = workflows.read_template(args.path)
-            print(workflows.describe(definition))
-            print(workflows.details(definition))
-            if not args.yes:
-                print(_("Not saved. A template tells the agents what to do (and a check command runs in the project) "
-                        "— read the above; save it with --yes."))
-                return 1
-            name = workflows.import_template(storage, args.path, args.name, data, replace=args.replace)
-            print(_("Template “{name}” saved.").format(name=name))
-            return 0
-        if command == "export":
-            print(_("Exported to {path}").format(path=workflows.export_template(storage, args.template, args.folder)))
-            return 0
-        if command == "delete":
-            if args.template in workflows.BUILT_IN or args.template not in storage.workflow_templates():
-                raise ValueError(_("No template of yours called “{name}”.").format(name=args.template))
-            storage.delete_workflow_template(args.template)
-            print(_("Template “{name}” deleted.").format(name=args.template))
-            return 0
-        if command == "start":
-            started = workflows.start(storage, conversation_id(storage, args.conversation), args.template, args.task,
-                                      args.check, args.rounds)
-            print(_("Workflow {id} started — the daemon runs its steps.").format(id=started.id))
-            return wait(storage, started.id, sleep) if args.wait else 0
-        if command == "list":
-            queue_id = conversation_id(storage, args.conversation, include_archived=True) if args.conversation else None
-            items = storage.list_workflow_runs(queue_id)
-            for item in items:
-                print(_line(item))
-            if not items:
-                print(_("No workflows yet."))
-            return 0
-        if command == "show":
-            found = storage.find_workflow_run(args.run)
-            if found is None:
-                raise ValueError(_("No workflow run {id}.").format(id=args.run))
-            print(_line(found))
-            print(workflows.describe(found.template))
-            for event in storage.workflow_events(found.id):
-                print(f"\n## {workflows.KIND_LABELS.get(event.kind, event.kind)} · {event.name} "
-                      f"(round {event.round}) {event.verdict or event.status}")
-                if event.output:
-                    print(event.output)
-            return 0
-        queue_id = conversation_id(storage, args.conversation, include_archived=True)
-        if command in ("approve", "reject"):
-            if not workflows.answer_gate(storage, queue_id, command == "approve", args.note):
-                raise ValueError(_("No workflow waits for an answer there."))
-            print(_("Approved — the workflow goes on.") if command == "approve" else _("Rejected — the workflow stops."))
-            return 0
-        if command == "stop":
-            print(_("Workflow stopped.") if workflows.stop(storage, queue_id) else _("No workflow runs there."))
-            return 0
-    except ValueError as error:
-        print(error)
-        return 1
-    return 2
+    if command == "templates":
+        for name, definition in workflows.templates(storage).items():
+            built_in = "" if name not in workflows.BUILT_IN else "  " + _("(built-in)")
+            print(f"{name}{built_in} — {workflows.title(name, definition)}")
+            print(f"    {workflows.describe(workflows.validate(definition))}")
+        return 0
+    if command == "import":
+        data, definition = workflows.read_template(args.path)
+        print(workflows.describe(definition))
+        print(workflows.details(definition))
+        if not args.yes:
+            print(_("Not saved. A template tells the agents what to do (and a check command runs in the project) "
+                    "— read the above; save it with --yes."))
+            return 1
+        name = workflows.import_template(storage, args.path, args.name, data, replace=args.replace)
+        print(_("Template “{name}” saved.").format(name=name))
+        return 0
+    if command == "export":
+        print(_("Exported to {path}").format(path=workflows.export_template(storage, args.template, args.folder)))
+        return 0
+    if command == "delete":
+        if args.template in workflows.BUILT_IN or args.template not in storage.workflow_templates():
+            raise ValueError(_("No template of yours called “{name}”.").format(name=args.template))
+        storage.delete_workflow_template(args.template)
+        print(_("Template “{name}” deleted.").format(name=args.template))
+        return 0
+    if command == "start":
+        started = workflows.start(storage, conversation_id(storage, args.conversation), args.template, args.task,
+                                  args.check, args.rounds)
+        print(_("Workflow {id} started — the daemon runs its steps.").format(id=started.id))
+        return wait(storage, started.id, sleep) if args.wait else 0
+    if command == "list":
+        return loops_cli.print_list(storage, args.conversation, storage.list_workflow_runs, _line,
+                                    _("No workflows yet."))
+    if command == "show":
+        found = storage.find_workflow_run(args.run)
+        if found is None:
+            raise ValueError(_("No workflow run {id}.").format(id=args.run))
+        print(_line(found))
+        print(workflows.describe(found.template))
+        for event in storage.workflow_events(found.id):
+            print(f"\n## {workflows.KIND_LABELS.get(event.kind, event.kind)} · {event.name} "
+                  f"(round {event.round}) {event.verdict or event.status}")
+            if event.output:
+                print(event.output)
+        return 0
+    queue_id = conversation_id(storage, args.conversation, include_archived=True)
+    if command in ("approve", "reject"):
+        if not workflows.answer_gate(storage, queue_id, command == "approve", args.note):
+            raise ValueError(_("No workflow waits for an answer there."))
+        print(_("Approved — the workflow goes on.") if command == "approve" else _("Rejected — the workflow stops."))
+        return 0
+    if command == "stop":
+        print(_("Workflow stopped.") if workflows.stop(storage, queue_id) else _("No workflow runs there."))
+        return 0
+    return None

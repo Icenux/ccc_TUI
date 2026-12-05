@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 from textual.app import App
-from textual.widgets import Button, DataTable, Input, OptionList
+from textual.widgets import DataTable, Input, OptionList
 
 from ccc import groups
 from ccc.models import Queue, QueueStatus

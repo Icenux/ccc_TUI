@@ -207,12 +207,13 @@ def test_branch_and_remote_names_with_dots_and_tool_notes_are_allowed(repo):
     for key, value in (("branch.release-1.2.merge", "refs/heads/release-1.2"), ("branch.release-1.2.remote", "origin"),
                        ("remote.up.stream.url", "https://git.example.ts.net/nekdo/proj.git"),
                        ("remote.origin.gh-resolved", "base"), ("branch.main.gh-merge-base", "main"),
-                       ("branch.main.vscode-merge-base", "origin/main")):
+                       ("branch.main.vscode-merge-base", "origin/main"),
+                       ("core.sparseCheckout", "false"), ("core.sparseCheckoutCone", "false")):
         _git(repo, "config", key, value)
     assert gitops.snapshot(str(repo)).blocked is None
     # Still fail-closed: a key that runs a program hides behind no name.
     for key in ("remote.origin.uploadpack", "branch.main.url.x.insteadof", "filter.remote.x.url.clean",
-                "submodule.x.url", "remote.origin.vcs"):
+                "submodule.x.url", "remote.origin.vcs", "remote.origin.promisor", "core.sparsecheckoutx"):
         assert gitops._config_problem(f"{key}\nvalue\x00") is not None, key
 
 

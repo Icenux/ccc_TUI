@@ -7,7 +7,7 @@ from __future__ import annotations
 import argparse
 import time
 
-from ccc import reviews
+from ccc import loops_cli, reviews
 from ccc.i18n import _
 from ccc.models import ReviewStatus, Verdict
 from ccc.routines_cli import conversation_id
@@ -45,50 +45,43 @@ def _line(review) -> str:
 
 def wait(storage, review_id: int, sleep=time.sleep) -> int:
     """Follow a review (and its later rounds) to the end; the exit code."""
-    while True:
+    def ended() -> int | None:
         review = storage.get_review(review_id)
         loop = [r for r in storage.list_reviews(review.queue_id) if (r.loop_id or r.id) == (review.loop_id or review.id)]
-        if not any(r.status in reviews.ACTIVE for r in loop):
-            last = loop[0]  # newest round
-            print(_line(last))
-            if last.status == ReviewStatus.NOTHING:
-                return 0
-            if last.status == ReviewStatus.DONE and last.verdict is not None:
-                return EXIT_CODES[last.verdict]
-            return 1
-        sleep(WAIT_POLL_SECONDS)
-
-
-def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int:
-    command = args.review_command
-    try:
-        if command == "start":
-            review = reviews.request(storage, conversation_id(storage, args.conversation), args.instructions,
-                                     args.until_pass, args.rounds)
-            print(_("Review {id} asked for — the daemon runs it as soon as the conversation is idle.").format(
-                id=review.id))
-            return wait(storage, review.id, sleep) if args.wait else 0
-        if command == "list":
-            queue_id = conversation_id(storage, args.conversation, include_archived=True) if args.conversation else None
-            items = storage.list_reviews(queue_id)
-            for review in items:
-                print(_line(review))
-            if not items:
-                print(_("No reviews yet."))
+        if any(r.status in reviews.ACTIVE for r in loop):
+            return None
+        last = loop[0]  # newest round
+        print(_line(last))
+        if last.status == ReviewStatus.NOTHING:
             return 0
-        if command == "show":
-            review = storage.find_review(args.review)
-            if review is None:
-                raise ValueError(_("No review {id}.").format(id=args.review))
-            print(_line(review))
-            print()
-            print(review.report or review.error or "")
-            return 0
-        if command == "stop":
-            n = reviews.stop(storage, conversation_id(storage, args.conversation, include_archived=True))
-            print(_("Stopped: {n}").format(n=n))
-            return 0
-    except ValueError as error:
-        print(error)
+        if last.status == ReviewStatus.DONE and last.verdict is not None:
+            return EXIT_CODES[last.verdict]
         return 1
-    return 2
+
+    return loops_cli.wait_for(ended, sleep, WAIT_POLL_SECONDS)
+
+
+@loops_cli.command_runner
+def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
+    command = args.review_command
+    if command == "start":
+        review = reviews.request(storage, conversation_id(storage, args.conversation), args.instructions,
+                                 args.until_pass, args.rounds)
+        print(_("Review {id} asked for — the daemon runs it as soon as the conversation is idle.").format(
+            id=review.id))
+        return wait(storage, review.id, sleep) if args.wait else 0
+    if command == "list":
+        return loops_cli.print_list(storage, args.conversation, storage.list_reviews, _line, _("No reviews yet."))
+    if command == "show":
+        review = storage.find_review(args.review)
+        if review is None:
+            raise ValueError(_("No review {id}.").format(id=args.review))
+        print(_line(review))
+        print()
+        print(review.report or review.error or "")
+        return 0
+    if command == "stop":
+        n = reviews.stop(storage, conversation_id(storage, args.conversation, include_archived=True))
+        print(_("Stopped: {n}").format(n=n))
+        return 0
+    return None

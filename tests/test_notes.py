@@ -141,3 +141,41 @@ def test_a_note_cannot_be_put_inside_another_note(world):
     make(world, "a.md", "x\n")
     assert error_of(world, "POST", "/notes", body={"path": "a.md/b.md", "content": "y\n"}).status == 400
     assert (world.root / "a.md").read_text() == "x\n"
+
+
+def test_two_writers_at_once_never_overwrite_each_other(world, monkeypatch):
+    """Both checked "no such note yet" / "still my version" before either wrote: the second is refused."""
+    import threading
+
+    root = world.root
+    root.mkdir(parents=True, exist_ok=True)
+
+    # Creating: the note appears between the check and the write.
+    monkeypatch.setattr(notes.Path, "exists", lambda self: False)
+    notes.create_note(root, "a.md", "first")
+    with pytest.raises(notes.NoteError) as raised:
+        notes.create_note(root, "a.md", "second")
+    monkeypatch.undo()
+    assert raised.value.kind == notes.EXISTS and (root / "a.md").read_text() == "first"
+    assert os.listdir(root) == ["a.md"]  # no scratch file left
+
+    # Changing: many writers with the same version — exactly one wins.
+    version = notes.read_note(root, "a.md")["version"]
+    results = []
+    start = threading.Barrier(8)
+
+    def change(n):
+        start.wait()
+        try:
+            notes.update_note(root, "a.md", f"writer {n} " * (n + 1), version)
+            results.append("written")
+        except notes.NoteError as error:
+            results.append(error.kind)
+
+    threads = [threading.Thread(target=change, args=(n,)) for n in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(results) == [notes.CONFLICT] * 7 + ["written"]
+    assert os.listdir(root) == ["a.md"]

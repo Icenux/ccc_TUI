@@ -79,6 +79,27 @@ def test_changes_are_not_read_where_claude_may_not_run_commands(storage, repo):
     assert gitops.changed_files(str(repo.parent)) is None  # not a git folder
 
 
+def test_changes_check_the_folder_and_its_git_config_once(storage, repo, monkeypatch):
+    # The status and the file list each checked the work tree and its config: twice the git processes.
+    checked = []
+    safe = gitops._safe_work_tree
+    monkeypatch.setattr(gitops, "_safe_work_tree", lambda cwd: checked.append(cwd) or safe(cwd))
+    queue = storage.create_queue("repo", str(repo), "s1")
+    (repo / "a.txt").write_text("one\nthree\n")
+    changes = overview.changes_of(queue)
+    assert checked == [str(repo)]
+    assert [f["path"] for f in changes["files"]] == ["a.txt"] and changes["added"] == 1
+    status, files = gitops.work_overview(str(repo))
+    assert status == gitops.work_status(str(repo)) and files == gitops.changed_files(str(repo))
+    assert gitops.work_overview(str(repo.parent)) is None  # not a git folder
+
+
+def test_changes_are_not_read_where_the_git_config_is_unsafe(storage, repo):
+    _git(repo, "config", "core.fsmonitor", "touch pwned")
+    queue = storage.create_queue("repo", str(repo), "s1")
+    assert gitops.work_overview(str(repo)) is None and overview.changes_of(queue) is None
+
+
 def test_usage_sums_tokens_per_day_for_this_conversation_only(storage, tmp_path):
     queue = storage.create_queue("a", str(tmp_path), "s1")
     other = storage.create_queue("b", str(tmp_path), "s2")

@@ -560,6 +560,11 @@ class Storage:
         routine_id: int | None = None,
         profile: str = "",
     ) -> Queue:
+        if delivery_mode == DeliveryMode.LIVE_TERMINAL and launch_flags is None:
+            # No flags at all (NULL) reads as a legacy conversation that runs with every permission skipped
+            # (gitops.claude_can_run_commands). A live session's permission mode is not known to ccc: it is
+            # never that, whoever creates it and however (see _migrate_live_session_flags for older rows).
+            launch_flags = []
         now = datetime.now().isoformat()
         with closing(self._connect()) as conn:
             cur = conn.execute(

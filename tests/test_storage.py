@@ -744,7 +744,10 @@ def test_a_live_session_attached_before_flags_were_recorded_is_not_a_bypass_conv
     live = storage.create_queue("live", "/tmp/projekty/a", "s-live", delivery_mode=DeliveryMode.LIVE_TERMINAL)
     legacy = storage.create_queue("legacy", "/tmp/projekty/b", "s-legacy")
     plan = storage.create_queue("plan", "/tmp/projekty/c", "s-plan", launch_flags=["--permission-mode", "plan"])
-    assert storage.get_queue(live.id).launch_flags is None  # as an older ccc left it
+    assert storage.get_queue(live.id).launch_flags == []  # what create_queue writes now
+    with _sqlite3.connect(path) as raw:  # as an older ccc left it
+        raw.execute("UPDATE queues SET launch_flags = NULL WHERE id = ?", (live.id,))
+    assert storage.get_queue(live.id).launch_flags is None
     assert gitops.claude_can_run_commands(storage.get_queue(live.id))  # the trouble
 
     storage = Storage(path)

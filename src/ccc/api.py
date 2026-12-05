@@ -111,6 +111,10 @@ EVENTS_KEEPALIVE_SECONDS = 15.0
 EVENTS_TOUCH_SECONDS = 30.0  # while the connection is open the device is "seen" this often
 # A conversation without a transcript yet: look for it again after this.
 TRANSCRIPT_LOOKUP_SECONDS = 10.0
+# The parsed transcripts kept in memory: the conversations read last. An older one is read again from its
+# file when it is opened (the events carry the tools' whole inputs — every conversation ever opened would
+# stay in memory for as long as the API runs).
+TRANSCRIPTS_KEPT = 12
 DECISIONS = ("allow", "always", "deny")
 
 
@@ -948,18 +952,29 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         for request in self.storage.pending_permission_requests_all():  # oldest first
             waiting[request.queue_id] = (waiting.get(request.queue_id, (0, 0))[0] + 1, request.id)
         own = self.storage.conversation_groups()
+        latest_goals = self.storage.latest_goals()
         result = {}
-        for q in self.storage.list_queues():
-            transcript = self._transcript(q.session_id)
+        queues = self.storage.list_queues()
+        for q in queues:
+            # An archived conversation gets no new transcript: no search through every project for it.
+            transcript = self._transcript(q.session_id, look_up=not q.archived)
             try:
                 size = transcript.path.stat().st_size if transcript.path else 0
             except OSError:
                 size = 0
+            # Its tasks as shown (which, their text, time and order; the one being sent), not only how many:
+            # a task edited, moved or rescheduled on the computer is a change too.
+            tasks = tuple((item.id, hash(item.prompt_text), item.not_before, item.status.value)
+                          for item in self.storage.list_undelivered_items(q.id))
+            goal = latest_goals.get(q.id)
             result[q.id] = (
                 q.name, q.status.value, q.archived, q.paused, q.last_error, own.get(q.id),
-                self.storage.count_pending_items(q.id), waiting.get(q.id), q.id in unseen, size, q.live_busy,
+                tasks, waiting.get(q.id), q.id in unseen, size, q.live_busy,
                 q.context_percent, q.context_tokens, q.context_window, q.context_model,
+                q.auto_continue, q.next_retry_at,
+                (goal.id, goal.status.value, goal.phase, goal.round) if goals.shown(goal) else None,
             )
+        self._forget_transcripts({q.session_id for q in queues})
         # Not a conversation: a new ccc version (updates) — told to the app as "update".
         state = updates.load(self.storage)
         result[UPDATE_KEY] = (state.version,) if state.available else ()
@@ -982,14 +997,18 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             raise ApiError(HTTPStatus.NOT_FOUND, _("No such conversation."))
         return queue
 
-    def _transcript(self, session_id: str) -> _Transcript:
+    def _transcript(self, session_id: str, look_up: bool = True) -> _Transcript:
         with self._lock:
             cached = self._transcripts.setdefault(session_id, _Transcript())
             now = time.monotonic()
-            if cached.path is None and now - cached.looked_up >= TRANSCRIPT_LOOKUP_SECONDS:
-                cached.looked_up = now
-                cached.path = find_transcript_path(session_id)
-            return cached
+            due = look_up and cached.path is None and now - cached.looked_up >= TRANSCRIPT_LOOKUP_SECONDS
+            if due:
+                cached.looked_up = now  # so that nobody else looks meanwhile
+        if due:
+            # Outside the lock: the search goes through every project's folder, and the lock is what every
+            # conversation's messages wait for.
+            cached.path = find_transcript_path(session_id)
+        return cached
 
     def _events(self, session_id: str) -> list[TranscriptEvent]:
         cached = self._transcript(session_id)
@@ -1001,7 +1020,20 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             except OSError:
                 return list(cached.events)
             cached.events.extend(events)
-            return list(cached.events)
+            result = list(cached.events)
+            # The one just read is the newest; of the others only TRANSCRIPTS_KEPT keep their events.
+            if session_id in self._transcripts:
+                self._transcripts[session_id] = self._transcripts.pop(session_id)
+            read = [t for t in self._transcripts.values() if t.offset]
+            for old in read[:-TRANSCRIPTS_KEPT]:
+                old.events, old.offset = [], 0
+            return result
+
+    def _forget_transcripts(self, sessions: set[str]) -> None:
+        """Drop what is cached of the conversations that are gone (deleted here or in the TUI)."""
+        with self._lock:
+            for session_id in set(self._transcripts) - sessions:
+                del self._transcripts[session_id]
 
 
 class _Handler(BaseHTTPRequestHandler):

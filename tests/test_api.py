@@ -1448,3 +1448,58 @@ def test_endpoints_nothing_called_are_gone(storage, method, path):
     with pytest.raises(api.ApiError) as error:
         api.Api(storage).route(method, "/api/v1" + path, {}, {"name": "x"})
     assert error.value.status == 404
+
+
+def test_what_the_list_shows_of_a_task_a_switch_or_a_goal_is_a_change(storage, tmp_path, projects):
+    from ccc import goals
+
+    q = _queue(storage, tmp_path)
+    first = storage.add_queue_item(q.id, "one")
+    second = storage.add_queue_item(q.id, "two")
+    server = api.Api(storage)
+
+    def changed(act) -> bool:
+        before = server.snapshot()
+        assert server.changes(before, server.snapshot()) is None
+        act()
+        return server.changes(before, server.snapshot()) == {"conversations": [q.id], "removed": []}
+
+    # The count of tasks stays the same in all of these.
+    assert changed(lambda: storage.update_item_text(first.id, "one, reworded"))
+    assert changed(lambda: storage.move_item(second.id, -1))
+    assert changed(lambda: storage.update_item_schedule(first.id, datetime(2030, 1, 1, 8, 0)))
+    assert changed(lambda: storage.set_queue_auto_continue(q.id, not storage.get_queue(q.id).auto_continue))
+    goal = goals.start(storage, q.id, "tokens expire", max_rounds=5)
+    assert changed(lambda: storage.update_goal(goal.id, round=2))
+
+
+def test_only_the_transcripts_read_last_stay_in_memory(storage, tmp_path, projects, monkeypatch):
+    monkeypatch.setattr(api, "TRANSCRIPTS_KEPT", 2)
+    queues = []
+    for n in range(3):
+        (projects / f"s{n}.jsonl").write_text(_transcript_line("user", f"hello {n}"))
+        queues.append(_queue(storage, tmp_path, name=f"c{n}", session=f"s{n}"))
+    server = api.Api(storage)
+    for q in queues:
+        assert server.messages(q.id)["total"] == 1
+    kept = {session: len(t.events) for session, t in server._transcripts.items()}
+    assert kept == {"s0": 0, "s1": 1, "s2": 1}
+    # The one dropped is read again from its file, with the same indexes.
+    assert [m["text"] for m in server.messages(queues[0].id)["messages"]] == ["hello 0"]
+    assert len(server._transcripts["s1"].events) == 0
+
+    storage.delete_queue(queues[2].id)  # as the TUI deletes it
+    server.snapshot()
+    assert set(server._transcripts) == {"s0", "s1"}
+
+
+def test_an_archived_conversation_without_a_transcript_is_not_searched_for(storage, tmp_path, projects, monkeypatch):
+    live, old = _queue(storage, tmp_path, "live", "s1"), _queue(storage, tmp_path, "old", "s2")
+    storage.set_queue_archived(old.id, True)
+    looked = []
+    monkeypatch.setattr(api, "find_transcript_path", lambda session: looked.append(session))
+    server = api.Api(storage)
+    server.snapshot()
+    assert looked == [live.session_id]
+    assert server.messages(old.id) == {"total": 0, "messages": []}  # opened: looked for then
+    assert looked == [live.session_id, old.session_id]

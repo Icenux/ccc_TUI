@@ -88,3 +88,16 @@ async def test_generate_needs_a_job_and_does_not_call_claude_without_one():
 
     with pytest.raises(ValueError):
         await w.generate_prompt("  ", ("Read",), never)
+
+
+@pytest.mark.asyncio
+async def test_a_claude_that_never_answers_is_stopped(monkeypatch):
+    import sys
+
+    # Stands for `claude`: started for real, says nothing, and would run for a minute.
+    monkeypatch.setattr(w, "command", lambda request: [sys.executable, "-c", "import time; time.sleep(60)"])
+    monkeypatch.setattr(w, "GENERATE_TIMEOUT_SECONDS", 0.3)
+    result = await w._run("write it")
+    assert result.status == RunStatus.ERROR and "timed out" in result.error_text
+    with pytest.raises(ValueError, match="timed out"):
+        await w.generate_prompt("Check texts", ("Read",))

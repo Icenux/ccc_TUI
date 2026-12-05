@@ -334,7 +334,6 @@ class Storage:
             self._migrate_add_always_resume_column(conn)
             self._migrate_api_token_to_device(conn)
             self._migrate_devices_history(conn)
-            self._migrate_devices_streams(conn)
             self._migrate_live_session_flags(conn)
         make_private(self.db_path)
 
@@ -363,12 +362,6 @@ class Storage:
             self._add_column(conn, "devices", "revoked_at", "TEXT")
         if "revoked_by" not in columns:
             self._add_column(conn, "devices", "revoked_by", "TEXT NOT NULL DEFAULT ''")
-
-    def _migrate_devices_streams(self, conn: sqlite3.Connection) -> None:
-        """`streams`: the device has opened the events connection (GET /events); kept for information, nothing signs a device out by it."""
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(devices)")}
-        if "streams" not in columns:
-            self._add_column(conn, "devices", "streams", "INTEGER NOT NULL DEFAULT 0")
 
     def _migrate_live_session_flags(self, conn: sqlite3.Connection) -> None:
         """Live sessions attached before ccc recorded "permission mode unknown" for them have no launch flags
@@ -1051,8 +1044,9 @@ class Storage:
             rows = conn.execute("SELECT * FROM routines ORDER BY id").fetchall()
             return [self._row_to_routine(r) for r in rows]
 
-    def update_routine(self, routine_id: int, **fields) -> None:
-        """Set columns of a routine (datetimes and enums are stored as text)."""
+    def _update_row(self, table: str, row_id: int, fields: dict) -> None:
+        """UPDATE one row's columns from keyword fields — what update_routine / _review / _goal / _workflow_run
+        share. Datetimes and enums are stored as text, booleans as 0/1."""
         if not fields:
             return
         values = []
@@ -1066,8 +1060,12 @@ class Storage:
             values.append(value)
         columns = ", ".join(f"{name} = ?" for name in fields)
         with closing(self._connect()) as conn:
-            conn.execute(f"UPDATE routines SET {columns} WHERE id = ?", (*values, routine_id))
+            conn.execute(f"UPDATE {table} SET {columns} WHERE id = ?", (*values, row_id))
             conn.commit()
+
+    def update_routine(self, routine_id: int, **fields) -> None:
+        """Set columns of a routine (datetimes and enums are stored as text)."""
+        self._update_row("routines", routine_id, fields)
 
     def delete_routine(self, routine_id: int) -> None:
         with closing(self._connect()) as conn:
@@ -1143,21 +1141,7 @@ class Storage:
             return [self._row_to_review(r) for r in conn.execute(sql + " ORDER BY id DESC", args).fetchall()]
 
     def update_review(self, review_id: int, **fields) -> None:
-        if not fields:
-            return
-        values = []
-        for value in fields.values():
-            if isinstance(value, datetime):
-                value = value.isoformat()
-            elif isinstance(value, Enum):
-                value = value.value
-            elif isinstance(value, bool):
-                value = int(value)
-            values.append(value)
-        columns = ", ".join(f"{name} = ?" for name in fields)
-        with closing(self._connect()) as conn:
-            conn.execute(f"UPDATE reviews SET {columns} WHERE id = ?", (*values, review_id))
-            conn.commit()
+        self._update_row("reviews", review_id, fields)
 
     def task_runs_after(self, queue_id: int, run_id: int) -> list[PromptRun]:
         """The conversation's task runs (not reviews) newer than run_id, oldest first."""
@@ -1237,19 +1221,7 @@ class Storage:
         return {r["queue_id"]: self._row_to_goal(r) for r in rows}
 
     def update_goal(self, goal_id: int, **fields) -> None:
-        if not fields:
-            return
-        values = []
-        for value in fields.values():
-            if isinstance(value, datetime):
-                value = value.isoformat()
-            elif isinstance(value, Enum):
-                value = value.value
-            values.append(value)
-        columns = ", ".join(f"{name} = ?" for name in fields)
-        with closing(self._connect()) as conn:
-            conn.execute(f"UPDATE goals SET {columns} WHERE id = ?", (*values, goal_id))
-            conn.commit()
+        self._update_row("goals", goal_id, fields)
 
     @staticmethod
     def _row_to_goal(row: sqlite3.Row) -> Goal:
@@ -1314,19 +1286,7 @@ class Storage:
             return [self._row_to_workflow_run(r) for r in conn.execute(sql + " ORDER BY id DESC", args).fetchall()]
 
     def update_workflow_run(self, run_id: int, **fields) -> None:
-        if not fields:
-            return
-        values = []
-        for value in fields.values():
-            if isinstance(value, datetime):
-                value = value.isoformat()
-            elif isinstance(value, Enum):
-                value = value.value
-            values.append(value)
-        columns = ", ".join(f"{name} = ?" for name in fields)
-        with closing(self._connect()) as conn:
-            conn.execute(f"UPDATE workflow_runs SET {columns} WHERE id = ?", (*values, run_id))
-            conn.commit()
+        self._update_row("workflow_runs", run_id, fields)
 
     def add_workflow_event(self, run_id: int, step: int, round: int, kind: str, name: str, status: str = "running",
                            verdict: str = "", output: str = "") -> int:
@@ -1636,13 +1596,18 @@ class Storage:
             rows = conn.execute("SELECT * FROM api_audit ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(row) for row in rows]
 
+    @staticmethod
+    def _revoke(conn: sqlite3.Connection, by: str, where: str, args: tuple = ()) -> int:
+        """Sign out the active devices that match `where`: the row stays (when and how: `by`), the token stops
+        working and is overwritten. How many it were."""
+        return conn.execute(
+            "UPDATE devices SET revoked_at = ?, revoked_by = ?, token_sha256 = 'revoked-' || id "
+            f"WHERE revoked_at IS NULL AND {where}", (datetime.now().isoformat(), by, *args)).rowcount
+
     def revoke_device(self, device_id: int, by: str) -> bool:
-        """Sign an active device out: the row stays (when and how: `by`), the
-        token stops working and is overwritten. False when there is no such active device."""
+        """Sign an active device out (see _revoke). False when there is no such active device."""
         with closing(self._connect()) as conn:
-            changed = conn.execute(
-                "UPDATE devices SET revoked_at = ?, revoked_by = ?, token_sha256 = 'revoked-' || id "
-                "WHERE id = ? AND revoked_at IS NULL", (datetime.now().isoformat(), by, device_id)).rowcount
+            changed = self._revoke(conn, by, "id = ?", (device_id,))
             conn.commit()
         return bool(changed)
 
@@ -1654,23 +1619,18 @@ class Storage:
             ids = [row["id"] for row in conn.execute(
                 "SELECT id FROM devices WHERE revoked_at IS NULL AND COALESCE(last_seen_at, created_at) < ?", (cutoff,))]
             for device_id in ids:
-                conn.execute("UPDATE devices SET revoked_at = ?, revoked_by = ?, token_sha256 = 'revoked-' || id "
-                             "WHERE id = ?", (datetime.now().isoformat(), by, device_id))
+                self._revoke(conn, by, "id = ?", (device_id,))
             conn.commit()
         return ids
 
     def mark_streaming(self, device_id: int, ip: str) -> None:
-        """The device opened the events connection: it is in touch right now (last seen, address)."""
-        with closing(self._connect()) as conn:
-            conn.execute("UPDATE devices SET streams = 1, last_seen_at = ?, last_ip = ? WHERE id = ?",
-                         (datetime.now().isoformat(), ip, device_id))
-            conn.commit()
+        """The device opened the events connection: it is in touch right now (last seen, address). (An older
+        ccc also set a `streams` column here; nothing ever read it — a database that has it just keeps it.)"""
+        self.touch_device(device_id, ip)
 
     def revoke_all_devices(self, by: str) -> None:
         with closing(self._connect()) as conn:
-            conn.execute(
-                "UPDATE devices SET revoked_at = ?, revoked_by = ?, token_sha256 = 'revoked-' || id "
-                "WHERE revoked_at IS NULL", (datetime.now().isoformat(), by))
+            self._revoke(conn, by, "1")
             conn.commit()
 
     def set_item_status(self, item_id: int, status: ItemStatus) -> None:

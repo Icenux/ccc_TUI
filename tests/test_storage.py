@@ -701,7 +701,6 @@ def test_a_column_another_process_added_meanwhile_is_no_error(tmp_path):
         stale = StaleColumns(raw)
         storage._migrate_add_always_resume_column(stale)
         storage._migrate_devices_history(stale)
-        storage._migrate_devices_streams(stale)
     assert storage.get_queue(queue.id).last_seen_at == seen  # the follow-up UPDATE is the adder's alone
     assert Storage(storage.db_path).list_queues()[0].id == queue.id
 

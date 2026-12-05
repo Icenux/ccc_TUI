@@ -767,13 +767,10 @@ def test_status_carries_the_update(storage, monkeypatch):
     assert api.Api(storage).status()["update"] is None
 
 
-def test_update_endpoints_check_and_apply(storage, monkeypatch):
+def test_update_endpoint_applies(storage, monkeypatch):
     from ccc import updates
 
     server = api.Api(storage)
-    monkeypatch.setattr(updates, "check", lambda st: updates.save(st, updates.UpdateState(version="0.2.0")) or updates.load(st))
-    monkeypatch.setattr(updates, "refusal", lambda st, *a: None)
-    assert server.route("POST", "/api/v1/update/check", {}, {})[1]["available"] is True
     monkeypatch.setattr(updates, "apply", lambda st: (True, "Updated to abc — ccc is restarting."))
     assert server.route("POST", "/api/v1/update", {}, {})[1] == {"ok": True, "message": "Updated to abc — ccc is restarting."}
     monkeypatch.setattr(updates, "apply", lambda st: (False, "A task is running (shop) — the restart would stop it."))
@@ -795,7 +792,7 @@ def test_a_new_ccc_version_is_a_change_of_its_own(storage):
     assert server.changes(again, server.snapshot()) is None
 
 
-def test_http_devices_are_listed_renamed_and_signed_out(server, storage):
+def test_http_devices_are_listed_and_signed_out(server, storage):
     base, token = server
     other, other_token = api.add_device(storage, "Tablet")
     status, result = _call(f"{base}/api/v1/devices?_device={other.id}", token)
@@ -804,9 +801,6 @@ def test_http_devices_are_listed_renamed_and_signed_out(server, storage):
     assert by_name["Tablet"]["current"] is False  # the caller can't claim to be another device
     assert [d["name"] for d in result["devices"] if d["current"]] == ["Token"]
     assert by_name["Token"]["last_seen_at"] is not None
-    assert _call(f"{base}/api/v1/devices/{other.id}", token, "POST", {"name": "iPad"})[0] == 200
-    assert storage.list_devices()[1].name == "iPad"
-    assert _call(f"{base}/api/v1/devices/{other.id}", token, "POST", {"name": " "})[0] == 400
     assert _call(f"{base}/api/v1/devices/{other.id}", token, "DELETE")[0] == 200
     assert _call(f"{base}/api/v1/status", other_token)[0] == 401
     assert _call(f"{base}/api/v1/devices/{other.id}", token, "DELETE")[0] == 404
@@ -1259,7 +1253,7 @@ def test_http_an_empty_account_is_the_one_ccc_runs_under_not_the_default(server,
     assert _call(f"{base}/api/v1/usage", token)[1]["account"] == "work"
     assert asked == ["", "work"]
     # Other numbers and switches left blank are still "not given".
-    assert _call(f"{base}/api/v1/audit?limit=", token)[0] == 200
+    assert _call(f"{base}/api/v1/analytics?year=&month=", token)[0] == 200
     assert _call(f"{base}/api/v1/conversations?archived=", token) == (200, [])
 
 
@@ -1377,11 +1371,10 @@ def test_of_two_answers_to_an_approval_the_later_one_is_refused_whole(storage, t
 def test_a_device_name_is_kept_printable_and_short(storage):
     from ccc import pairing
 
-    device, _token = api.add_device(storage, "Tablet")
     endpoint = api.Api(storage)
-    endpoint.rename_device(device.id, {"name": "  Pix\x1b[31mel\n" + "x" * 500})
-    name = storage.list_devices()[0].name
-    assert name.startswith("Pix?[31mel?x") and len(name) == 60
+    code, _expires = pairing.new_code(storage)
+    paired = endpoint.pair({"code": code, "name": "  Pix\x1b[31mel\n" + "x" * 500}, "100.1.1.1")
+    assert paired["name"].startswith("Pix?[31mel?x") and len(paired["name"]) == 60
 
     code, _expires = pairing.new_code(storage)
     paired = endpoint.pair({"code": code, "name": "My\x07 phone\u202e" + "y" * 100}, "100.1.1.1")
@@ -1439,3 +1432,15 @@ def test_create_looks_for_the_agent_among_those_of_the_account_it_will_run_under
     profiles.set_default("work")
     assert storage.get_queue(endpoint.create(body)["id"]).profile == "work"  # left out: the default account's agents
 
+
+
+@pytest.mark.parametrize("method, path", [
+    ("POST", "/update/check"), ("POST", "/devices/1"), ("GET", "/audit"), ("POST", "/backup"), ("POST", "/launch-presets"),
+])
+def test_endpoints_nothing_called_are_gone(storage, method, path):
+    # Neither the app nor ccc itself used them: the TUI and `ccc api log` read the log from the database, the
+    # backup and the presets are made on the computer.
+    api.add_device(storage, "Tablet")
+    with pytest.raises(api.ApiError) as error:
+        api.Api(storage).route(method, "/api/v1" + path, {}, {"name": "x"})
+    assert error.value.status == 404

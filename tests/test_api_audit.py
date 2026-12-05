@@ -77,13 +77,6 @@ def test_the_log_keeps_only_the_newest(storage, monkeypatch):  # noqa: F811
     assert [e["path"] for e in storage.list_audit(100)] == [f"/x{n}" for n in range(8, 3, -1)]
 
 
-def test_audit_endpoint_lists_the_entries(server, storage):  # noqa: F811
-    base, token = server
-    _call(f"{base}/api/v1/conversations/999/messages", token, "POST", {"text": "x"})
-    status, result = _call(f"{base}/api/v1/audit", token)
-    assert status == 200 and result["entries"][0]["status"] == 404
-
-
 def test_cli_log(storage, capsys):  # noqa: F811
     from argparse import Namespace
     from ccc import api_cli

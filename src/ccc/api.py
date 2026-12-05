@@ -36,16 +36,14 @@ POST /api/v1/conversations/{id}/switches  {"paused"} / {"auto_continue"}
 GET  /api/v1/conversations/{id}/overview  at a glance: now, changes, usage, errors
 GET  /api/v1/groups                       grouping mode and own groups; POST groups/rename, groups/delete
 GET  /api/v1/search?q=                    search every conversation
-POST /api/v1/update/check                 look for a new ccc version now; POST /api/v1/update applies it
+POST /api/v1/update                       update ccc to the release found (GET /status says which)
 POST /api/v1/restart                      restart ccc's services (GET /status says restart_needed after an upgrade)
 GET  /api/v1/waiting                      conversations that need you (Alt+N)
 GET  /api/v1/prompt-presets               the preset prompts (Alt+1 … 9)
 POST /api/v1/pair                         {"code", "name"}: the one request without a token — trades a pairing code (ccc.pairing) for a device and its token
-GET  /api/v1/audit                        what the devices did: the newest first, ?limit= (100); changes, refusals and pairings only — see ccc.api_audit
 GET  /api/v1/devices                      the devices signed in; "current" marks the caller; ?all=1 adds the signed-out ones (history, with revoked_at / revoked_by)
 POST /api/v1/conversations/{id}/rename   {"name"}: rename a conversation
 GET  /api/v1/notes (and POST, /notes/item, /notes/rename)   ccc's own Markdown notes (#223) — see ccc.api_notes
-POST /api/v1/devices/{id}                 {"name"}: rename a device
 DELETE /api/v1/devices/{id}               sign a device out (the caller too); the row stays as history
 GET  /api/v1/launch-presets               New conversation presets and the last choice
 GET  /api/v1/sessions?path=               Claude Code sessions of a folder (to resume one)
@@ -210,7 +208,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         ok = route
         return [
             ok(r"/status", lambda ids, q, b: self.status()),
-            ok(r"/update/check", lambda ids, q, b: self.update_check(), "POST"),
             ok(r"/update", lambda ids, q, b: self.update_apply(), "POST"),
             ok(r"/restart", lambda ids, q, b: self.restart(), "POST"),
             ok(r"/conversations", lambda ids, q, b: self.conversations(archived=q.get("archived") in ("1", "true"))),
@@ -252,9 +249,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/allowed-folders", lambda ids, q, b: self.allowed_folders()),
             ok(r"/launch-presets", lambda ids, q, b: self.launch_presets()),
             ok(r"/prompt-presets", lambda ids, q, b: self.prompt_presets()),
-            ok(r"/audit", lambda ids, q, b: self.audit(int_of(q, "limit") or 100)),
             ok(r"/devices", lambda ids, q, b: self.devices(int_of(q, CALLER), q.get("all") in ("1", "true"))),
-            ok(r"/devices/(\d+)", lambda ids, q, b: self.rename_device(*ids, b), "POST"),
             ok(r"/devices/(\d+)", lambda ids, q, b: self.remove_device(*ids), "DELETE"),
         ] + self._agent_routes() + self._subagent_routes() + self._subagent_run_routes() + self._view_routes() + self._note_routes()
 
@@ -297,13 +292,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
              "revoked_at": iso(d.revoked_at), "revoked_by": d.revoked_by or None}
             for d in self.storage.list_devices(include_revoked=history)]}
 
-    def audit(self, limit: int) -> dict:
-        """What the devices did (api_audit), the newest first."""
-        return {"entries": [
-            {"at": e["at"], "device_id": e["device_id"], "device": e["device_name"], "ip": e["ip"],
-             "method": e["method"], "path": e["path"], "status": e["status"], "detail": e["detail"]}
-            for e in self.storage.list_audit(max(1, min(limit, 1000)))]}
-
     def pair(self, body: dict, ip: str) -> dict:
         """A phone that scanned the QR: its code for a device of its own."""
         from ccc import pairing
@@ -315,14 +303,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         device, token = paired
         self.storage.touch_device(device.id, ip)
         return {"token": token, "device_id": device.id, "name": device.name, "version": updates.running_version()}
-
-    def rename_device(self, device_id: int, body: dict) -> dict:
-        name = _device_name(text_of(body, "name"))
-        if not name:
-            raise ApiError(HTTPStatus.BAD_REQUEST, _("The device needs a name."))
-        if not self.storage.rename_device(device_id, name):
-            raise ApiError(HTTPStatus.NOT_FOUND, _("No such device."))
-        return {"ok": True}
 
     def remove_device(self, device_id: int) -> dict:
         if not self.storage.revoke_device(device_id, REVOKED_BY_APP):
@@ -340,10 +320,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                 "commits": state.commits, "version": state.version, "installed": state.installed,
                 "notes": state.notes, "error": state.error, "checked_at": state.checked_at,
                 "can_apply": state.available and reason is None, "reason": reason}
-
-    def update_check(self) -> dict:
-        updates.check(self.storage)
-        return self._update() or {"available": False}
 
     def restart(self) -> dict:
         ok, message = updates.restart(self.storage)

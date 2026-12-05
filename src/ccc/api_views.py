@@ -10,15 +10,14 @@ GET  /api/v1/analytics?year=&month=        tokens per day, model and conversatio
 GET  /api/v1/settings                      ccc's settings with their choices; POST changes some
 POST /api/v1/settings/telegram-test, telegram-off, discord-test, discord-off
 POST /api/v1/prompt-presets                {"presets": [{"name", "text", "send_now"}]}: all of them, in order
-POST /api/v1/launch-presets                {"name", "options", …} save one; POST launch-presets/delete {"name"}
-POST /api/v1/backup                        back the database up now
+POST /api/v1/launch-presets/delete         {"name"}: remove a New conversation preset
 GET  /api/v1/conversations/{id}/terminal   what its Claude Code shows (an interactive conversation); ?history=N adds N lines above the screen
 POST /api/v1/conversations/{id}/terminal   {"paste", "submit"} / {"keys": [tmux names]} / {"type": "y"}
 POST /api/v1/analytics/archive             archive finished months into the analytics folder now
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from http import HTTPStatus
 from pathlib import Path
 
@@ -71,9 +70,7 @@ class ViewEndpoints:
             ok(r"/settings/discord-test", lambda ids, q, b: self.test_discord(), "POST"),
             ok(r"/settings/discord-off", lambda ids, q, b: self.notifications_off("discord"), "POST"),
             ok(r"/prompt-presets", lambda ids, q, b: self.save_prompt_presets(b), "POST"),
-            ok(r"/launch-presets", lambda ids, q, b: self.save_launch_preset(b), "POST"),
             ok(r"/launch-presets/delete", lambda ids, q, b: self.delete_launch_preset(b), "POST"),
-            ok(r"/backup", lambda ids, q, b: self.backup(), "POST"),
             ok(r"/conversations/(\d+)/terminal", lambda ids, q, b: self.terminal(*ids, history=int_of(q, "history") or 0)),
             ok(r"/conversations/(\d+)/terminal", lambda ids, q, b: self.terminal_input(*ids, b), "POST"),
         ]
@@ -392,29 +389,11 @@ class ViewEndpoints:
         save_prompt_presets(self.storage, presets)
         return self.prompt_presets()
 
-    def save_launch_preset(self, body: dict) -> dict:
-        """{"name", "options", "auto_continue", "remote_control"}: a New conversation preset."""
-        from ccc.presets import LaunchChoice, save_preset
-
-        name = text_of(body, "name").strip()
-        if not name:
-            raise ApiError(HTTPStatus.BAD_REQUEST, _("Give the preset a name."))
-        selection = self._selection(body.get("options"))
-        save_preset(self.storage, name, LaunchChoice(selection, body.get("auto_continue", True) is True,
-                                                     body.get("remote_control", False) is True))
-        return self.launch_presets()
-
     def delete_launch_preset(self, body: dict) -> dict:
         from ccc.presets import delete_preset
 
         delete_preset(self.storage, text_of(body, "name"))
         return self.launch_presets()
-
-    def backup(self) -> dict:
-        from ccc.backup import backup_now, default_backup_dir
-
-        path = backup_now(self.storage.db_path, default_backup_dir(self.storage.db_path))
-        return {"path": str(path), "at": iso(datetime.now())}
 
     # --- Claude Code's terminal (Enter in the list of Conversations) ------------------------
 

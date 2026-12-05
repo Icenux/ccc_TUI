@@ -196,16 +196,13 @@ def test_prompt_and_launch_presets_saved(storage):
     assert [(p["number"], p["name"], p["send_now"]) for p in saved] == [(1, "Tests", True), (2, "Commit", False)]
     assert _error(lambda: endpoint.save_prompt_presets({"presets": [{"name": "", "text": "x"}]})).status == 400
 
-    endpoint.save_launch_preset({"name": "Review", "options": ["perm_plan", "model_opus"], "remote_control": True})
+    from ccc.presets import LaunchChoice, save_preset
+
+    save_preset(storage, "Review", LaunchChoice(frozenset({"perm_plan", "model_opus"}), True, True))  # saved in the TUI
     preset = endpoint.launch_presets()["presets"][0]
     assert preset["name"] == "Review" and "model_opus" in preset["options"] and preset["remote_control"]
     endpoint.route("POST", "/api/v1/launch-presets/delete", {}, {"name": "Review"})
     assert endpoint.launch_presets()["presets"] == []
-
-
-def test_backup_now(storage, tmp_path):
-    result = api.Api(storage).route("POST", "/api/v1/backup", {}, {})[1]
-    assert result["path"].startswith(str(tmp_path / "backups"))
 
 
 # --- Claude Code's terminal --------------------------------------------------------------

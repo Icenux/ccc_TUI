@@ -81,7 +81,7 @@ usage limit or a finished reply. No push server is involved; on Xiaomi
 / HyperOS allow the app to run in the background, or the system stops
 it.
 
-**Updates:** `GET /status` has `update` (the newer GitHub release: `version`, `installed`, `notes`, `can_apply`, why not; `behind`, `remote_head` and `commits` are kept for older apps: 1, the version and the first lines of the notes); `GET /status` also has `restart_needed` (ccc was upgraded under its running processes) and `POST /restart` restarts ccc's services — only while no task runs (409 with the reason). `POST /update/check` looks now, `POST /update` updates ccc (move to the release, install, restart; 409 with the reason when it can't) — see [Settings](settings.md#updating-ccc). The app shows a banner with an *Update* button; the events stream says `update` when a new version appears.
+**Updates:** `GET /status` has `update` (the newer GitHub release: `version`, `installed`, `notes`, `can_apply`, why not; `behind`, `remote_head` and `commits` are kept for older apps: 1, the version and the first lines of the notes); `GET /status` also has `restart_needed` (ccc was upgraded under its running processes) and `POST /restart` restarts ccc's services — only while no task runs (409 with the reason). `POST /update` updates ccc (move to the release, install, restart; 409 with the reason when it can't) — see [Settings](settings.md#updating-ccc). The app shows a banner with an *Update* button; the events stream says `update` when a new version appears.
 
 ## Updating the app
 
@@ -121,7 +121,7 @@ If a token is ever misused you should be able to see it and hear of it.
 The API logs everything that changes something, every refusal (`401` /
 `403`) and every pairing — never the query, the body or typed keys, only
 the path and the folder of a new conversation. Read it with
-`ccc api log` (`-n` how many), in *Devices → Activity*, or `GET /audit`. The newest 5000 entries are kept.
+`ccc api log` (`-n` how many) or in *Devices → Activity*. The newest 5000 entries are kept.
 
 Through your Telegram / Discord notifications ([Settings](settings.md))
 ccc also tells you at once about what is out of the ordinary: a new
@@ -203,10 +203,9 @@ settings it shows are the ones that apply to both sides.
 | `GET /live-sessions` | [Claude Code sessions](live-sessions.md) running on the computer (`kind`, `status`, `state` as Claude Code names them, plus `kind_label`, `status_label`, `state_label` in the request's language); `POST /live-sessions/{id}/prompt` `{"prompt"}` |
 | `GET /analytics?year=&month=` | a month's tokens per day, model and conversation, the months there are ([Analytics](analytics.md)); `POST /analytics/archive` archives finished months now |
 | `GET /settings` | ccc's [settings](settings.md) with the choices for each (secrets only as set / not set); `POST` changes some of them; `POST /settings/telegram-test`, `telegram-off`, `discord-test`, `discord-off` |
-| `POST /prompt-presets` | `{"presets": [{"name", "text", "send_now"}]}` — all of them, in order; `POST /launch-presets` saves a New conversation preset, `POST /launch-presets/delete` `{"name"}` |
+| `POST /prompt-presets` | `{"presets": [{"name", "text", "send_now"}]}` — all of them, in order |
 | `GET /conversations/{id}/terminal` | what an interactive conversation's Claude Code shows now — its screen with colours (ANSI) and cursor; `?history=N` adds the N lines that scrolled off above it as `history` (empty in Claude Code's fullscreen mode, which keeps its scrollback itself: use PageUp/PageDown) |
 | `POST /conversations/{id}/terminal` | into its Claude Code: `{"paste", "submit", "now"}` text as one paste (Enter after it unless `submit` is false; with `now`, Claude Code's own "send now" — Ctrl+X Ctrl+S, `chat:sendNow` — instead: Claude looks at it at once rather than after its turn), `{"keys": […]}` keys (Enter, Escape, Tab, BTab, arrows, Home, End, PageUp, PageDown, BSpace, Space, C-c, C-d, C-l, C-o, C-r, C-t, C-u), `{"type": "y"}` a few characters |
-| `POST /backup` | back the database up now |
 | `GET /launch-options` | the options a conversation can be started with (keys and labels); each group's `color` (`#rrggbb`, `null` = none) is its title's colour in the New conversation window |
 | `GET /accounts` | the Claude accounts a conversation can run under: `accounts` (`name` — `""` is the one ccc was started with —, `label`, `kind` `claude` \| `command`, `color` `#rrggbb` or `null`, `plan` and `tier` from its login, e.g. `max`, `default_claude_max_20x` — empty when unknown, `statusline` — whether its Claude Code reports the context fill to ccc (`null`: unknown / not Claude Code)) and `default`, the one preselected; accounts are added on the computer |
 | `POST /accounts/statusline` | connect ccc's status line in an account's Claude Code: `{"account"}`; its conversations then report how full their context is; a status line of the user's own stays (handed over with `--then`) |
@@ -225,10 +224,10 @@ settings it shows are the ones that apply to both sides.
 | `POST /agents/prompt` | `{"description", "access", "claude"}` → `{"prompt", "by"}`: a short outline, or with `"claude": true` instructions written by Claude (one call without tools, one at a time: `429` when another is running, `502` with the reason when Claude could not) |
 | `GET /mcp-servers?path=` | names of the MCP servers configured for a folder (tick them as `mcp:<name>` in `options`, together with `mcp_select`); `?account=` as for `GET /agents` |
 | `GET /sessions?path=` | Claude Code sessions recorded in a folder, newest first (to resume one: `session_id` in `POST /conversations` with `session_resume`); `?account=` as for `GET /agents` |
-| `GET /launch-presets` | the New conversation presets and the last choice |
+| `GET /launch-presets` | the New conversation presets and the last choice (saved in the TUI's New conversation window); `POST /launch-presets/delete` `{"name"}` removes one |
 | `GET /prompt-presets` | the preset prompts (Alt+1 … 9 in ccc) |
 | `POST /pair` | `{"code", "name"}` — no token needed: trades a pairing code from the QR for a new device; answers `{"token", "device_id", "name", "version"}`, 401 when the code is wrong, used or run out |
-| `GET /devices` | the devices signed in: name, made, last seen, address; `current` marks the caller. `POST /devices/{id}` `{"name"}` renames one, `DELETE /devices/{id}` signs it out at once (open connections too; the row stays as history). `GET /devices?all=1` adds the signed-out ones with `revoked_at` and `revoked_by` (`app`, `computer`, `inactive`, `token`) |
+| `GET /devices` | the devices signed in: name, made, last seen, address; `current` marks the caller. `DELETE /devices/{id}` signs one out at once (open connections too; the row stays as history). `GET /devices?all=1` adds the signed-out ones with `revoked_at` and `revoked_by` (`app`, `computer`, `inactive`, `token`) |
 | `GET /groups` | the grouping and your own groups; `POST /groups/rename` `{"old", "new"}`, `POST /groups/delete` `{"name"}` |
 | `GET /search?q=` | search every conversation (archived too), newest first |
 | `GET /waiting` | conversations that need you, most urgent first (Alt+N in ccc) |

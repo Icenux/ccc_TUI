@@ -43,6 +43,7 @@ from ccc.tui.layout import (
     WORKING_FRAMES,
     WORKING_STYLE,
     name_style,
+    working_frame,
 )
 from ccc.tui.message_box import MessageBox
 from ccc.tui.pixel_text import PixelBanner
@@ -68,6 +69,18 @@ VIEWS_KEPT = 6
 # working, error, paused, finished. The working dot turns, so it's told by its style.
 HEADING_MARKERS = (ATTENTION_STYLE, WORKING_STYLE, ERROR_STYLE, "bold magenta", "bold yellow", DONE_STYLE)
 MARKER_ANIMATION_SECONDS = 0.4
+
+
+def _turned(label: Text, frame: str) -> Text | None:
+    """The row's label with its turning "working" dot at `frame`; None when it has none (or shows that frame)."""
+    for span in label.spans:
+        if span.style == WORKING_STYLE and label.plain[span.start:span.end] in WORKING_FRAMES:
+            if label.plain[span.start:span.end] == frame:
+                return None
+            turned = label.copy()
+            turned.plain = label.plain[:span.start] + frame + label.plain[span.end:]  # the same length: the spans stay
+            return turned
+    return None
 
 
 class _View:
@@ -331,6 +344,7 @@ class ConversationsScreen(SidebarScreen):
         # Plain text of the list rows as last drawn — rebuild when it changes
         # (new/removed conversation, status marker, pending count).
         self._list_signature: list[str] = []
+        self._row_labels: list[Text] = []  # the labels themselves: _turn_markers redraws their dots
         self._working_shown = False  # a dot is turning: _turn_markers has work
         self._row_keys: list = []
         self._column_key = None
@@ -357,6 +371,11 @@ class ConversationsScreen(SidebarScreen):
         # The Subagents view (b, #286) in the place of Claude Code: whose, and its panel.
         self._subagents_for: int | None = None
         self._subagents_panel: SubagentsPanel | None = None
+        # Showing a conversation and the 2 s refresh both await between taking
+        # a transcript view and putting it back; the timer, the list's cursor
+        # and the workers start them independently. One at a time, else two
+        # of them mount the same transcript twice (or append the same events).
+        self._render_lock = asyncio.Lock()
 
     def sidebar_buttons(self):
         return [BOARD_BUTTON, SUBAGENTS_BUTTON, NEW_CONVERSATION_BUTTON, ARCHIVE_BUTTON, DELETE_BUTTON, RETRY_BUTTON]
@@ -426,6 +445,7 @@ class ConversationsScreen(SidebarScreen):
         self._queue_ids = [row for row in self._rows if isinstance(row, int)]
         table.heading_rows = {i for i, row in enumerate(self._rows) if isinstance(row, str)}
         self._list_signature = [label.plain for _id, label in rows]
+        self._row_labels = [label for _id, label in rows]
         self._row_keys = [table.add_row(label) for _id, label in rows]
         self.query_one("#conversation-filter-empty", Static).display = self._filter.active and not rows
 
@@ -435,6 +455,7 @@ class ConversationsScreen(SidebarScreen):
             if label.plain != self._list_signature[i]:
                 table.update_cell(self._row_keys[i], self._column_key, label, update_width=True)
         self._list_signature = [label.plain for _id, label in rows]
+        self._row_labels = [label for _id, label in rows]
 
     def _list_rows(self) -> list[tuple[int | str, Text]]:
         """The list's rows: group headings (ccc.groups) and the
@@ -552,6 +573,11 @@ class ConversationsScreen(SidebarScreen):
             await self._show_queue(row)
 
     async def _show_queue(self, queue_id: int) -> None:
+        async with self._render_lock:
+            await self._show_queue_now(queue_id)
+
+    async def _show_queue_now(self, queue_id: int) -> None:
+        """_show_queue for a caller that holds _render_lock."""
         from ccc import gitops
 
         self._current_queue_id = queue_id
@@ -599,12 +625,19 @@ class ConversationsScreen(SidebarScreen):
         true under a dialog."""
         return self.app.screen is self or self._covered_by_dialog()
 
+    def _wants_cli(self, queue: Queue | None) -> bool:
+        """Should the conversation's Claude Code (queue: _cli_queue()) be on
+        screen now — not under another view, not closed by you (Ctrl+]),
+        not ended, not behind the Subagents view."""
+        return (queue is not None and self._is_visible() and queue.id != self._cli_closed_for
+                and not queue.claude_stopped and self._subagents_for is None)
+
     def _sync_cli_pane(self) -> None:
         """Open, switch or close the Claude Code pane to match the selected
         conversation. Closed while another view or Settings is on top; under
         a dialog it stays (the window is zoomed to ccc meanwhile, see
         on_screen_suspend)."""
-        queue = self.storage.find_queue(self._current_queue_id) if self._current_queue_id is not None else None
+        queue = self.retry_target()
         self.set_class(self._shows_nothing(queue), "-no-conversation")
         if cli_pane.embedded():
             self._sync_embedded_pane()
@@ -612,7 +645,7 @@ class ConversationsScreen(SidebarScreen):
         if not cli_pane.available():
             return
         queue = self._cli_queue()
-        want = queue is not None and self._is_visible() and queue.id != self._cli_closed_for and not queue.claude_stopped and self._subagents_for is None
+        want = self._wants_cli(queue)
         shown = cli_pane.find()
         if want and shown is None and self._cli_open_for == queue.id:
             if managed_sessions.is_running(queue.id):
@@ -646,7 +679,7 @@ class ConversationsScreen(SidebarScreen):
 
     async def _sync_subagents(self) -> None:
         """The button's counts, and the view's rows while it is open (it follows the selected conversation)."""
-        queue = self.storage.find_queue(self._current_queue_id) if self._current_queue_id is not None else None
+        queue = self.retry_target()
         runs = await asyncio.to_thread(subagent_runs.read_runs, queue.session_id) if queue is not None else []
         try:
             button = self.query_one(f"#{SUBAGENTS_BUTTON.id}")
@@ -695,7 +728,7 @@ class ConversationsScreen(SidebarScreen):
         if self._subagents_for is not None:
             await self._close_subagents()
             return
-        queue = self.storage.find_queue(self._current_queue_id) if self._current_queue_id is not None else None
+        queue = self.retry_target()
         if queue is None:
             self.notify(_("Select a conversation first."), severity="warning")
             return
@@ -717,7 +750,7 @@ class ConversationsScreen(SidebarScreen):
         The pane is therefore remembered at once (self._embedded_pane), and
         there is never more than one for the selected conversation."""
         queue = self._cli_queue()
-        want = queue is not None and self._is_visible() and queue.id != self._cli_closed_for and not queue.claude_stopped and self._subagents_for is None
+        want = self._wants_cli(queue)
         keep = self._embedded_pane
         if not (want and keep is not None and keep.queue_id == queue.id):
             keep = None
@@ -1128,21 +1161,35 @@ class ConversationsScreen(SidebarScreen):
         return Content.assemble(status, _("  ·  {n} queued").format(n=pending) if pending else "")
 
     def _turn_markers(self) -> None:
-        """Turn the "working" dots: only the labels change, and only while something works."""
+        """Turn the "working" dots, only while something works: the rows as
+        they were last drawn with the dot's next frame. Nothing is read from
+        the database here (several times a second) — what the rows say is
+        the 2 s refresh's business, and _list_rows also resets what the list
+        knows (_listed_ids, _group_of), which must go with the rows drawn."""
         if not self._working_shown or self.app.screen is not self:
             return
-        rows = self._list_rows()
-        if [row for row, _label in rows] == self._rows and [l.plain for _i, l in rows] != self._list_signature:
-            self._update_list_labels(rows)
+        frame = working_frame()
+        table = self.query_one("#conversation-queue-list", DataTable)
+        for i, label in enumerate(self._row_labels):
+            if isinstance(self._rows[i], str):
+                continue  # a heading counts its working ones behind a dot that stands still
+            turned = _turned(label, frame)
+            if turned is not None:
+                table.update_cell(self._row_keys[i], self._column_key, turned)
+                self._row_labels[i], self._list_signature[i] = turned, turned.plain
 
     async def _refresh_current(self) -> None:
+        async with self._render_lock:
+            await self._refresh_current_now()
+
+    async def _refresh_current_now(self) -> None:
         if self._current_queue_id is not None and self.storage.find_queue(self._current_queue_id) is None:
             # Deleted by another process (the HTTP API, the phone) while it
             # was open here: go to its neighbour, like after Del.
             gone = self._current_queue_id
             self._cache.pop(gone, None)
             self._select_neighbour()
-            await self._after_delete(gone)
+            await self._after_delete_now(gone)
             return
         if self._current_queue_id is not None and self.app.screen is self:
             # You're looking at it: replies to it aren't "new".
@@ -1436,6 +1483,10 @@ class ConversationsScreen(SidebarScreen):
         self._shown = None
 
     async def _after_delete(self, *deleted_ids: int) -> None:
+        async with self._render_lock:
+            await self._after_delete_now(*deleted_ids)
+
+    async def _after_delete_now(self, *deleted_ids: int) -> None:
         for deleted_id in deleted_ids:
             await self._drop_view(deleted_id)
         self._rebuild_queue_list()
@@ -1445,7 +1496,7 @@ class ConversationsScreen(SidebarScreen):
             self.query_one("#conversation-header", Static).update("")
             self.query_one("#conversation-status", Static).update("")
             return
-        await self._show_queue(self._current_queue_id)
+        await self._show_queue_now(self._current_queue_id)
 
     def action_search(self) -> None:
         from ccc.tui.search import SearchModal

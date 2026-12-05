@@ -1002,3 +1002,84 @@ async def test_alt_digit_character_is_typed_into_the_list_filter(tmp_path, monke
         await pilot.press("•")
         await pilot.pause()
         assert applied == [8]
+
+
+# --- one render at a time; the working dot turns without the database ---
+
+
+@pytest.mark.asyncio
+async def test_two_refreshes_at_once_add_a_new_message_once(tmp_path, monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
+    project_dir = tmp_path / "projects" / "-tmp-proj-a"
+    project_dir.mkdir(parents=True)
+    storage = Storage(tmp_path / "history.db")
+    storage.create_queue("proj-a", "/tmp/proj-a", "session-aaa")
+    transcript = project_dir / "session-aaa.jsonl"
+
+    def user_line(i):
+        return json.dumps(
+            {"type": "user", "message": {"role": "user", "content": f"msg {i}"}, "timestamp": "2026-09-04T10:00:00.000Z"}
+        ) + "\n"
+
+    transcript.write_text(user_line(0))
+    app = await _open(storage)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        assert len(_shown(app, ".message-box")) == 1
+        with open(transcript, "a") as f:
+            f.write(user_line(1))
+        # The 2 s timer and e.g. Enter in the message box both refresh: the second one must see what the first did.
+        await asyncio.gather(app.screen._refresh_current(), app.screen._refresh_current())
+        await pilot.pause()
+        assert len(_shown(app, ".message-box")) == 2
+
+
+@pytest.mark.asyncio
+async def test_showing_a_conversation_twice_at_once_mounts_one_transcript(tmp_path, monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
+    storage = Storage(tmp_path / "history.db")
+    queue = storage.create_queue("proj-a", "/tmp/proj-a", "session-aaa")
+    app = await _open(storage)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        screen = app.screen
+        await screen._drop_view(queue.id)  # as after a delete: nothing is shown
+        # The list's cursor (RowHighlighted) and _after_delete both show the neighbour.
+        await asyncio.gather(screen._show_queue(queue.id), screen._show_queue(queue.id))
+        await pilot.pause()
+        assert len(screen.query(".transcript-view")) == 1
+
+
+@pytest.mark.asyncio
+async def test_working_dot_turns_without_reading_the_database(tmp_path, monkeypatch):
+    from ccc.models import QueueStatus
+    from ccc.tui import conversations
+    from ccc.tui.layout import WORKING_FRAMES
+
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
+    storage = Storage(tmp_path / "history.db")
+    queue = storage.create_queue("proj-a", "/tmp/proj-a", "session-aaa")
+    storage.update_queue_status(queue.id, QueueStatus.RUNNING)
+    app = await _open(storage)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        screen = app.screen
+        shown = screen._list_signature[0][0]
+        assert shown in WORKING_FRAMES
+        following = WORKING_FRAMES[(WORKING_FRAMES.index(shown) + 1) % len(WORKING_FRAMES)]
+        monkeypatch.setattr(conversations, "working_frame", lambda: following)
+
+        def no_database(*args, **kwargs):
+            raise AssertionError("the dots turn several times a second: not from the database")
+
+        monkeypatch.setattr(screen, "_list_rows", no_database)
+        screen._turn_markers()
+        assert screen._list_signature[0] == following + " proj-a"
+        table = screen.query_one("#conversation-queue-list", DataTable)
+        assert table.get_cell_at((0, 0)).plain == following + " proj-a"
+        monkeypatch.undo()

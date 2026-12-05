@@ -590,3 +590,24 @@ async def test_without_accounts_the_dialog_has_no_account_choice(tmp_path):
     async with app.run_test(size=(160, 50)) as pilot:
         await pilot.pause()
         assert not app.screen.query("#profile-select")
+
+
+# --- the tree opens next to the last project ---
+
+
+def test_tree_opens_next_to_the_last_used_project_else_at_home(tmp_path, monkeypatch):
+    from ccc.tui.new_conversation import default_browse_root
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
+    storage = Storage(tmp_path / "h.db")
+    assert default_browse_root(storage) == tmp_path / "home"  # nothing used yet
+    project = tmp_path / "projekty" / "proj"
+    project.mkdir(parents=True)
+    storage.create_queue("a", str(project), "s1")
+    assert default_browse_root(storage) == tmp_path / "projekty"
+    # A conversation in a worktree of ccc's own (a hidden folder) doesn't move the tree there.
+    worktree = project / ".claude" / "worktrees" / "w"
+    worktree.mkdir(parents=True)
+    storage.create_queue("b", str(worktree), "s2")
+    assert default_browse_root(storage) == tmp_path / "projekty"

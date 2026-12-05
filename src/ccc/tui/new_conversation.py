@@ -70,9 +70,17 @@ class _PathInput(Input):
         self.screen.complete_path()
 
 
-def default_browse_root() -> Path:
-    dev = Path.home() / "DEV"
-    return dev if dev.is_dir() else Path.home()
+def default_browse_root(storage: Storage | None = None) -> Path:
+    """Where the tree of the disk opens: the folder the project used last
+    lies in (its neighbours are the likeliest next choice), else the home
+    folder."""
+    if storage is not None:
+        for path in storage.recent_project_paths(RECENT_SHOWN):
+            parent = Path(path).parent
+            # A worktree of ccc's own lives in a hidden folder: the tree leaves those out.
+            if Path(path).is_dir() and not any(fb.is_hidden(part) for part in parent.parts):
+                return parent
+    return Path.home()
 
 
 def _is_git_repo(path: str) -> bool:
@@ -471,7 +479,7 @@ class NewConversationModal(CccModal):
     def __init__(self, storage: Storage, browse_root: Path | None = None):
         super().__init__()
         self.storage = storage
-        self.browse_root = browse_root or default_browse_root()
+        self.browse_root = browse_root or default_browse_root(storage)
         # What it opens with: the default preset, else what was used last (the session always "new").
         choice, self._preset_name = opening_choice(storage)
         self.selection = choice.selection

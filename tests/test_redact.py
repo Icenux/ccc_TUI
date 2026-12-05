@@ -109,7 +109,14 @@ def test_a_long_text_of_name_characters_is_masked_in_no_time():
     assert redact(blob) == blob
     assert redact(f"{blob} DB_PASSWORD=hunter2secret {blob}") == f"{blob} DB_PASSWORD={MASK} {blob}"
     assert redact("token-" * 9000 + "=hunter2secret") == "token-" * 9000 + f"={MASK}"
-    unclosed = "token=\"abc def ' " * 4000  # after each name a quote that never closes
+    assert time.perf_counter() - started < 1.0
+
+
+def test_quotes_that_never_close_cost_no_time_either():
+    import time
+
+    unclosed = "token=\"abc def ' " * 4000  # after each name a quote that never closes: 68 kB
+    started = time.perf_counter()
     assert redact(unclosed) == unclosed
     assert time.perf_counter() - started < 1.0
 

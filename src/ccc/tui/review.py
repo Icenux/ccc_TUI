@@ -11,12 +11,12 @@ from textual.containers import Container, Horizontal, VerticalScroll
 from textual.widgets import Button, Checkbox, DataTable, Input, Static, TextArea
 
 from ccc import keymap, reviews
-from ccc.i18n import _
+from ccc.i18n import N_, _
 from ccc.models import Review, ReviewStatus, Verdict
 from ccc.schedule import format_when
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import MODAL_CSS
+from ccc.tui.runs_window import RunsWindow
 
-REFRESH_SECONDS = 2.0
 VERDICT_STYLES = {Verdict.PASS: "bold green", Verdict.FAIL: "bold red", Verdict.PARTIAL: "bold yellow"}
 
 
@@ -27,7 +27,15 @@ def result_text(review: Review) -> Text:
     return Text(_(reviews.STATUS_LABELS[review.status]), style=style)
 
 
-class ReviewModal(CccModal):
+def can_send_findings(review: Review | None) -> bool:
+    """Findings go to the conversation once, and only when there are some (not after a PASS)."""
+    return review is not None and review.verdict in (Verdict.FAIL, Verdict.PARTIAL) and review.fix_item_id is None
+
+
+class ReviewModal(RunsWindow):
+    PREFIX = "review"
+    EMPTY = N_("no reviews yet")
+
     DEFAULT_CSS = MODAL_CSS.format(cls="ReviewModal") + """
     ReviewModal > Container {
         width: 95%;
@@ -81,12 +89,6 @@ class ReviewModal(CccModal):
         keymap.binding("window.cancel", "close", _("Close"), priority=True),
     ]
 
-    def __init__(self, storage, queue_id: int):
-        super().__init__()
-        self.storage = storage
-        self.queue_id = queue_id
-        self._ids: list[int] = []
-
     def compose(self):
         queue = self.storage.get_queue(self.queue_id)
         box = Container(
@@ -114,46 +116,29 @@ class ReviewModal(CccModal):
         yield box
 
     def on_mount(self) -> None:
-        for button in self.query(".review-actions Button"):
-            button.can_focus = False
         self.query_one("#review-instructions", TextArea).placeholder = _(
             "Optional: what to check first, e.g. the error paths, not the happy path")
-        table = self.query_one("#review-table", DataTable)
-        table.add_columns(_("When"), _("Round"), _("Result"), _("What"))
-        self._refresh()
-        self.set_interval(REFRESH_SECONDS, self._refresh)
+        self._open(_("When"), _("Round"), _("Result"), _("What"))
         self.query_one("#review-instructions", TextArea).focus()
 
-    def _refresh(self) -> None:
-        table = self.query_one("#review-table", DataTable)
-        previous = self.selected()
-        table.clear()
-        items = self.storage.list_reviews(self.queue_id)
-        self._ids = [r.id for r in items]
-        now = datetime.now()
-        for r in items:
-            rounds = f"{r.round}/{r.max_rounds}" if r.until_pass or r.round > 1 else "1"
-            table.add_row(format_when(r.finished_at or r.created_at, now), rounds, result_text(r),
-                          Text((r.scope or r.instructions or "").splitlines()[0][:70] if (r.scope or r.instructions)
-                               else ""))
-        if not items:
-            table.add_row("", "", "", Text(_("no reviews yet"), style="dim"))
-        elif previous is not None and previous.id in self._ids:
-            table.move_cursor(row=self._ids.index(previous.id))
+    def _runs(self) -> list[Review]:
+        return self.storage.list_reviews(self.queue_id)
+
+    def _find(self, run_id: int) -> Review | None:
+        return self.storage.find_review(run_id)
+
+    def _row(self, r: Review, now: datetime) -> tuple:
+        rounds = f"{r.round}/{r.max_rounds}" if r.until_pass or r.round > 1 else "1"
+        what = r.scope or r.instructions or ""
+        return (format_when(r.finished_at or r.created_at, now), rounds, result_text(r),
+                Text(what.splitlines()[0][:70] if what else ""))
+
+    def _after_refresh(self) -> None:
         self._show_report()
         busy = reviews.active(self.storage, self.queue_id) is not None
         self.query_one("#review-start", Button).disabled = busy
         self.query_one("#review-stop", Button).disabled = not busy
-        r = self.selected()
-        self.query_one("#review-apply", Button).disabled = not (
-            r is not None and r.verdict in (Verdict.FAIL, Verdict.PARTIAL) and r.fix_item_id is None)
-
-    def selected(self) -> Review | None:
-        table = self.query_one("#review-table", DataTable)
-        row = table.cursor_row
-        if row is None or row >= len(self._ids):
-            return None
-        return self.storage.find_review(self._ids[row])
+        self.query_one("#review-apply", Button).disabled = not can_send_findings(self.selected())
 
     def _show_report(self) -> None:
         r = self.selected()
@@ -179,9 +164,7 @@ class ReviewModal(CccModal):
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         self._show_report()
-        r = self.selected()
-        self.query_one("#review-apply", Button).disabled = not (
-            r is not None and r.verdict in (Verdict.FAIL, Verdict.PARTIAL) and r.fix_item_id is None)
+        self.query_one("#review-apply", Button).disabled = not can_send_findings(self.selected())
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
@@ -190,30 +173,21 @@ class ReviewModal(CccModal):
 
     def action_start(self) -> None:
         until_pass = self.query_one("#review-until-pass", Checkbox).value
-        rounds_text = self.query_one("#review-rounds", Input).value
-        rounds = int(rounds_text) if rounds_text.isdigit() else reviews.DEFAULT_ROUNDS
         try:
             reviews.request(self.storage, self.queue_id, self.query_one("#review-instructions", TextArea).text,
-                            until_pass, rounds)
+                            until_pass, self._rounds(reviews.DEFAULT_ROUNDS))
         except ValueError as error:
             self.notify(str(error), severity="warning")
             return
-        self.notify(_("Review asked for — it starts as soon as the conversation is idle."))
-        self._refresh()
-        self.query_one("#review-table", DataTable).move_cursor(row=0)
+        self._started(_("Review asked for — it starts as soon as the conversation is idle."))
 
     def action_apply(self) -> None:
         r = self.selected()
-        if r is None or r.verdict not in (Verdict.FAIL, Verdict.PARTIAL) or r.fix_item_id is not None:
+        if not can_send_findings(r):
             return
         reviews.apply(self.storage, r)
         self.notify(_("Findings queued as a task in the conversation."))
         self._refresh()
 
     def action_stop(self) -> None:
-        if reviews.stop(self.storage, self.queue_id):
-            self.notify(_("Review stopped."))
-        self._refresh()
-
-    def action_close(self) -> None:
-        self.dismiss()
+        self._stopped(reviews.stop(self.storage, self.queue_id), _("Review stopped."))

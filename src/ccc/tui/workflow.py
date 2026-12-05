@@ -14,9 +14,9 @@ from ccc import keymap, workflows
 from ccc.i18n import N_, _
 from ccc.models import WorkflowRun, WorkflowStatus
 from ccc.schedule import format_when
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import MODAL_CSS
+from ccc.tui.runs_window import RunsWindow
 
-REFRESH_SECONDS = 2.0
 OUTPUT_CHARS = 2000
 STATUS_STYLES = {WorkflowStatus.RUNNING: "bold yellow", WorkflowStatus.WAITING: "bold magenta",
                  WorkflowStatus.PASSED: "bold green", WorkflowStatus.FAILED: "bold red",
@@ -49,7 +49,10 @@ def graph(run: WorkflowRun) -> Text:
     return Text("  →  ").join(parts)
 
 
-class WorkflowModal(CccModal):
+class WorkflowModal(RunsWindow):
+    PREFIX = "workflow"
+    EMPTY = N_("no workflows yet")
+
     DEFAULT_CSS = MODAL_CSS.format(cls="WorkflowModal") + """
     WorkflowModal > Container {
         width: 98%;
@@ -114,12 +117,6 @@ class WorkflowModal(CccModal):
         keymap.binding("window.cancel", "close", _("Close"), priority=True),
     ]
 
-    def __init__(self, storage, queue_id: int):
-        super().__init__()
-        self.storage = storage
-        self.queue_id = queue_id
-        self._ids: list[int] = []
-
     def compose(self):
         queue = self.storage.get_queue(self.queue_id)
         found = workflows.templates(self.storage)
@@ -150,15 +147,10 @@ class WorkflowModal(CccModal):
         yield box
 
     def on_mount(self) -> None:
-        for button in self.query(".workflow-actions Button"):
-            button.can_focus = False
         self.query_one("#workflow-task", TextArea).placeholder = _(
             "The task, e.g. Add a CSV export of orders with a test")
-        self.query_one("#workflow-table", DataTable).add_columns(
-            _("Started"), _("Workflow"), _("Round"), _("State"), _("Task"))
         self._show_preview()
-        self._refresh()
-        self.set_interval(REFRESH_SECONDS, self._refresh)
+        self._open(_("Started"), _("Workflow"), _("Round"), _("State"), _("Task"))
         self.query_one("#workflow-task", TextArea).focus()
 
     def _template(self) -> tuple[str, dict]:
@@ -178,20 +170,17 @@ class WorkflowModal(CccModal):
         if event.select.id == "workflow-template":
             self._show_preview()
 
-    def _refresh(self) -> None:
-        table = self.query_one("#workflow-table", DataTable)
-        previous = self.selected()
-        table.clear()
-        items = self.storage.list_workflow_runs(self.queue_id)
-        self._ids = [r.id for r in items]
-        now = datetime.now()
-        for r in items:
-            table.add_row(format_when(r.created_at, now), r.name, f"{r.round}/{r.max_rounds}", status_text(r),
-                          Text(r.task.splitlines()[0][:70]))
-        if not items:
-            table.add_row("", "", "", "", Text(_("no workflows yet"), style="dim"))
-        elif previous is not None and previous.id in self._ids:
-            table.move_cursor(row=self._ids.index(previous.id))
+    def _runs(self) -> list[WorkflowRun]:
+        return self.storage.list_workflow_runs(self.queue_id)
+
+    def _find(self, run_id: int) -> WorkflowRun | None:
+        return self.storage.find_workflow_run(run_id)
+
+    def _row(self, r: WorkflowRun, now: datetime) -> tuple:
+        return (format_when(r.created_at, now), r.name, f"{r.round}/{r.max_rounds}", status_text(r),
+                Text(r.task.splitlines()[0][:70]))
+
+    def _after_refresh(self) -> None:
         running = workflows.active(self.storage, self.queue_id)
         self.query_one("#workflow-start", Button).disabled = running is not None
         self.query_one("#workflow-stop", Button).disabled = running is None
@@ -199,12 +188,6 @@ class WorkflowModal(CccModal):
         for button in ("#workflow-approve", "#workflow-reject"):
             self.query_one(button, Button).disabled = not waiting
         self._show_detail()
-
-    def selected(self) -> WorkflowRun | None:
-        row = self.query_one("#workflow-table", DataTable).cursor_row
-        if row is None or row >= len(self._ids):
-            return None
-        return self.storage.find_workflow_run(self._ids[row])
 
     def _show_detail(self) -> None:
         run = self.selected()
@@ -243,16 +226,13 @@ class WorkflowModal(CccModal):
 
     def action_start(self) -> None:
         name, _definition = self._template()
-        rounds = self.query_one("#workflow-rounds", Input).value
         try:
             workflows.start(self.storage, self.queue_id, name, self.query_one("#workflow-task", TextArea).text,
-                            self.query_one("#workflow-check", Input).value, int(rounds) if rounds.isdigit() else None)
+                            self.query_one("#workflow-check", Input).value, self._rounds(None))
         except ValueError as error:
             self.notify(str(error), severity="warning")
             return
-        self.notify(_("Workflow started — the daemon runs its steps."))
-        self._refresh()
-        self.query_one("#workflow-table", DataTable).move_cursor(row=0)
+        self._started(_("Workflow started — the daemon runs its steps."))
 
     def _answer(self, approve: bool) -> None:
         note = self.query_one("#workflow-note", Input)
@@ -262,12 +242,7 @@ class WorkflowModal(CccModal):
         self._refresh()
 
     def action_stop(self) -> None:
-        if workflows.stop(self.storage, self.queue_id):
-            self.notify(_("Workflow stopped."))
-        self._refresh()
-
-    def action_close(self) -> None:
-        self.dismiss()
+        self._stopped(workflows.stop(self.storage, self.queue_id), _("Workflow stopped."))
 
 
 class WorkflowTemplatesPanel(Vertical):

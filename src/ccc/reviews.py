@@ -144,6 +144,9 @@ def request(storage, queue_id: int, instructions: str = "", until_pass: bool = F
         raise ValueError(_("That conversation doesn't exist."))
     if active(storage, queue_id) is not None:
         raise ValueError(_("A review of this conversation is already waiting or running."))
+    from ccc import goals  # it imports this module
+
+    goals._no_workflow(storage, queue_id)
     rounds = max(1, min(int(max_rounds), MAX_ROUNDS)) if until_pass else 1
     review = storage.add_review(queue_id, instructions.strip(), until_pass, 1, rounds)
     storage.update_review(review.id, base_run_id=_base_run_id(storage, queue_id))

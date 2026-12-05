@@ -235,3 +235,26 @@ async def test_one_failing_goal_doesnt_hold_up_the_others(storage, queue, tmp_pa
     assert len(seen) == 2
     phases = {storage.get_goal(g.id).phase for g in (first, second)}
     assert phases == {goals.GoalPhase.CHECKING, goals.GoalPhase.REVIEWING}
+
+
+async def test_a_goal_stopped_while_its_check_runs_stays_stopped(storage, queue):
+    goal = goals.start(storage, queue.id, "add() adds", check_command="pytest -q")
+    _finish_task(storage, goal)
+
+    def check(command, cwd):  # takes minutes: you stop the goal meanwhile
+        goals.stop(storage, queue.id)
+        return False, "1 failed"
+
+    goal = await _advance(storage, goal, check=check)
+    assert goal.status == GoalStatus.STOPPED and goal.round == 1
+    assert storage.count_pending_items(queue.id) == 0 and storage.list_reviews(queue.id) == []
+
+
+def test_no_goal_or_review_beside_a_workflow(storage, queue):
+    from ccc import workflows
+
+    workflows.start(storage, queue.id, "build-reviews-arbiter", "task")
+    with pytest.raises(ValueError, match="workflow is already running"):
+        goals.start(storage, queue.id, "a goal")
+    with pytest.raises(ValueError, match="workflow is already running"):
+        reviews.request(storage, queue.id)

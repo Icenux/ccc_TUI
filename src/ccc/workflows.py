@@ -311,6 +311,13 @@ def start(storage, queue_id: int, name: str, task: str, check_command: str = "",
                                     storage.last_run_id(queue_id))
 
 
+def _ended_meanwhile(storage, run: WorkflowRun) -> bool:
+    """The run was stopped (or deleted) while a step of it was working: a
+    check or an agent takes minutes, and what it found no longer counts."""
+    current = storage.find_workflow_run(run.id)
+    return current is None or current.status in FINISHED
+
+
 def _finish(storage, run: WorkflowRun, status: WorkflowStatus, reason: str, notifier=None) -> WorkflowRun:
     storage.update_workflow_run(run.id, status=status, last_reason=reason, finished_at=datetime.now())
     run = storage.get_workflow_run(run.id)
@@ -507,6 +514,8 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
         event = storage.add_workflow_event(run.id, run.step, run.round, "check", command)
         passed, output = await asyncio.to_thread(check_fn, command, queue.project_path)
         storage.update_workflow_event(event, "done", "PASS" if passed else "FAIL", output)
+        if _ended_meanwhile(storage, run):
+            return False
         if not passed:
             reason = _("The check `{command}` failed").format(command=command)
             _back_to_code(storage, run, f"{reason}:\n{output}", reason, notifier)
@@ -521,6 +530,8 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
     if kind == "plan":
         ok, output, _verdict, _reason = await _agent(storage, queue, run, run.step, "plan", _("planner"),
                                                      plan_prompt(run, step), step.get("model"), run_fn)
+        if _ended_meanwhile(storage, run):
+            return False
         if not ok:
             _finish(storage, run, WorkflowStatus.ERROR, _("the planner failed: {error}").format(error=output[:200]),
                     notifier)
@@ -539,6 +550,8 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
         results = await asyncio.gather(*[
             _agent(storage, queue, run, run.step, "review", r["name"], reviewer_prompt(run, r, text), r.get("model"),
                    run_fn) for r in step["reviewers"]], return_exceptions=True)
+        if _ended_meanwhile(storage, run):
+            return False
         # Every reviewer finished (and was paid for) before one's failure is acted on.
         failed = [r for r in results if isinstance(r, BaseException) or not r[0]]
         if failed:
@@ -563,6 +576,8 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
     # arbiter
     ok, output, verdict, reason = await _agent(storage, queue, run, run.step, "arbiter", _("arbiter"),
                                                arbiter_prompt(run, step, run.findings, text), step.get("model"), run_fn)
+    if _ended_meanwhile(storage, run):
+        return False
     if not ok or verdict is None:
         _finish(storage, run, WorkflowStatus.ERROR, _("the arbiter gave no verdict"), notifier)
         return False

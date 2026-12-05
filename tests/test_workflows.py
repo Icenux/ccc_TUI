@@ -315,3 +315,19 @@ def test_export_never_writes_outside_the_folder(storage, tmp_path):
     with pytest.raises(ValueError, match="name"):
         workflows.export_template(storage, "../escaped", tmp_path / "out")
     assert not (tmp_path / f"escaped{workflows.EXPORT_SUFFIX}").exists()
+
+
+@pytest.mark.asyncio
+async def test_a_run_stopped_while_a_step_works_stays_stopped(storage, queue):
+    _template(storage, [{"type": "code"}, {"type": "check"}], rounds=1)
+    run = workflows.start(storage, queue.id, "t", "task", "pytest -q")
+    run = await _advance(storage, run, Agents())
+    _build_done(storage, run)
+
+    def check(command, cwd):  # takes minutes: you stop the workflow meanwhile
+        workflows.stop(storage, queue.id)
+        return False, "1 failed"
+
+    run = await _advance(storage, run, Agents(), check=check)
+    # Not "failed: out of rounds" over your stop.
+    assert run.status == WorkflowStatus.STOPPED and run.last_reason == "stopped by you"

@@ -47,7 +47,7 @@ požadavek potřebuje token.
    v terminálu) ukáže QR kód; v aplikaci zvol *Připojení → Skenovat QR*.
    Kód obsahuje adresu API a jednorázový párovací kód, platný 5 minut a
    pro jeden telefon; aplikace ho vymění za vlastní token (`POST /pair`,
-   jediný požadavek bez tokenu), takže se nic nepíše a token obrázkem
+   požadavek bez tokenu), takže se nic nepíše a token obrázkem
    neprochází. QR kód má vlastní okno; jakmile se telefon spáruje, samo se zavře
    a seznam Zařízení nové zařízení zvýrazní. Seznam (hned pod tím, na téže záložce) vypisuje všechny
    přihlášené telefony (název, kdy se spároval, naposledy vidět, adresa),
@@ -169,6 +169,7 @@ jen to, co platí pro obě strany.
 
 | | |
 |---|---|
+| `GET /health` | `{"ok": true}`, bez tokenu: jen že API odpovídá (ccc se ptá, než ukáže párovací QR) |
 | `GET /status` | běží daemon?, kolik konverzací, kolik běží, kolik čeká na schválení |
 | `GET /conversations` | seznam v pořadí jako v TUI, se skupinami, stavy (`status` je stav fronty; `live_busy` je true, dokud v terminálu pracuje interaktivní Claude Code, takže ho TUI i appka ukážou jako běžící; `context`: jak je zaplněné jeho kontextové okno — `percent`, `tokens`, `window` — podle stavového řádku Claude Code přes [`ccc statusline`](command-line.md#stavovy-radek), do té doby `null`), zprávami ve frontě a značkami, a stavem gitu (`git`: větev, přidané, odebrané, před, za; `null`, kde Claude nesmí spouštět příkazy) a její poslední [smyčkou k cíli](goal.md) (`goal`: id, status, status_label, phase_label, round, max_rounds, finished_at; za běhu a den po skončení, jinak `null`); `?archived=1` archiv |
 | `GET /conversations/{id}` | jedna konverzace jako v seznamu (bez `git` a `goal`: ty má jen seznam), se `session_id`, `flags`, zprávami ve frontě (`queued`; `sending` je true u té, kterou ccc převzalo a čeká, až bude Claude Code volný) a čekajícími schváleními |

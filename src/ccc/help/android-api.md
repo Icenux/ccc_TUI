@@ -50,7 +50,7 @@ token.
    shell) shows a QR code; in the app choose *Connect → Scan QR*. The
    code holds the API's address and a one-time pairing code, good for 5
    minutes and for one phone; the app trades it for a token of its own
-   (`POST /pair`, the one request that needs no token), so nothing is
+   (`POST /pair`, which needs no token), so nothing is
    typed and the token never goes through the picture. The QR has a window of its own; once the
    phone has paired it closes and the Devices list highlights the new
    device. That list (right below, in the same tab) shows every signed-in phone (name, when it paired,
@@ -178,6 +178,7 @@ settings it shows are the ones that apply to both sides.
 
 | | |
 |---|---|
+| `GET /health` | `{"ok": true}`, without a token: only that the API answers (ccc asks it before it shows a pairing QR) |
 | `GET /status` | the daemon running?, how many conversations, running, waiting for approval |
 | `GET /conversations` | the list in the TUI's order, with groups, states (`status` is the queue's; `live_busy` is true while an interactive Claude Code works in its terminal, so the TUI and the app show it as running; `context`: how full its context window is — `percent`, `tokens`, `window` — as Claude Code's status line reports it via [`ccc statusline`](command-line.md#status-line), `null` until it did), queued messages and markers, and its git state (`git`: branch, added, removed, ahead, behind; `null` where Claude may not run commands) and its latest [goal loop](goal.md) (`goal`: id, status, status_label, phase_label, round, max_rounds, finished_at; while it runs and for a day after it ended, else `null`); `?archived=1` the archive |
 | `GET /conversations/{id}` | one as in the list (without `git` and `goal`: those are the list's), with its `session_id`, `flags`, queued messages (`queued`; `sending` is true for the one ccc has taken and is waiting for Claude Code to be free) and approvals waiting |

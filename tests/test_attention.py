@@ -27,7 +27,7 @@ def test_waiting_lists_what_needs_you_most_urgent_first(storage):
     storage.update_queue_status(limit.id, QueueStatus.PAUSED_LIMIT)
     approval = storage.create_queue("shop", "/p/shop", "s4")
     storage.create_permission_request(approval.id, "Bash", {"command": "ls"})
-    quiet = storage.create_queue("quiet", "/p/quiet", "s5")
+    storage.create_queue("quiet", "/p/quiet", "s5")
     archived = storage.create_queue("old", "/p/old", "s6")
     storage.update_queue_status(archived.id, QueueStatus.BLOCKED_ERROR)
     storage.set_queue_archived(archived.id, True)

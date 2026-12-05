@@ -219,7 +219,7 @@ def test_execute_runs_the_command_profile(agent, tmp_path):
     profiles.add_command("echo", run="echo got {prompt} {session_id}")
     result = asyncio.run(runner.execute(str(tmp_path), "sid1", "hello", False, profile="echo"))
     assert result.status == RunStatus.SUCCESS and result.result_text == "got hello sid1"
-    missing = profiles.add_command("gone", run="no-such-agent-xyz {prompt}")
+    profiles.add_command("gone", run="no-such-agent-xyz {prompt}")
     result = asyncio.run(runner.execute(str(tmp_path), "s", "x", False, profile="gone"))
     assert result.status == RunStatus.ERROR
 

@@ -276,6 +276,13 @@ class TerminalPane(Widget, can_focus=True):
             data = b""
         if not data:
             code = self._process.poll() if self._process else None
+            if code is None and self._process is not None:
+                # The end of its output comes a moment before its exit status: wait for
+                # that moment, or a command that ended well is reported without a code.
+                try:
+                    code = self._process.wait(timeout=0.2)
+                except subprocess.TimeoutExpired:
+                    code = None  # it only closed its terminal; stop() ends it
             self.stop()
             self.post_message(self.Exited(code))
             return

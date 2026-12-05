@@ -560,6 +560,11 @@ class Storage:
         routine_id: int | None = None,
         profile: str = "",
     ) -> Queue:
+        if delivery_mode == DeliveryMode.LIVE_TERMINAL and launch_flags is None:
+            # No flags at all (NULL) reads as a legacy conversation that runs with every permission skipped
+            # (gitops.claude_can_run_commands). A live session's permission mode is not known to ccc: it is
+            # never that, whoever creates it and however (see _migrate_live_session_flags for older rows).
+            launch_flags = []
         now = datetime.now().isoformat()
         with closing(self._connect()) as conn:
             cur = conn.execute(
@@ -1745,6 +1750,17 @@ class Storage:
                 (prompt_run_id, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens),
             )
             conn.commit()
+
+    def record_model_usage(self, prompt_run_id: int, model_usage: dict[str, dict[str, int]]) -> None:
+        """The per-model tokens of one run as the runner reports them (RunResult.model_usage): the one place
+        a task's run and a one-shot agent's (review, workflow step) save them the same way."""
+        for model, tokens in model_usage.items():
+            self.insert_run_model_usage(
+                prompt_run_id, model,
+                input_tokens=tokens.get("input_tokens", 0), output_tokens=tokens.get("output_tokens", 0),
+                cache_read_tokens=tokens.get("cache_read_tokens", 0),
+                cache_creation_tokens=tokens.get("cache_creation_tokens", 0),
+            )
 
     def run_summary_since(self, since: datetime) -> dict:
         """Tasks that finished since `since`: how many, in how many conversations, how many succeeded, the cost."""

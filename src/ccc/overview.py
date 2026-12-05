@@ -108,10 +108,10 @@ def changes_of(queue: Queue) -> dict | None:
     commands anyway (gitops); null elsewhere and outside git."""
     if not gitops.claude_can_run_commands(queue):
         return None
-    status = gitops.work_status(queue.project_path)
-    files = gitops.changed_files(queue.project_path)
-    if status is None or files is None:
+    found = gitops.work_overview(queue.project_path)
+    if found is None:
         return None
+    status, files = found
     return {
         "branch": status.branch, "base": status.base, "added": status.added, "removed": status.removed,
         "ahead": status.ahead, "behind": status.behind,

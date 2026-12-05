@@ -175,6 +175,35 @@ def test_failed_live_query_falls_back_to_the_last_known_reset_times(tmp_path, mo
     assert usage is not None and usage.five_hour is not None and usage.seven_day is None
 
 
+def test_a_failed_query_is_not_repeated_at_once(tmp_path, monkeypatch):
+    """Offline, every reader of the usage would start its own curl and wait for its timeout."""
+    from ccc import usage_api
+
+    monkeypatch.setattr(usage_api, "CACHE_PATH", tmp_path / "usage.json")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: "t")
+    asked = []
+    answers = [None, None, None]
+    monkeypatch.setattr(usage_api, "fetch_live_usage", lambda token: asked.append(token) or answers.pop(0))
+
+    assert usage_api.get_pro_usage() is None and len(asked) == 1
+    assert usage_api.get_pro_usage() is None and len(asked) == 1  # held back
+    assert usage_api.get_pro_usage(force_refresh=True) is None and len(asked) == 2  # asked for: asks anyway
+
+    monkeypatch.setattr(usage_api, "FAILURE_TTL_SECONDS", 0)  # the wait is over
+    answers[:] = [usage_api.ProUsage(five_hour=None, seven_day=None, per_model=[])]
+    assert usage_api.get_pro_usage() is not None and len(asked) == 3
+    assert tmp_path / "usage.json" not in usage_api._failed_at  # an answer clears it
+
+
+def test_no_login_is_not_a_failed_query(tmp_path, monkeypatch):
+    from ccc import usage_api
+
+    monkeypatch.setattr(usage_api, "CACHE_PATH", tmp_path / "usage.json")
+    monkeypatch.setattr(usage_api, "_read_oauth_token", lambda path=None: None)
+    assert usage_api.get_pro_usage() is None
+    assert tmp_path / "usage.json" not in usage_api._failed_at
+
+
 def test_every_account_has_its_own_login_and_cache(monkeypatch, tmp_path):
     from ccc import profiles
 

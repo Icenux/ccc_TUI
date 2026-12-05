@@ -77,7 +77,9 @@ def _tool_result_text(content) -> str:
     return text
 
 
-def _parse_timestamp(raw: str) -> datetime:
+def parse_timestamp(raw: str) -> datetime:
+    """A time as Claude Code and Anthropic's API write it (ISO 8601, UTC as a trailing "Z"); ValueError when
+    it is none. The one place that reads them: transcripts, subagent runs, usage limits."""
     return datetime.fromisoformat(raw.replace("Z", "+00:00"))
 
 
@@ -87,7 +89,7 @@ def _events_from_line(data: dict) -> list[TranscriptEvent]:
     raw_timestamp = data.get("timestamp")
     if not raw_timestamp:
         return []
-    timestamp = _parse_timestamp(raw_timestamp)
+    timestamp = parse_timestamp(raw_timestamp)
 
     if line_type == "user":
         if data.get("isMeta"):

@@ -13,6 +13,10 @@ from ccc.storage import Storage
 from ccc.tui.layout import CccModal, MODAL_CSS
 
 
+# How often the window looks whether the install it started (or found running) has ended.
+INSTALL_POLL_SECONDS = 2.0
+
+
 class UpdateModal(CccModal):
     DEFAULT_CSS = MODAL_CSS.format(cls="UpdateModal") + """
     UpdateModal > Container {
@@ -40,6 +44,8 @@ class UpdateModal(CccModal):
         self._reason_known = False
         self._message: Text | None = None
         self._generation = 0
+        # The version of the install whose end the window waits for (_follow_install); None: none.
+        self._installing: str | None = None
 
     def compose(self):
         box = Container(
@@ -57,6 +63,25 @@ class UpdateModal(CccModal):
     def on_mount(self) -> None:
         self._ask_reason()
         self._show()
+        self._follow_install()  # one already running when the window opens
+        self.set_interval(INSTALL_POLL_SECONDS, self._follow_install)
+
+    def _follow_install(self) -> None:
+        """The install runs outside ccc and ends on its own (updates.apply only starts it): look now and then,
+        and once its outcome is known show it — without this "Installing …" stayed in green until the window
+        was opened again, also over an install that had failed."""
+        if self._busy:
+            return
+        state = updates.load(self.storage)
+        if state.install_running:
+            self._installing = state.installing
+            return
+        if self._installing is None:
+            return
+        version, self._installing = self._installing, None
+        # A failure is in the state and _show tells it (in red); the "Installing …" line goes either way.
+        self._done(None if updates.install_failure(state) else Text(
+            _("ccc {version} is installed.").format(version=version), style="green"))
 
     def _ask_reason(self) -> None:
         """updates.refusal runs git in the checkout (seconds on a slow disk):
@@ -133,12 +158,18 @@ class UpdateModal(CccModal):
     @work(thread=True, exclusive=True, group="update")
     def _apply_worker(self) -> None:
         ok, message = updates.apply(self.storage)
-        self.app.call_from_thread(self._done, Text(message, style="green" if ok else "red"))
+        self.app.call_from_thread(self._applied, ok, Text(message, style="green" if ok else "red"))
 
     @work(thread=True, exclusive=True, group="update")
     def _check_worker(self) -> None:
         updates.check(self.storage)
         self.app.call_from_thread(self._done, None)
+
+    def _applied(self, ok: bool, message: Text) -> None:
+        if ok:
+            # Also an install that has failed already: the next look (_follow_install) replaces the message.
+            self._installing = updates.load(self.storage).installing
+        self._done(message)
 
     def _done(self, message: Text | None) -> None:
         self._busy = False

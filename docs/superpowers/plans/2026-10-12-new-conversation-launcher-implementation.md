@@ -793,7 +793,7 @@ class _DirectoriesOnly(DirectoryTree):
 
 
 def default_browse_root() -> Path:
-    dev = Path.home() / "DEV"
+    dev = Path.home() / "projekty"
     return dev if dev.is_dir() else Path.home()
 
 

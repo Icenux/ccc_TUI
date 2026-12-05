@@ -136,14 +136,15 @@ def test_a_live_session_is_not_a_conversation_where_ccc_runs_commands(storage, t
     assert queue.launch_flags == []  # saved and read back as "no flags", not as a legacy conversation (None)
     assert not gitops.claude_can_run_commands(queue)
 
-    # One attached before that (no launch flags at all) still reads as legacy: the app can't give it a check.
-    old = storage.create_queue("old", str(tmp_path), "old-live", always_resume=True,
-                               delivery_mode=DeliveryMode.LIVE_TERMINAL)
-    assert gitops.claude_can_run_commands(old)
-    assert endpoint.start_goal(old.id, {"goal": "tests pass", "check": "touch pwned"})["goals"][0]["check_command"] == ""
-    endpoint.stop_goal(old.id)
-    endpoint.start_workflow(old.id, {"template": "plan-build-review", "task": "x", "check": "touch pwned"})
-    assert storage.list_workflow_runs(old.id)[0].check_command == ""
+    # A live session can't be created without that either: no launch flags given is still "no flags".
+    bare = storage.create_queue("bare", str(tmp_path), "bare-live", always_resume=True,
+                                delivery_mode=DeliveryMode.LIVE_TERMINAL)
+    assert bare.launch_flags == [] and not gitops.claude_can_run_commands(bare)
+    # So the check the app gives is stored, and is left out where it would run (goals, workflows:
+    # only where Claude may run commands) — never run through a live session.
+    started = endpoint.start_goal(bare.id, {"goal": "tests pass", "check": "touch pwned"})
+    assert started["goals"][0]["check_command"] == "touch pwned"
+    endpoint.stop_goal(bare.id)
 
 
 def test_analytics_of_a_month(storage):

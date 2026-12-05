@@ -72,7 +72,7 @@ async def test_the_window_says_why_it_cant_update_and_applies_when_it_can(tmp_pa
         await pilot.pause()
         monkeypatch.setattr(updates, "refusal", lambda storage, *a: None)
         applied = []
-        monkeypatch.setattr(updates, "apply", lambda storage: applied.append(1) or (True, "Updated to 0.2.0 — ccc is restarting."))
+        monkeypatch.setattr(updates, "apply", lambda storage: applied.append(1) or (True, "Installing ccc 0.2.0 — ccc restarts when that is done."))
         await pilot.press("U")
         await _opened(app, pilot)
         app.screen.query_one("#update-apply", Button).press()
@@ -80,7 +80,7 @@ async def test_the_window_says_why_it_cant_update_and_applies_when_it_can(tmp_pa
         await app.workers.wait_for_complete()
         await pilot.pause()
         assert applied == [1]
-        assert "restarting" in app.screen.query_one("#update-info", Static).render().plain
+        assert "Installing ccc 0.2.0" in app.screen.query_one("#update-info", Static).render().plain
 
 
 @pytest.mark.asyncio
@@ -192,3 +192,66 @@ async def test_the_window_tells_that_the_last_install_failed(tmp_path, monkeypat
         info = app.screen.query_one("#update-info", Static).render().plain
         assert "ccc 0.2.0 is out" in info and "failed (exit code 1)" in info
         assert not app.screen.query_one("#update-apply", Button).disabled  # it can be tried again
+
+
+def _installing_state():
+    from datetime import datetime
+
+    return updates.UpdateState(
+        checked_at="2026-10-30T12:00:00", installed="0.1.0", version="0.2.0", notes="Add rate limiting",
+        installing="0.2.0", installing_since=datetime.now().isoformat(timespec="seconds"))
+
+
+async def _info_with(app, pilot, wanted: str) -> str:
+    """The window's text once it says `wanted` (the window looks at the install on a timer)."""
+    info = ""
+    for _ in range(100):
+        await pilot.pause(0.05)
+        info = app.screen.query_one("#update-info", Static).render().plain
+        if wanted in info:
+            break
+    return info
+
+
+@pytest.mark.asyncio
+async def test_a_failed_install_replaces_the_installing_message_while_the_window_is_open(tmp_path, monkeypatch):
+    app = _app(tmp_path)
+    monkeypatch.setattr(updates, "running_version", lambda: "0.1.0")
+    monkeypatch.setattr("ccc.tui.update.INSTALL_POLL_SECONDS", 0.05)
+    updates.save(app.storage, STATE)
+
+    def apply(storage):
+        updates.save(storage, _installing_state())
+        return True, "Installing ccc 0.2.0 — ccc restarts when that is done."
+
+    monkeypatch.setattr(updates, "apply", apply)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("U")
+        await _opened(app, pilot)
+        app.screen.query_one("#update-apply", Button).press()
+        info = await _info_with(app, pilot, "Installing ccc 0.2.0 —")
+        assert "Installing ccc 0.2.0 —" in info and "failed" not in info
+        (tmp_path / "update.result").write_text("1 0.2.0\n")  # the installer ended, and not well
+        info = await _info_with(app, pilot, "failed (exit code 1)")
+        assert "failed (exit code 1)" in info
+        assert "Installing ccc 0.2.0 —" not in info  # the green line is gone
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert not app.screen.query_one("#update-apply", Button).disabled  # it can be tried again
+
+
+@pytest.mark.asyncio
+async def test_an_install_found_running_is_followed_to_its_end(tmp_path, monkeypatch):
+    app = _app(tmp_path)
+    monkeypatch.setattr(updates, "running_version", lambda: "0.1.0")
+    monkeypatch.setattr("ccc.tui.update.INSTALL_POLL_SECONDS", 0.05)
+    updates.save(app.storage, _installing_state())
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("U")
+        await _opened(app, pilot)
+        assert "ccc 0.2.0 is out" in app.screen.query_one("#update-info", Static).render().plain
+        (tmp_path / "update.result").write_text("0 0.2.0\n")
+        info = await _info_with(app, pilot, "ccc 0.2.0 is installed.")
+        assert "ccc 0.2.0 is installed." in info and "ccc is up to date." in info

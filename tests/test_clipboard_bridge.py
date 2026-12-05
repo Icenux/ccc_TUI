@@ -86,3 +86,51 @@ def test_a_hung_tmux_loses_one_copy_not_the_bridge(monkeypatch):
     monkeypatch.setattr(clipboard_bridge.subprocess, "Popen", FakeClient)
     clipboard_bridge.listen(7, stop)  # the thread's function: it must come back, not die of the first timeout
     assert len(asked) == 2  # the second copy was still tried
+
+
+def test_stopping_ends_a_client_that_says_nothing(monkeypatch):
+    # A quiet session prints no line: the thread waits in the read of the client's output, and only the
+    # client's end wakes it. `sleep` stands for a `tmux -C attach` with nothing to say.
+    import sys
+
+    started = []
+    real_popen = subprocess.Popen
+
+    def popen(command, **kwargs):
+        client = real_popen([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)
+        started.append(client)
+        return client
+
+    monkeypatch.setattr(clipboard_bridge.subprocess, "Popen", popen)
+    monkeypatch.setattr(clipboard_bridge, "RETRY_SECONDS", 0.01)
+    stop = clipboard_bridge.Stop()
+    thread = threading.Thread(target=clipboard_bridge.listen, args=(7, stop), daemon=True)
+    thread.start()
+    try:
+        for _ in range(500):
+            if started:
+                break
+            threading.Event().wait(0.01)
+        assert started
+        stop.set()
+        thread.join(timeout=10)
+        assert not thread.is_alive()
+        assert started[0].poll() is not None  # the client is gone too, not left attached
+        assert len(started) == 1  # and no other was started after the stop
+    finally:
+        for client in started:
+            if client.poll() is None:
+                client.kill()
+
+
+def test_a_client_started_while_stopping_is_ended_at_once():
+    killed = []
+
+    class FakeClient:
+        def kill(self):
+            killed.append(True)
+
+    stop = clipboard_bridge.Stop()
+    stop.set()
+    stop.attach(FakeClient())
+    assert killed == [True]

@@ -166,7 +166,7 @@ and the other only what needs you. Saved with *Save* in the app, at once
 | Usage limits | waiting for the limit to reset, and continuing | on |
 | Needs you | a tool to approve, a workflow gate, an answer to a question | on |
 | Results | a workflow, a goal or a review ended | on |
-| Updates | a new ccc version is available | on |
+| Updates | a new ccc version is available; an update that failed to install | on |
 | Conversation started | a conversation starts working after 10+ quiet minutes | off |
 | Routines | a routine started, or was skipped | off |
 | Devices | a new device paired or signed out | on |
@@ -250,8 +250,9 @@ ccc is installed:
 
 The install's output is in `~/.local/share/ccc/update.log`. ccc counts the
 update as done only when the install has ended well: one that failed (or
-never finished) is said in the Update window and on the phone, and the
-update stays there to be run again. The Android app is
+never finished) is said in the Update window (which shows the outcome by
+itself while it is open) and on the phone, told once to Telegram / Discord
+(the *Updates* notifications), and the update stays there to be run again. The Android app is
 updated separately, from the releases of its own repository
 ([Android app & API](android-api.md#updating-the-app)).
 

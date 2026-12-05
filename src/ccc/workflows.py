@@ -34,10 +34,9 @@ from pathlib import Path
 
 from ccc import gitops, goals, i18n, reviews
 from ccc.i18n import N_, _
-from ccc.limits import exhausted_until
 from ccc.notify import CAT_ATTENTION, CAT_RESULTS
 from ccc.models import (
-    ItemStatus, PromptRun, Queue, Review, RunStatus, Verdict, WorkflowRun, WorkflowStatus,
+    ItemStatus, Queue, Review, RunStatus, Verdict, WorkflowRun, WorkflowStatus,
 )
 from ccc.runner import RunResult
 
@@ -413,40 +412,23 @@ def arbiter_prompt(run: WorkflowRun, step: dict, reports: str, what: str) -> str
             "VERDICT: PARTIAL — what could not be verified" + _language_line())
 
 
-def _record(storage, queue: Queue, run: WorkflowRun, label: str, result) -> None:
-    """Count a one-shot agent's tokens like a task's (Analytics, queue detail)."""
-    run_id = storage.insert_prompt_run(PromptRun(
-        id=0, queue_id=queue.id, queue_item_id=None, prompt_text=f"🧩 {run.name}: {label}",
-        started_at=datetime.now(), finished_at=datetime.now(), status=result.status, cost_usd=result.cost_usd,
-        input_tokens=result.input_tokens, output_tokens=result.output_tokens,
-        cache_read_tokens=result.cache_read_tokens, cache_creation_tokens=result.cache_creation_tokens,
-        duration_ms=result.duration_ms, num_turns=result.num_turns, result_text=result.result_text,
-        error_text=result.error_text, workflow_run_id=run.id,
-    ))
-    for model_name, tokens in result.model_usage.items():
-        storage.insert_run_model_usage(run_id, model_name, **tokens)
-
-
 async def _limit_wait(storage, usage_fn) -> bool:
     """True when a usage window (or your reserve) is used up: wait."""
-    from ccc.orchestrator import usage_reserve
-    from ccc.usage_api import get_pro_usage
-
-    usage = await asyncio.to_thread(usage_fn or get_pro_usage)
-    reserve = usage_reserve(storage)
-    return exhausted_until(usage, datetime.now(), threshold=reserve or 100) is not None
+    return await reviews.limits_until(storage, usage_fn, datetime.now()) is not None
 
 
 async def _agent(storage, queue: Queue, run: WorkflowRun, step_index: int, kind: str, name: str, prompt: str,
                  model: str | None, run_fn) -> tuple[bool, str, Verdict | None, str]:
     """Run one read-only agent: (ok, its output, verdict, the verdict's reason)."""
     event = storage.add_workflow_event(run.id, step_index, run.round, kind, name)
+    started = datetime.now()
     try:
         result = await run_fn(queue.project_path, prompt, model or reviews.model_for(storage, queue))
     except Exception as error:  # e.g. claude isn't installed: this agent failed, the others' answers still count
         logger.exception("workflow run %d: the agent %s failed to run", run.id, name)
         result = RunResult(status=RunStatus.ERROR, error_text=f"{type(error).__name__}: {error}")
-    _record(storage, queue, run, f"{_(KIND_LABELS[kind])} — {name}", result)
+    reviews.record_run(storage, queue, f"🧩 {run.name}: {_(KIND_LABELS[kind])} — {name}", result, started,
+                       workflow_run_id=run.id)
     output = (result.result_text or "").strip()
     if result.status != RunStatus.SUCCESS:
         storage.update_workflow_event(event, "error", output=(result.error_text or "")[:4000])

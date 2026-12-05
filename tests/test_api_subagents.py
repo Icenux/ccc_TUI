@@ -3,7 +3,7 @@ the templates and the wizard's prompt — and what a device may and may not reac
 
 import pytest
 
-from ccc import agent_wizard, agents, api
+from ccc import agent_wizard, api
 from ccc.storage import Storage
 
 GOOD = "---\nname: reviewer\ndescription: Reviews diffs\ntools: Read, Grep\nmodel: haiku\nmemory: project\n---\n\nYou review.\n"

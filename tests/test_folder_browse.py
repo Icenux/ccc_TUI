@@ -1,4 +1,3 @@
-import os
 
 from ccc import folder_browse as fb
 

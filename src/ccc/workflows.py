@@ -34,10 +34,9 @@ from pathlib import Path
 
 from ccc import gitops, goals, i18n, reviews
 from ccc.i18n import N_, _
-from ccc.limits import exhausted_until
 from ccc.notify import CAT_ATTENTION, CAT_RESULTS
 from ccc.models import (
-    ItemStatus, PromptRun, Queue, Review, RunStatus, Verdict, WorkflowRun, WorkflowStatus,
+    ItemStatus, Queue, Review, RunStatus, Verdict, WorkflowRun, WorkflowStatus,
 )
 from ccc.runner import RunResult
 
@@ -312,6 +311,13 @@ def start(storage, queue_id: int, name: str, task: str, check_command: str = "",
                                     storage.last_run_id(queue_id))
 
 
+def _ended_meanwhile(storage, run: WorkflowRun) -> bool:
+    """The run was stopped (or deleted) while a step of it was working: a
+    check or an agent takes minutes, and what it found no longer counts."""
+    current = storage.find_workflow_run(run.id)
+    return current is None or current.status in FINISHED
+
+
 def _finish(storage, run: WorkflowRun, status: WorkflowStatus, reason: str, notifier=None) -> WorkflowRun:
     storage.update_workflow_run(run.id, status=status, last_reason=reason, finished_at=datetime.now())
     run = storage.get_workflow_run(run.id)
@@ -413,40 +419,23 @@ def arbiter_prompt(run: WorkflowRun, step: dict, reports: str, what: str) -> str
             "VERDICT: PARTIAL — what could not be verified" + _language_line())
 
 
-def _record(storage, queue: Queue, run: WorkflowRun, label: str, result) -> None:
-    """Count a one-shot agent's tokens like a task's (Analytics, queue detail)."""
-    run_id = storage.insert_prompt_run(PromptRun(
-        id=0, queue_id=queue.id, queue_item_id=None, prompt_text=f"🧩 {run.name}: {label}",
-        started_at=datetime.now(), finished_at=datetime.now(), status=result.status, cost_usd=result.cost_usd,
-        input_tokens=result.input_tokens, output_tokens=result.output_tokens,
-        cache_read_tokens=result.cache_read_tokens, cache_creation_tokens=result.cache_creation_tokens,
-        duration_ms=result.duration_ms, num_turns=result.num_turns, result_text=result.result_text,
-        error_text=result.error_text, workflow_run_id=run.id,
-    ))
-    for model_name, tokens in result.model_usage.items():
-        storage.insert_run_model_usage(run_id, model_name, **tokens)
-
-
 async def _limit_wait(storage, usage_fn) -> bool:
     """True when a usage window (or your reserve) is used up: wait."""
-    from ccc.orchestrator import usage_reserve
-    from ccc.usage_api import get_pro_usage
-
-    usage = await asyncio.to_thread(usage_fn or get_pro_usage)
-    reserve = usage_reserve(storage)
-    return exhausted_until(usage, datetime.now(), threshold=reserve or 100) is not None
+    return await reviews.limits_until(storage, usage_fn, datetime.now()) is not None
 
 
 async def _agent(storage, queue: Queue, run: WorkflowRun, step_index: int, kind: str, name: str, prompt: str,
                  model: str | None, run_fn) -> tuple[bool, str, Verdict | None, str]:
     """Run one read-only agent: (ok, its output, verdict, the verdict's reason)."""
     event = storage.add_workflow_event(run.id, step_index, run.round, kind, name)
+    started = datetime.now()
     try:
         result = await run_fn(queue.project_path, prompt, model or reviews.model_for(storage, queue))
     except Exception as error:  # e.g. claude isn't installed: this agent failed, the others' answers still count
         logger.exception("workflow run %d: the agent %s failed to run", run.id, name)
         result = RunResult(status=RunStatus.ERROR, error_text=f"{type(error).__name__}: {error}")
-    _record(storage, queue, run, f"{_(KIND_LABELS[kind])} — {name}", result)
+    reviews.record_run(storage, queue, f"🧩 {run.name}: {_(KIND_LABELS[kind])} — {name}", result, started,
+                       workflow_run_id=run.id)
     output = (result.result_text or "").strip()
     if result.status != RunStatus.SUCCESS:
         storage.update_workflow_event(event, "error", output=(result.error_text or "")[:4000])
@@ -525,6 +514,8 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
         event = storage.add_workflow_event(run.id, run.step, run.round, "check", command)
         passed, output = await asyncio.to_thread(check_fn, command, queue.project_path)
         storage.update_workflow_event(event, "done", "PASS" if passed else "FAIL", output)
+        if _ended_meanwhile(storage, run):
+            return False
         if not passed:
             reason = _("The check `{command}` failed").format(command=command)
             _back_to_code(storage, run, f"{reason}:\n{output}", reason, notifier)
@@ -539,6 +530,8 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
     if kind == "plan":
         ok, output, _verdict, _reason = await _agent(storage, queue, run, run.step, "plan", _("planner"),
                                                      plan_prompt(run, step), step.get("model"), run_fn)
+        if _ended_meanwhile(storage, run):
+            return False
         if not ok:
             _finish(storage, run, WorkflowStatus.ERROR, _("the planner failed: {error}").format(error=output[:200]),
                     notifier)
@@ -557,6 +550,8 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
         results = await asyncio.gather(*[
             _agent(storage, queue, run, run.step, "review", r["name"], reviewer_prompt(run, r, text), r.get("model"),
                    run_fn) for r in step["reviewers"]], return_exceptions=True)
+        if _ended_meanwhile(storage, run):
+            return False
         # Every reviewer finished (and was paid for) before one's failure is acted on.
         failed = [r for r in results if isinstance(r, BaseException) or not r[0]]
         if failed:
@@ -581,6 +576,8 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
     # arbiter
     ok, output, verdict, reason = await _agent(storage, queue, run, run.step, "arbiter", _("arbiter"),
                                                arbiter_prompt(run, step, run.findings, text), step.get("model"), run_fn)
+    if _ended_meanwhile(storage, run):
+        return False
     if not ok or verdict is None:
         _finish(storage, run, WorkflowStatus.ERROR, _("the arbiter gave no verdict"), notifier)
         return False

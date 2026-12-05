@@ -86,8 +86,10 @@ def clean(text: str) -> str:
 
 def command(request: str) -> list[str]:
     """`claude -p` with no tools at all and no saved session."""
-    return ["claude", "-p", fit_argument(request), "--output-format", "json", "--no-session-persistence", "--tools", "",
-            "--permission-mode", "dontAsk", "--setting-sources", "user", "--model", GENERATE_MODEL]
+    # The request goes last, after "--": the job's text is in it, and one starting with a dash isn't an option.
+    return ["claude", "-p", "--output-format", "json", "--no-session-persistence", "--tools", "",
+            "--permission-mode", "dontAsk", "--setting-sources", "user", "--model", GENERATE_MODEL,
+            "--", fit_argument(request)]
 
 
 async def _run(request: str) -> RunResult:

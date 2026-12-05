@@ -101,15 +101,6 @@ def _tmux(*args: str) -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(command, 1, "", f"{type(error).__name__}: {error}")
 
 
-def _tmux_quoted(text: str) -> str:
-    """`text` as one double-quoted word of a tmux command line (tmux's own
-    quoting: inside "…" it reads \\ and \", and expands $NAME). A "$" leaves
-    the quotes for a moment ('$' glued to its neighbours): "\\$" stays a
-    backslash and a dollar in tmux 3.4, only newer ones take it as "$"."""
-    escaped = text.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\"'$'\"")
-    return '"' + escaped + '"'
-
-
 def _tmux_all(commands: list[tuple[str, ...]]) -> None:
     """Several tmux commands in one call (`a ; b ; c`): binding the keys
     is ~40 commands, each its own process otherwise."""
@@ -230,6 +221,25 @@ def board_cli(db_path: str, *args: str) -> str:
     return shlex.join([sys.executable, "-m", "ccc.board_cli", "--db", str(db_path), *args])
 
 
+# Server option holding the start of every board_cli command line (the
+# interpreter and the database, quoted for the shell). Keys and hooks name
+# it as a format, which run-shell expands only when it runs: the paths are
+# never part of a tmux command line, so nothing in them (quotes, "$",
+# backslashes) has to survive tmux's own parsing — a nested command is
+# parsed more than once, and tmux versions disagree on "$" there.
+CLI_OPTION = "@ccc-board-cli"
+
+
+def _cli_option(db_path: str) -> tuple[str, ...]:
+    return ("set-option", "-s", CLI_OPTION, board_cli(db_path))
+
+
+def _run(*args: str) -> str:
+    """The tmux command running `board_cli ARGS` in the background; ARGS
+    may hold formats (#{pane_id}), expanded like the option."""
+    return "run-shell -b " + shlex.quote(" ".join([f"#{{{CLI_OPTION}}}", *map(shlex.quote, args)]))
+
+
 # --- the window ------------------------------------------------------------------
 
 def border_format() -> str:
@@ -253,12 +263,15 @@ def _style_window(window: str) -> None:
         _tmux("set-option", "-w", "-t", window, name, value)
 
 
-def _mark_tile(pane: str, tile: BoardTile, title: str = "") -> None:
+def _mark_tile(pane: str, tile: BoardTile) -> None:
     _tmux("set-option", "-p", "-t", pane, TILE_OPTION, str(tile.id))
     _tmux("set-option", "-p", "-t", pane, TILE_QUEUE_OPTION, str(tile.queue_id or ""))
     _tmux("set-option", "-p", "-t", pane, TILE_NUMBER_OPTION, str(tile.position))
-    if title:
-        _tmux("set-option", "-p", "-t", pane, TITLE_OPTION, title)
+
+
+def _zoomed(target: str) -> bool:
+    """A pane has the whole window (of `target`, a window or one of its panes)."""
+    return _out("display-message", "-p", "-t", target, "#{window_zoomed_flag}") == "1"
 
 
 def _session_of(pane: str) -> str:
@@ -294,7 +307,7 @@ def open_window(storage, board: Board, keys: dict[str, str] | None = None) -> st
 
 
 @_serial
-def sync(storage, board_id: int, keys: dict[str, str] | None = None, titles: dict[int, str] | None = None) -> None:
+def sync(storage, board_id: int, keys: dict[str, str] | None = None) -> None:
     """The open window matches the board's tiles: removed ones closed, new
     ones started, numbers updated; laid out again."""
     window = board_windows().get(board_id)
@@ -318,7 +331,7 @@ def sync(storage, board_id: int, keys: dict[str, str] | None = None, titles: dic
                          tile_command(tile, keys)).stdout.strip()
             if not pane:
                 continue
-        _mark_tile(pane, tile, (titles or {}).get(tile.id, ""))
+        _mark_tile(pane, tile)
     _tmux("rename-window", "-t", window, board.name or "board")
     relayout(storage, board_id)
 
@@ -359,7 +372,7 @@ def relayout(storage, board_id: int) -> bool:
     width, height = window_size(window)
     if not width:
         return False
-    if _out("display-message", "-p", "-t", window, "#{window_zoomed_flag}") == "1":
+    if _zoomed(window):
         return False  # a tile (or ccc for a dialog) has the whole window: later
     cell = board_layout.window(width, height, shape, {t.id: _number(have[t.id]) for t in tiles},
                                _number(tabs), _number(bar),
@@ -406,7 +419,7 @@ def tidy(storage, board_id: int) -> None:
     window = board_windows().get(board_id)
     if window is None or layout_mode(window):
         return
-    if _out("display-message", "-p", "-t", window, "#{window_zoomed_flag}") == "1":
+    if _zoomed(window):
         return
     if set(tile_panes(window)) != {t.id for t in storage.board_tiles(board_id)}:
         sync(storage, board_id)  # a conversation archived / deleted elsewhere, a tile added
@@ -431,7 +444,7 @@ def capture(storage, board_id: int) -> bool:
         root = board_layout.parse(_out("display-message", "-p", "-t", window, "#{window_layout}"))
     except ValueError:
         return False
-    if _out("display-message", "-p", "-t", window, "#{window_zoomed_flag}") == "1":
+    if _zoomed(window):
         return False
     tile_of = {_number(pane): tile for tile, pane in have.items()}
     cells = board_layout.tile_cells(root, set(tile_of))
@@ -523,8 +536,8 @@ def show(storage, board_id: int, db_path: str | None = None, keys: dict[str, str
     _tmux("select-window", "-t", window)
     if in_ccc or not focus_tile(board_id):
         _tmux("select-pane", "-t", main)
-    _tmux("set-hook", "-w", "-t", window, "window-resized",
-          f"run-shell -b {shlex.quote(board_cli(db_path or storage.db_path, 'relayout', str(board_id)))}")
+    _tmux(*_cli_option(db_path or storage.db_path))
+    _tmux("set-hook", "-w", "-t", window, "window-resized", _run("relayout", str(board_id)))
     bind_keys(main, db_path or storage.db_path, keys)
     return True
 
@@ -648,7 +661,7 @@ def zoom_main(on: bool) -> bool:
     main = main_pane()
     if main is None or shown_board(main) is None:
         return False
-    zoomed = _out("display-message", "-p", "-t", main, "#{window_zoomed_flag}") == "1"
+    zoomed = _zoomed(main)
     if zoomed == on:
         return False
     return _tmux("resize-pane", "-Z", "-t", main).returncode == 0
@@ -656,7 +669,7 @@ def zoom_main(on: bool) -> bool:
 
 # --- keys -------------------------------------------------------------------------
 
-def key_bindings(main: str, db_path: str, keys: dict[str, str] | None = None) -> list[tuple[str, ...]]:
+def key_bindings(main: str, keys: dict[str, str] | None = None) -> list[tuple[str, ...]]:
     """tmux commands binding ccc's keys while a board is shown (defaults in
     brackets) — the same keys as beside the Claude Code pane:
     - ccc ↔ board (Alt+0): from ccc into the tile used last, from a tile to ccc,
@@ -669,13 +682,12 @@ def key_bindings(main: str, db_path: str, keys: dict[str, str] | None = None) ->
         return keymap.tmux_key(keys[action_id])
 
     in_ccc = f"#{{==:#{{pane_id}},{main}}}"
-    run = lambda *args: f"run-shell -b {shlex.quote(board_cli(db_path, *args))}"  # noqa: E731
+    run = _run
     switch = key("conversations.focus_claude")
     # From ccc back into the tile you came from: tmux's last pane, at once; only when that isn't a tile
     # (the board just opened) board_cli picks one.
     last_is_tile = f"#{{P:#{{?#{{&&:#{{pane_last}},#{{{TILE_OPTION}}}}},1,}}}}"
-    # run() quotes for the shell with ' and "…" pieces: quoted again as a whole for tmux.
-    into_board = f"if-shell -F '{last_is_tile}' 'last-pane' {_tmux_quoted(run('focus'))}"
+    into_board = f"if-shell -F '{last_is_tile}' 'last-pane' \"{run('focus')}\""
     bindings = [("bind-key", "-n", switch, "if-shell", "-F", in_ccc, into_board, f"select-pane -t {main}")]
     for number in range(1, 10):
         preset_key = key(f"conversations.preset{number}")
@@ -692,13 +704,13 @@ def key_bindings(main: str, db_path: str, keys: dict[str, str] | None = None) ->
     return bindings
 
 
-def layout_bindings(db_path: str, keys: dict[str, str] | None = None) -> list[tuple[str, ...]]:
+def layout_bindings(keys: dict[str, str] | None = None) -> list[tuple[str, ...]]:
     """The layout mode's key table (Alt+B): every key stays in the mode until
     Esc or Alt+B again. 1–9 jump to a tile, arrows move the keyboard,
     Shift+arrows resize, Ctrl+arrows swap with the neighbour, z zooms."""
     keys = keys or keymap.defaults()
     stay = f"switch-client -T {LAYOUT_TABLE}"
-    run = lambda *args: f"run-shell -b {shlex.quote(board_cli(db_path, *args))}"  # noqa: E731
+    run = _run
     bindings: list[tuple[str, ...]] = []
     for number in range(1, 10):
         bindings.append(("bind-key", "-T", LAYOUT_TABLE, str(number), f"{run('jump', str(number))} ; {stay}"))
@@ -716,8 +728,8 @@ def layout_bindings(db_path: str, keys: dict[str, str] | None = None) -> list[tu
 
 def bind_keys(main: str, db_path: str, keys: dict[str, str] | None = None) -> None:
     unbind_keys()
-    bindings = key_bindings(main, db_path, keys)
-    _tmux_all([*bindings, *layout_bindings(db_path, keys),
+    bindings = key_bindings(main, keys)
+    _tmux_all([_cli_option(db_path), *bindings, *layout_bindings(keys),
                ("set-option", "-s", BOUND_OPTION, " ".join(b[2] for b in bindings))])
 
 

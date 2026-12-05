@@ -21,9 +21,11 @@ import json
 import logging
 import os
 import tempfile
+import time
 from pathlib import Path
 
-from ccc import profiles
+from ccc import claude_config, profiles
+from ccc.claude_config import json_object
 
 logger = logging.getLogger(__name__)
 
@@ -43,12 +45,9 @@ def claude_json_path(profile: str = "") -> Path:
 def _read_servers(path: Path, project_path: str | None = None) -> dict[str, dict]:
     """The `mcpServers` of a JSON file — top level, or of one project's
     entry (`projects[project_path]`) in ~/.claude.json."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    data = json_object(path)
     if project_path is not None:
-        data = (data.get("projects") or {}).get(project_path) if isinstance(data, dict) else None
+        data = (data.get("projects") or {}).get(project_path)
     servers = data.get("mcpServers") if isinstance(data, dict) else None
     if not isinstance(servers, dict):
         return {}
@@ -59,23 +58,15 @@ def valid_name(name: str) -> bool:
     return bool(name) and name != OWN_SERVER and "," not in name and "=" not in name
 
 
-def _json_object(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
 def approved_project_servers(project: str, names, profile: str = "") -> set[str]:
     """Which of the `.mcp.json` servers `names` the user approved for
     `project`, as Claude Code records it: in the project's entry of
     ~/.claude.json or in the user's own settings.json (never in the
     project's, which the repository controls)."""
-    entry = (_json_object(claude_json_path(profile)).get("projects") or {}).get(project)
+    entry = (json_object(claude_json_path(profile)).get("projects") or {}).get(project)
     entry = entry if isinstance(entry, dict) else {}
     settings_dir = profiles.config_dir(profile)
-    user_settings = _json_object(settings_dir / "settings.json")
+    user_settings = json_object(settings_dir / "settings.json")
     approved: set[str] = set()
     disabled: set[str] = set()
     for source in (entry, user_settings):
@@ -134,20 +125,67 @@ def write_config(config: dict) -> str:
             except OSError:
                 pass
             raise
+        # A new file means a choice or a definition changed (a rotated token,
+        # a removed server): the ones it replaced mustn't stay on disk for good.
+        prune_configs(path)
     return str(path)
 
 
+# A file this young may belong to a `claude` that is only just starting.
+PRUNE_MIN_AGE_SECONDS = 3600
+
+
+def _command_lines() -> bytes | None:
+    """The command lines of the running processes, joined; None where they
+    can't be read (no /proc): nothing is known, nothing is removed."""
+    try:
+        pids = [name for name in os.listdir("/proc") if name.isdigit()]
+    except OSError:
+        return None
+    found = []
+    for pid in pids:
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as handle:
+                found.append(handle.read())
+        except OSError:
+            continue  # it ended meanwhile, or it's someone else's
+    return b"\x00".join(found) if found else None
+
+
+def prune_configs(keep: Path, now: float | None = None) -> int:
+    """Remove the files of write_config() that nothing uses any more —
+    they can hold tokens. A file stays while a running process was started
+    with its path (an interactive `claude` in tmux lives for days), while
+    it's young, and `keep` always. Returns how many went."""
+    running = _command_lines()
+    if running is None:
+        return 0
+    now = time.time() if now is None else now
+    removed = 0
+    try:
+        files = list(keep.parent.glob("*.json"))
+    except OSError:
+        return 0
+    for path in files:
+        try:
+            if (path == keep or os.fsencode(path) in running
+                    or now - path.stat().st_mtime < PRUNE_MIN_AGE_SECONDS):
+                continue
+            path.unlink()
+            removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def marker(selected) -> str:
-    return MARKER + ",".join(sorted(selected))
+    return claude_config.marker(MARKER, selected)
 
 
 def selected_names(flags: list[str] | None) -> list[str] | None:
     """Names allowed by the marker in `flags`; None when there is none
     (all servers, as before)."""
-    for flag in flags or []:
-        if flag.startswith(MARKER):
-            return [n for n in flag[len(MARKER):].split(",") if n]
-    return None
+    return claude_config.selected(MARKER, flags)
 
 
 def resolve_flags(flags: list[str] | None, project_path: str, profile: str = "") -> list[str] | None:

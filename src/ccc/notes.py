@@ -10,11 +10,14 @@ A removed note moves to `deleted-notes/` next to the folder; an archived one to 
 (same path inside), out of the list until it is restored — like the Archive of conversations."""
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import os
-import shutil
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
+from ccc import trash
 from ccc.i18n import _
 
 MAX_BYTES = 200_000
@@ -48,9 +51,12 @@ def archive_dir(root: Path) -> Path:
     return root.parent / "archived-notes"
 
 
-def _move(source_root: Path, target_root: Path, raw: object) -> str:
+def _move(source_root: Path, target_root: Path, raw: object, new_raw: object = None, failure: str = "") -> str:
+    """The note `raw` of one folder becomes `new_raw` (the same path when
+    None) of the other — or of the same one, renamed. Its new path."""
     rel = clean_path(raw)
-    source, target = _locate(source_root, rel), _locate(target_root, rel)
+    new_rel = rel if new_raw is None else clean_path(new_raw)
+    source, target = _locate(source_root, rel), _locate(target_root, new_rel)
     if not source.is_file():
         raise NoteError(MISSING, _("No such note."))
     if target.exists():
@@ -59,8 +65,9 @@ def _move(source_root: Path, target_root: Path, raw: object) -> str:
         target.parent.mkdir(parents=True, exist_ok=True)
         os.rename(source, target)
     except OSError as error:
-        raise NoteError(BAD, _("Could not move the note: {error}").format(error=error.strerror or error)) from None
-    return rel
+        raise NoteError(BAD, (failure or _("Could not move the note: {error}")).format(
+            error=error.strerror or error)) from None
+    return new_rel
 
 
 def archive_note(root: Path, raw: object) -> dict:
@@ -156,8 +163,7 @@ def list_notes(root: Path, query: str = "") -> list[dict]:
             if needle and needle not in rel.lower() and needle not in text.lower():
                 continue
             found.append(_entry(rel, info, text))
-    found.sort(key=lambda e: e["version"].split("-")[1], reverse=True)
-    found.sort(key=lambda e: e["modified"], reverse=True)
+    found.sort(key=lambda e: int(e["version"].split("-")[1]), reverse=True)  # the modification time, in ns
     return found[:MAX_LISTED]
 
 
@@ -175,20 +181,60 @@ def _check_content(content: object) -> str:
     return content
 
 
-def _write(path: Path, content: str) -> None:
-    scratch = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+def _write(path: Path, content: str, new: bool = False) -> None:
+    """Write the note through a scratch file beside it. `new`: only where
+    there is none yet — a NoteError (EXISTS) otherwise, also when another
+    writer made it this very moment."""
+    scratch = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)  # fails where a note is in the folder's way (a.md/b.md)
-        fd = os.open(scratch, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        # A name of its own, made with O_EXCL (0600): two writers at once (the TUI and the API are threads of
+        # one process) never share a scratch file, and a link planted under a guessed name isn't followed.
+        fd, scratch = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
             handle.write(content)
-        os.replace(scratch, path)
+        if new:
+            _place_new(scratch, path)
+        else:
+            os.replace(scratch, path)
     except OSError as error:
-        try:
-            scratch.unlink(missing_ok=True)
-        except OSError:  # nothing was written where the folder could not be made
-            pass
         raise NoteError(BAD, _("Could not write the note: {error}").format(error=error.strerror or error)) from None
+    finally:
+        if scratch is not None:
+            with contextlib.suppress(OSError):  # already renamed into place
+                os.unlink(scratch)
+
+
+def _place_new(scratch: str, path: Path) -> None:
+    exists = NoteError(EXISTS, _("A note with this path already exists."))
+    try:
+        os.link(scratch, path)  # unlike a rename it fails when the note is there: nothing is overwritten
+    except FileExistsError:
+        raise exists from None
+    except OSError:
+        # A file system without hard links: check, then rename — the best there is.
+        if path.exists():
+            raise exists from None
+        os.replace(scratch, path)
+
+
+@contextlib.contextmanager
+def _locked(folder: Path):
+    """One writer at a time in a note's folder, across threads and
+    processes: nobody else replaces the note between checking its version
+    and writing it. Where the folder can't be locked (it's missing, or the
+    file system has no locks) the write goes on without."""
+    fd = None
+    try:
+        fd = os.open(folder, os.O_RDONLY)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+    except OSError:
+        pass
+    try:
+        yield
+    finally:
+        if fd is not None:
+            os.close(fd)  # also releases the lock
 
 
 def create_note(root: Path, raw: object, content: object) -> dict:
@@ -198,7 +244,7 @@ def create_note(root: Path, raw: object, content: object) -> dict:
     path = _locate(root, rel)
     if path.exists():
         raise NoteError(EXISTS, _("A note with this path already exists."))
-    _write(path, text)
+    _write(path, text, new=True)
     return read_note(root, rel)
 
 
@@ -209,29 +255,19 @@ def update_note(root: Path, raw: object, content: object, version: object) -> di
     if not isinstance(version, str) or not version:
         raise NoteError(BAD, _("Give the version the note was read with."))
     path = _locate(root, rel)
-    try:
-        current = _version(path.stat())
-    except FileNotFoundError:
-        raise NoteError(MISSING, _("No such note.")) from None
-    if current != version:
-        raise NoteError(CONFLICT, _("The note changed since you opened it."))
-    _write(path, text)
-    return read_note(root, rel)
+    with _locked(path.parent):
+        try:
+            current = _version(path.stat())
+        except FileNotFoundError:
+            raise NoteError(MISSING, _("No such note.")) from None
+        if current != version:
+            raise NoteError(CONFLICT, _("The note changed since you opened it."))
+        _write(path, text)
+        return read_note(root, rel)
 
 
 def rename_note(root: Path, raw: object, new_raw: object) -> dict:
-    rel, new_rel = clean_path(raw), clean_path(new_raw)
-    source, target = _locate(root, rel), _locate(root, new_rel)
-    if not source.is_file():
-        raise NoteError(MISSING, _("No such note."))
-    if target.exists():
-        raise NoteError(EXISTS, _("A note with this path already exists."))
-    try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        os.rename(source, target)
-    except OSError as error:
-        raise NoteError(BAD, _("Could not rename the note: {error}").format(error=error.strerror or error)) from None
-    return read_note(root, new_rel)
+    return read_note(root, _move(root, root, raw, new_raw, _("Could not rename the note: {error}")))
 
 
 def delete_note(root: Path, raw: object) -> Path:
@@ -240,12 +276,8 @@ def delete_note(root: Path, raw: object) -> Path:
     path = _locate(root, rel)
     if not path.is_file():
         raise NoteError(MISSING, _("No such note."))
-    target_dir = trash_dir(root)
-    target = target_dir / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{rel.replace('/', '__')}"
     try:
-        target_dir.mkdir(parents=True, exist_ok=True)
-        os.chmod(target_dir, 0o700)
-        shutil.move(os.fspath(path), os.fspath(target))
+        return trash.move_into(path, trash_dir(root),
+                               f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{rel.replace('/', '__')}")
     except OSError as error:
         raise NoteError(BAD, _("Could not remove the note: {error}").format(error=error.strerror or error)) from None
-    return target

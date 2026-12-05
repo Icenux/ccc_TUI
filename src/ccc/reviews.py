@@ -59,6 +59,8 @@ ReviewRunFn = Callable[[str, str, "str | None"], Awaitable[RunResult]]
 # "Argument list too long"; the prompt is one argument of `claude -p`.
 PROMPT_MAX_BYTES = 120_000
 PROMPT_TAIL_BYTES = 8_000
+# A read-only agent that hasn't answered by now never will.
+EXECUTE_TIMEOUT_SECONDS = 30 * 60
 
 
 def fit_argument(prompt: str, limit: int = PROMPT_MAX_BYTES, tail: int = PROMPT_TAIL_BYTES) -> str:
@@ -79,9 +81,11 @@ def fit_argument(prompt: str, limit: int = PROMPT_MAX_BYTES, tail: int = PROMPT_
 def command(prompt: str, model: str | None) -> list[str]:
     """`claude -p` that can only read: a fresh session that isn't saved,
     without the reviewed project's settings."""
-    return ["claude", "-p", fit_argument(prompt), "--output-format", "json", "--no-session-persistence",
+    # The prompt goes last, after "--": one that starts with a dash (the user's instructions, a diff line)
+    # would otherwise be read as an option — as in runner.build_command.
+    return ["claude", "-p", "--output-format", "json", "--no-session-persistence",
             "--tools", TOOLS, "--permission-mode", "dontAsk", "--setting-sources", "user",
-            *(["--model", model] if model else [])]
+            *(["--model", model] if model else []), "--", fit_argument(prompt)]
 
 
 async def execute(project_path: str, prompt: str, model: str | None) -> RunResult:
@@ -89,7 +93,17 @@ async def execute(project_path: str, prompt: str, model: str | None) -> RunResul
         *command(prompt, model), cwd=project_path,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
-    stdout, stderr = await proc.communicate()
+    try:
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), EXECUTE_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError:
+        # tick() runs the reviews one after another: a reviewer that hangs would hold up every conversation's.
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            pass
+        await proc.wait()
+        return RunResult(status=RunStatus.ERROR,
+                         error_text=_("timed out after {n} min").format(n=EXECUTE_TIMEOUT_SECONDS // 60))
     return classify_output(stdout.decode("utf-8", errors="replace"), stderr.decode("utf-8", errors="replace"),
                            proc.returncode or 0)
 
@@ -130,6 +144,9 @@ def request(storage, queue_id: int, instructions: str = "", until_pass: bool = F
         raise ValueError(_("That conversation doesn't exist."))
     if active(storage, queue_id) is not None:
         raise ValueError(_("A review of this conversation is already waiting or running."))
+    from ccc import goals  # it imports this module
+
+    goals._no_workflow(storage, queue_id)
     rounds = max(1, min(int(max_rounds), MAX_ROUNDS)) if until_pass else 1
     review = storage.add_review(queue_id, instructions.strip(), until_pass, 1, rounds)
     storage.update_review(review.id, base_run_id=_base_run_id(storage, queue_id))
@@ -263,18 +280,29 @@ def managed_idle(queue: Queue) -> bool:
     return session is None or session.status == "idle"
 
 
-def _record_run(storage, queue: Queue, review: Review, result: RunResult, started: datetime) -> None:
-    """Count the review's tokens like a task's (Analytics, queue detail)."""
+def record_run(storage, queue: Queue, label: str, result: RunResult, started: datetime, **links) -> None:
+    """Count a one-shot agent's tokens like a task's (Analytics, queue
+    detail). `links` say what it belongs to: review_id or workflow_run_id."""
     run_id = storage.insert_prompt_run(PromptRun(
-        id=0, queue_id=queue.id, queue_item_id=None, prompt_text=_("🔎 review (round {n})").format(n=review.round),
+        id=0, queue_id=queue.id, queue_item_id=None, prompt_text=label,
         started_at=started, finished_at=datetime.now(), status=result.status, cost_usd=result.cost_usd,
         input_tokens=result.input_tokens, output_tokens=result.output_tokens,
         cache_read_tokens=result.cache_read_tokens, cache_creation_tokens=result.cache_creation_tokens,
         duration_ms=result.duration_ms, num_turns=result.num_turns, result_text=result.result_text,
-        error_text=result.error_text, review_id=review.id,
+        error_text=result.error_text, **links,
     ))
     for model_name, tokens in result.model_usage.items():
         storage.insert_run_model_usage(run_id, model_name, **tokens)
+
+
+async def limits_until(storage, usage_fn: Callable | None, now: datetime) -> datetime | None:
+    """When a used-up usage window (or your reserve) lets a read-only
+    agent run again; None when it may run now."""
+    from ccc.orchestrator import usage_reserve
+    from ccc.usage_api import get_pro_usage
+
+    usage = await asyncio.to_thread(usage_fn or get_pro_usage)
+    return exhausted_until(usage, now, threshold=usage_reserve(storage) or 100)
 
 
 def _notify(notifier, text: str, review: Review | None = None) -> None:
@@ -296,7 +324,6 @@ STATUS_LABELS = {
 async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=None,
               usage_fn: Callable = None, now: datetime | None = None) -> Review:
     """Run one waiting review if its conversation and the limits allow it."""
-    from ccc.orchestrator import usage_reserve
     from ccc.usage_api import get_pro_usage
 
     now = now or datetime.now()
@@ -311,9 +338,7 @@ async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=N
         storage.update_review(review.id, status=ReviewStatus.NOTHING, finished_at=now,
                               last_run_id=review.base_run_id, scope=_("nothing new to review"))
         return storage.get_review(review.id)
-    usage = await asyncio.to_thread(usage_fn or get_pro_usage)
-    reserve = usage_reserve(storage)
-    until = exhausted_until(usage, now, threshold=reserve) if reserve else exhausted_until(usage, now)
+    until = await limits_until(storage, usage_fn, now)
     if until is not None:
         storage.update_review(review.id, not_before=until)
         return storage.get_review(review.id)
@@ -327,7 +352,8 @@ async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=N
     except Exception as error:  # e.g. claude isn't installed: a review left RUNNING would block the conversation
         logger.exception("review %d failed to run", review.id)
         result = RunResult(status=RunStatus.ERROR, error_text=f"{type(error).__name__}: {error}")
-    _record_run(storage, queue, review, result, started)
+    record_run(storage, queue, _("🔎 review (round {n})").format(n=review.round), result, started,
+               review_id=review.id)
 
     if result.status == RunStatus.RATE_LIMITED:
         retry = retry_time_after_rate_limit(await asyncio.to_thread(usage_fn or get_pro_usage), datetime.now())
@@ -355,9 +381,7 @@ async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=N
         if review.round < review.max_rounds:
             apply(storage, review)
             storage.add_review(queue.id, review.instructions, True, review.round + 1, review.max_rounds,
-                               review.loop_id or review.id)
-            nxt = storage.list_reviews(queue.id, ReviewStatus.PENDING)[0]
-            storage.update_review(nxt.id, base_run_id=_loop_base(storage, review))
+                               review.loop_id or review.id, base_run_id=_loop_base(storage, review))
             text += "\n" + _("Findings sent back; round {n} of {max} reviews again after the fix.").format(
                 n=review.round + 1, max=review.max_rounds)
         else:

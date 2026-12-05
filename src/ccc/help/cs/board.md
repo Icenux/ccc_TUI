@@ -26,6 +26,8 @@ otevřeš odjinud (Přehled, `Alt+N`, hledání), ukáže se její board
 s klávesnicí v její dlaždici. `Del` na dlaždici (nebo odškrtnutí v okně
 Upravit board) ji vrátí do Konverzací; smazání boardu vrátí všechny jeho
 konverzace — nic se nemaže. Archivovaná konverzace z boardu zmizí.
+Dlaždice se **shellem** se nemá kam vrátit: `Del` na ní shell zavře i s tím,
+co v něm běží, a ccc se proto nejdřív zeptá.
 
 Do boardu jdou jen konverzace, které běží jako interaktivní Claude Code
 (konverzace na pozadí nemají co ukázat). V Android aplikaci se nic nemění:
@@ -36,7 +38,7 @@ konverzace na boardu tam fungují jako každá jiná.
 | | |
 |---|---|
 | **BOARDY** | všechny boardy — otevřené i zavřené, počet dlaždic; `Enter` ho ukáže |
-| **NA BOARDU** | dlaždice ukázaného boardu: číslo, stav, název; `Enter` do ní dá klávesnici, `Del` ji sundá |
+| **NA BOARDU** | dlaždice ukázaného boardu: číslo, stav, název; `Enter` do ní dá klávesnici, `Del` ji sundá (dlaždici se shellem až po dotazu, protože tím shell skončí) |
 | **ROZLOŽENÍ** | pět rozložení (`1`–`5` nebo klik) |
 
 Dlaždice: **1 Jedna** (pod sebou), **2 vedle sebe**, **3 vedle sebe**,

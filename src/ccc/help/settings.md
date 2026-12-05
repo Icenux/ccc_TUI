@@ -40,7 +40,7 @@ The Android app's *ccc settings* has the same kinds of tabs (plus
 | Preset prompts | your prompts on `Alt+1` … `Alt+9` — see below |
 | New-conversation presets | delete presets saved in the [New conversation](new-conversation.md) window |
 | Keyboard shortcuts | change any key, export / import them — see below |
-| Claude accounts | the accounts conversations run under: add one (a `~/.claude-NAME` folder found on this computer, or a new one), *Sign in* (Claude Code's sign-in; ccc steps aside until it's done), the default for new conversations, a colour, *Forget*; *Connect status line* sets up [`ccc statusline`](command-line.md#status-line) in the account's `settings.json` (a status line of your own stays, handed over with `--then`); *Add agent / API…* adds another agent run by a command line — all at once, without Save |
+| Claude accounts | the accounts conversations run under: add one (a `~/.claude-NAME` folder found on this computer, or a new one), *Sign in* (Claude Code's sign-in; ccc steps aside until it's done), the default for new conversations, a colour, *Forget* (asks first: an account's folder with its login and history is left alone, an agent / API loses its command, its settings and the API key kept for it); *Connect status line* sets up [`ccc statusline`](command-line.md#status-line) in the account's `settings.json` (a status line of your own stays, handed over with `--then`); *Add agent / API…* adds another agent run by a command line — all at once, without Save |
 | Workflow templates | [workflow](workflows.md) templates: *Export* one to a folder, *Import…* one from a file (everything it would do is shown first, saved only when you confirm), *Delete* one of yours |
 | Exports | the folder for exported conversations (`e`) and screenshots (`Alt+S`); optionally send each export to Telegram / Discord |
 | Monthly analytics archive | see [Analytics](analytics.md) |
@@ -66,6 +66,11 @@ fails", "review this file: " — saved once, used in any conversation with
   - `⏎` presets are **sent** at once.
   - `✎` presets are **put into the message box** (or Claude's input) for
     you to finish, e.g. add a file name.
+- Some terminals send `Alt+digit` as a character (`§`, `£`, `•`…), which is
+  also a letter of some keyboards. Where a character is typed — the
+  [filter of the list](conversations.md) and Claude Code shown
+  [in ccc's own frame](troubleshooting.md) — that character is typed and
+  no preset is sent; in the list and in the message box it is the preset.
 
 ![Preset prompt editor](../../../docs/screenshots/prompt_preset.png)
 

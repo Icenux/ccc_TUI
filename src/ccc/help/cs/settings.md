@@ -41,7 +41,7 @@ zařízeními).
 | Přednastavené prompty | tvé prompty na `Alt+1` … `Alt+9` — viz níže |
 | Předvolby nové konverzace | smaže předvolby uložené v okně [Nová konverzace](new-conversation.md) |
 | Klávesové zkratky | změna libovolné klávesy, export / import — viz níže |
-| Účty Claude | účty, pod kterými konverzace běží: přidání (složka `~/.claude-NAZEV` nalezená na počítači, nebo nová), *Přihlásit* (přihlášení Claude Code; ccc mezitím ustoupí stranou), výchozí účet pro nové konverzace, barva, *Zapomenout*; *Napojit stavový řádek* nastaví [`ccc statusline`](command-line.md#stavový-řádek) v `settings.json` účtu (tvůj vlastní stavový řádek zůstane, předá se přes `--then`); *Přidat agenta / API…* přidá jiného agenta spouštěného příkazovou řádkou — vše hned, bez Uložit |
+| Účty Claude | účty, pod kterými konverzace běží: přidání (složka `~/.claude-NAZEV` nalezená na počítači, nebo nová), *Přihlásit* (přihlášení Claude Code; ccc mezitím ustoupí stranou), výchozí účet pro nové konverzace, barva, *Zapomenout* (nejdřív se zeptá: složka účtu s přihlášením a historií zůstane, agent / API přijde o svůj příkaz, nastavení i uložený API klíč); *Napojit stavový řádek* nastaví [`ccc statusline`](command-line.md#stavový-řádek) v `settings.json` účtu (tvůj vlastní stavový řádek zůstane, předá se přes `--then`); *Přidat agenta / API…* přidá jiného agenta spouštěného příkazovou řádkou — vše hned, bez Uložit |
 | Šablony workflow | šablony [workflow](workflows.md): *Exportovat* do složky, *Importovat…* ze souboru (nejdřív ukáže všechno, co by dělala, uloží se až po potvrzení), *Smazat* vlastní |
 | Exporty | složka pro exportované konverzace (`e`) a snímky obrazovky (`Alt+S`); volitelně posílat každý export na Telegram / Discord |
 | Měsíční archiv analytiky | viz [Analytika](analytics.md) |
@@ -68,6 +68,11 @@ v každé konverzaci přes `Alt+1` … `Alt+9`.
   - Prompty `⏎` se hned **odešlou**.
   - Prompty `✎` se **vloží do pole pro zprávu** (nebo do vstupu Clauda),
     abys je dopsal(a), třeba přidal(a) název souboru.
+- Některé terminály posílají `Alt+číslici` jako znak (`§`, `£`, `•`…), který
+  je na některých klávesnicích i obyčejné písmeno. Tam, kde se píše znak — ve
+  [filtru seznamu](conversations.md) a v Claude Code zobrazeném
+  [ve vlastním rámu ccc](troubleshooting.md) — se napíše ten znak a žádný
+  prompt se nepošle; v seznamu a v poli pro zprávu je to přednastavený prompt.
 
 ![Editor přednastaveného promptu](../../../../docs/screenshots/prompt_preset.png)
 

@@ -231,7 +231,7 @@ async def test_trust_prompt_not_confirmed_after_startup_window(storage, project_
 
 
 async def test_trust_dialog_confirmed_while_a_message_waits(storage, project_dir, tmux, monkeypatch):
-    # Proj, 2026-10-16: a message was queued, so the daemon sat waiting
+    # 2026-10-16: a message was queued, so the daemon sat waiting
     # for Claude to go idle — but Claude sat on the folder-trust dialog,
     # which only the main loop answered. Both waited forever.
     monkeypatch.setattr("ccc.orchestrator.MAINTENANCE_INTERVAL_SECONDS", 0)

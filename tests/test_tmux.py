@@ -120,3 +120,29 @@ def test_own_config_sets_mouse_scrollback_clipboard_on_a_fresh_server(tmp_path):
         assert show("-s", "terminal-features") == before
     finally:
         subprocess.run([*base, "kill-server"], capture_output=True)
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="needs tmux")
+def test_the_users_tmux_configuration_never_reaches_ccc_servers(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    (home / ".config" / "tmux").mkdir(parents=True)
+    (home / ".tmux.conf").write_text("set -g @from-home yes\nset -g prefix C-a\nset -g mouse off\nset -g base-index 5\n")
+    (home / ".config" / "tmux" / "tmux.conf").write_text("set -g @from-xdg yes\nset -g history-limit 123\n")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("CCC_TMUX_DIR", str(tmp_path / "sockets"))
+    monkeypatch.delenv("TMUX", raising=False)
+
+    def run(*args):
+        return subprocess.run(tmux.command("t", *args), capture_output=True, text=True)
+
+    assert run("new-session", "-d", "-s", "t", "sleep 30").returncode == 0
+    try:
+        options = run("show-options", "-g").stdout
+        assert "@from-home" not in options and "@from-xdg" not in options
+        assert run("show-options", "-gv", "prefix").stdout.strip() == "C-b"
+        assert run("show-options", "-gv", "mouse").stdout.strip() == "on"
+        assert run("show-options", "-gv", "base-index").stdout.strip() == "0"
+        assert run("show-options", "-gv", "history-limit").stdout.strip() == "50000"
+    finally:
+        run("kill-server")

@@ -61,6 +61,9 @@ def test_available_only_inside_tmux(monkeypatch):
     monkeypatch.setenv("TMUX", "/tmp/tmux-1000/ccc,1,0")
     monkeypatch.setenv("TMUX_PANE", "%0")
     assert cli_pane.available()
+    # a tmux of the user's: not ccc's to split, bind keys or set options in
+    monkeypatch.setenv("TMUX", "/tmp/tmux-1000/default,1,0")
+    assert not cli_pane.available()
 
 
 def test_open_splits_next_to_ccc_keeping_the_sidebar(tmux):
@@ -100,10 +103,11 @@ def test_open_switches_the_existing_pane(tmux):
     assert not any(c[0] in ("respawn-pane", "split-window") for c in tmux.calls)
 
 
-def test_mouse_left_alone_on_a_foreign_tmux(tmux, monkeypatch):
+def test_a_foreign_tmux_is_left_alone(tmux, monkeypatch):
     monkeypatch.setenv("TMUX", "/tmp/tmux-1000/default,123,0")
-    cli_pane.open(4)
-    assert not any(c[0] == "set-option" and ("mouse" in c or "pane-border-status" in c) for c in tmux.calls)
+    cli_pane.style_window()
+    cli_pane.hide_chrome()
+    assert tmux.calls == []  # no option, key, hook or pane of ccc's in the user's server
 
 
 def test_focus_zooms_on_narrow_windows(tmux):
@@ -195,12 +199,6 @@ def test_close_removes_bar_and_keys(tmux):
     assert unbound == {"M-0", *[f"M-{n}" for n in range(1, 10)], "C-p", "M-s", "M-n"}
 
 
-def test_no_keys_bound_on_a_foreign_tmux(tmux, monkeypatch):
-    monkeypatch.setenv("TMUX", "/tmp/tmux-1000/default,123,0")
-    cli_pane.open(4, "Proj", "/data/h.db")
-    assert not any(c[0] == "bind-key" for c in tmux.calls)
-
-
 def test_bindings_never_take_claude_code_keys():
     keys = {b[2] for b in cli_pane.key_bindings("%0", "%1", 1, "/data/h.db")}
     assert not keys & {"Tab", "BTab", "C-t", "C-d", "C-c", "C-o", "C-r", "C-b", "M-p", "M-o", "M-t", "M-v"}
@@ -262,12 +260,6 @@ def test_copy_and_paste_keys_on_the_ccc_server(tmux):
     # In ccc's own pane it's handed on to the TUI as CSI u (ctrl+shift+c), nowhere else.
     assert root_copy[7] == cli_pane.COPY_KEY_TO_CCC
     assert "@ccc-title" in root_copy[7] and "99;6u" in root_copy[7]
-
-
-def test_clipboard_left_alone_on_a_foreign_tmux(tmux, monkeypatch):
-    monkeypatch.setenv("TMUX", "/tmp/tmux-1000/default,123,0")
-    cli_pane.style_window()
-    assert not any("set-clipboard" in c or "C-S-v" in c for c in tmux.calls)
 
 
 def test_ctrl_q_detaches_the_terminal_on_the_ccc_server(tmux):

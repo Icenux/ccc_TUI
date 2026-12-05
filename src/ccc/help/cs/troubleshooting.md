@@ -49,6 +49,10 @@ používat stejný tmux.
 
 Když spustíš `ccc` uvnitř svého tmuxu, vnoří se: klávesy a myš nejdřív
 vidí tvůj tmux (jeho prefix, režim myši, copy mode, nastavení schránky).
+ccc ve tvém tmuxu nikdy nic nemění — žádné volby, klávesy ani panely.
+TUI spuštěné v něm ručně (`ccc tui`) funguje stejně jako bez tmuxu:
+Claude Code se otevře přes celou obrazovku místo v panelu vedle ccc
+a nástěnky nejsou.
 
 ## Konverzace se zastavila
 

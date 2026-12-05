@@ -49,6 +49,10 @@ the same tmux.
 
 Running `ccc` inside your own tmux nests it: your tmux sees the keys and
 the mouse first (its prefix, mouse mode, copy mode, clipboard settings).
+ccc never changes anything in your tmux — no options, keys or panes. The
+TUI started by hand in it (`ccc tui`) works as it does without tmux:
+Claude Code opens over the whole screen instead of in a pane next to ccc,
+and there are no boards.
 
 ## A conversation stopped
 

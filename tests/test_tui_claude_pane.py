@@ -19,7 +19,7 @@ def embedded(monkeypatch):
 
 def test_embedded_is_opt_in_and_takes_the_tmux_pane_path_out(monkeypatch):
     monkeypatch.delenv("CCC_EMBEDDED_TERMINAL", raising=False)
-    monkeypatch.setenv("TMUX", "/tmp/x,1,0")
+    monkeypatch.setenv("TMUX", "/tmp/ccc-tmux-1000/ccc,1,0")
     monkeypatch.setenv("TMUX_PANE", "%0")
     assert not cli_pane.embedded() and cli_pane.available()
     monkeypatch.setenv("CCC_EMBEDDED_TERMINAL", "1")

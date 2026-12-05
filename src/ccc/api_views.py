@@ -47,6 +47,20 @@ def _session_word(word: str | None) -> str | None:
     return known.get(word, word)
 
 
+def _send_test(send, failure: str) -> dict:
+    """Send a test notification. A failure is told by its kind only: the exception's text may hold the token
+    or the webhook."""
+    try:
+        send()
+    except Exception as exc:
+        raise ApiError(HTTPStatus.BAD_GATEWAY, failure.format(error=type(exc).__name__)) from None
+    return {"sent": True}
+
+
+def _not_running() -> ApiError:
+    return ApiError(HTTPStatus.CONFLICT, _("Its Claude Code isn't running — the daemon starts it for its next task."))
+
+
 class ViewEndpoints:
     storage: object
 
@@ -350,12 +364,8 @@ class ViewEndpoints:
         token, chat = self.storage.get_setting(TELEGRAM_TOKEN_KEY), self.storage.get_setting(TELEGRAM_CHAT_KEY)
         if not token or not chat:
             raise ApiError(HTTPStatus.CONFLICT, _("Fill in the bot token and chat id first."))
-        try:
-            send_telegram(token, chat, _(TELEGRAM_TEST))
-        except Exception as exc:  # never the exception text: it may contain the token
-            raise ApiError(HTTPStatus.BAD_GATEWAY, _("✖ Sending failed ({error}) — check the token and chat id.").format(
-                error=type(exc).__name__)) from None
-        return {"sent": True}
+        return _send_test(lambda: send_telegram(token, chat, _(TELEGRAM_TEST)),
+                          _("✖ Sending failed ({error}) — check the token and chat id."))
 
     def test_discord(self) -> dict:
         from ccc.notify import DISCORD_WEBHOOK_KEY, is_discord_webhook, send_discord
@@ -364,12 +374,7 @@ class ViewEndpoints:
         if not is_discord_webhook(url):
             raise ApiError(HTTPStatus.CONFLICT,
                            _("Paste a Discord webhook URL (https://discord.com/api/webhooks/…) first."))
-        try:
-            send_discord(url, _(DISCORD_TEST))
-        except Exception as exc:  # never the exception text: it may contain the webhook
-            raise ApiError(HTTPStatus.BAD_GATEWAY, _("✖ Sending failed ({error}) — check the webhook URL.").format(
-                error=type(exc).__name__)) from None
-        return {"sent": True}
+        return _send_test(lambda: send_discord(url, _(DISCORD_TEST)), _("✖ Sending failed ({error}) — check the webhook URL."))
 
     def notifications_off(self, which: str) -> dict:
         from ccc.notify import DISCORD_WEBHOOK_KEY, TELEGRAM_CHAT_KEY, TELEGRAM_TOKEN_KEY
@@ -411,7 +416,7 @@ class ViewEndpoints:
         if not queue.delivery_mode.managed:
             raise ApiError(HTTPStatus.CONFLICT, _("This conversation runs without a Claude Code terminal (headless)."))
         if not managed_sessions.is_running(queue_id):
-            raise ApiError(HTTPStatus.CONFLICT, _("Its Claude Code isn't running — the daemon starts it for its next task."))
+            raise _not_running()
         return queue
 
     def terminal(self, queue_id: int, history: int = 0) -> dict:
@@ -421,8 +426,8 @@ class ViewEndpoints:
 
         self._terminal_queue(queue_id)
         shown = managed_sessions.screen(queue_id)
-        if shown is None:
-            raise ApiError(HTTPStatus.CONFLICT, _("Its Claude Code isn't running — the daemon starts it for its next task."))
+        if shown is None:  # it ended since the look above
+            raise _not_running()
         result = {"screen": shown.text, "width": shown.width, "height": shown.height,
                   "cursor_x": shown.cursor_x, "cursor_y": shown.cursor_y}
         if history > 0:

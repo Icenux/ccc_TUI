@@ -241,7 +241,10 @@ ccc is installed:
   `SHA256SUMS`) — a file that doesn't match, or a release without a
   checksum, is not installed.
 
-The install's output is in `~/.local/share/ccc/update.log`. The Android app is
+The install's output is in `~/.local/share/ccc/update.log`. ccc counts the
+update as done only when the install has ended well: one that failed (or
+never finished) is said in the Update window and on the phone, and the
+update stays there to be run again. The Android app is
 updated separately, from the releases of its own repository
 ([Android app & API](android-api.md#updating-the-app)).
 

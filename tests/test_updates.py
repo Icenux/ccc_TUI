@@ -92,20 +92,130 @@ def test_github_not_reachable_is_an_error_not_a_crash(repos, storage):
     assert updates.load(storage).error == "OSError"
 
 
-def test_apply_moves_the_checkout_to_the_tag_and_starts_the_install(repos, storage):
+@pytest.fixture
+def old_ccc(monkeypatch):
+    """The ccc that runs is 0.1.0 (the test process itself has whatever version its checkout says)."""
+    monkeypatch.setattr(updates, "running_version", lambda: "0.1.0")
+
+
+def installer_says(storage, text):
+    """What the installer leaves when it ends: its exit code and the version it installed."""
+    (Path(storage.db_path).parent / "update.result").write_text(text + "\n")
+
+
+def test_apply_moves_the_checkout_to_the_tag_and_starts_the_install(repos, storage, old_ccc):
     ccc, other = repos
     release_tag(other, "0.2.0")
     release_tag(other, "0.3.0", "c.txt")  # main has moved on past the release
     spawned = []
     ok, message = updates.apply(storage, ccc, spawn=lambda command, log: spawned.append((command, log)),
                                 units=lambda: ["ccc.service", "ccc-tui.service"], latest=github("0.2.0"))
-    assert ok and "0.2.0" in message and "restarting" in message
+    assert ok and "0.2.0" in message and "restarts" in message
     assert (ccc / "b.txt").exists() and not (ccc / "c.txt").exists()  # the release, not main's head
     command, log = spawned[0]
-    assert command.endswith("--no-start && systemctl --user restart ccc.service ccc-tui.service")
+    assert "--no-start && systemctl --user restart ccc.service ccc-tui.service )" in command
     assert "--no-tui" not in command and "--api" not in command
     assert log.name == "update.log"
-    assert not updates.load(storage).available and updates.load(storage).installed == "0.2.0"
+    # Started, not done: nothing says "installed" before the installer has said so.
+    state = updates.load(storage)
+    assert state.install_running and state.available and state.installed == "0.1.0"
+    assert state.notified_version == "0.2.0"  # and no "update available" notice for it meanwhile
+    installer_says(storage, "0 0.2.0")
+    state = updates.load(storage)
+    assert not state.available and state.installed == "0.2.0" and not state.install_running
+    assert updates.install_failure(state) is None
+    assert not updates.check(storage, ccc, github("0.2.0")).available
+
+
+def test_an_install_that_fails_is_not_an_update_done(repos, storage, old_ccc):
+    """The install script (or the restart after it) failed: the release is still to install, the failure is
+    told — also to the phone, in the lines it shows — and Update now runs the install again."""
+    ccc, other = repos
+    release_tag(other, "0.2.0")
+    spawned = []
+
+    def apply():
+        return updates.apply(storage, ccc, spawn=lambda command, log: spawned.append(command),
+                             units=lambda: ["ccc.service"], latest=github("0.2.0"))
+
+    assert apply()[0]
+    installer_says(storage, "1 0.2.0")
+    state = updates.load(storage)
+    assert state.available and state.version == "0.2.0" and not state.install_running
+    assert "0.2.0" in updates.install_failure(state) and "exit code 1" in updates.install_failure(state)
+    assert state.commits[0] == updates.install_failure(state) and state.commits[1:] == ["Dashboard", "Faster start"]
+    # The checkout is at the release already (it was moved before the script ran) — that is not "up to date".
+    state = updates.check(storage, ccc, github("0.2.0"))
+    assert state.available and state.installed == "0.1.0" and updates.install_failure(state)
+    assert updates.refusal(storage, ccc) is None  # it can be tried again
+    ok, message = apply()
+    assert ok and len(spawned) == 2, message
+    state = updates.load(storage)
+    assert state.install_running and updates.install_failure(state) is None  # a new install, no result yet
+    installer_says(storage, "0 0.2.0")
+    assert not updates.load(storage).available
+
+
+def test_while_an_install_runs_another_one_is_not_started(repos, storage, old_ccc):
+    ccc, other = repos
+    release_tag(other, "0.2.0")
+    spawned = []
+    assert updates.apply(storage, ccc, spawn=lambda *a: spawned.append(a), units=list, latest=github("0.2.0"))[0]
+    assert "being installed" in updates.refusal(storage, ccc)
+    ok, message = updates.apply(storage, ccc, spawn=lambda *a: spawned.append(a), units=list, latest=github("0.2.0"))
+    assert not ok and "being installed" in message and len(spawned) == 1
+
+
+def test_an_install_that_never_reports_did_not_finish(storage, old_ccc):
+    from datetime import datetime, timedelta
+
+    started = datetime.now() - updates.INSTALL_TIMEOUT - timedelta(minutes=1)
+    updates.save(storage, updates.UpdateState(checked_at="2026-11-29T10:00:00", installed="0.1.0", version="0.2.0",
+                                              tag="0.2.0", installing="0.2.0",
+                                              installing_since=started.isoformat(timespec="seconds")))
+    state = updates.load(storage)
+    assert state.available and not state.install_running
+    assert "did not finish" in updates.install_failure(state)
+    installer_says(storage, "0 0.1.9")  # the result of some earlier install says nothing about this one
+    assert updates.load(storage).available
+
+
+def test_the_version_that_runs_settles_an_install_whatever_its_result(storage, monkeypatch):
+    """Installed by hand after a failure (or the result was lost): the release runs, so nothing is left to do."""
+    updates.save(storage, updates.UpdateState(checked_at="2026-11-29T10:00:00", installed="0.1.0", version="0.2.0",
+                                              tag="0.2.0", installing="0.2.0", install_error="1"))
+    monkeypatch.setattr(updates, "running_version", lambda: "0.2.0")
+    state = updates.load(storage)
+    assert not state.available and state.installing is None and updates.install_failure(state) is None
+
+
+@pytest.mark.parametrize("command, code, logged", [("echo done", "0", "done"), ("echo broken; false && echo more", "1", "broken")])
+def test_the_installer_leaves_its_exit_code_next_to_the_log(tmp_path, monkeypatch, command, code, logged):
+    import time
+
+    monkeypatch.setattr(updates.shutil, "which", lambda name: None)  # no systemd-run: a detached shell
+    result, log = tmp_path / "update.result", tmp_path / "update.log"
+    updates.spawn_install(updates._reporting(command, result, "0.2.0"), log)
+    deadline = time.monotonic() + 10
+    while not result.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert result.read_text().split() == [code, "0.2.0"]
+    assert log.read_text().strip() == logged  # all of the command's output, not only its last part's
+
+
+def test_the_phone_is_told_about_a_running_and_a_failed_install(storage, old_ccc, monkeypatch):
+    from ccc import api
+
+    monkeypatch.setattr(updates, "is_checkout", lambda *a: False)  # no git: only the install's own state
+    updates.save(storage, updates.UpdateState(
+        checked_at="2026-11-29T10:00:00", installed="0.1.0", version="0.2.0", tag="0.2.0", notes="Notes",
+        installing="0.2.0", installing_since=updates.datetime.now().isoformat(timespec="seconds")))
+    update = api.Api(storage).status()["update"]
+    assert update["available"] and update["can_apply"] is False and "being installed" in update["reason"]
+    installer_says(storage, "2 0.2.0")
+    update = api.Api(storage).status()["update"]
+    assert update["available"] and update["can_apply"] is True and update["reason"] is None
+    assert "exit code 2" in update["commits"][0] and update["commits"][1:] == ["Notes"]
 
 
 def test_a_tag_with_a_v_is_fetched_by_its_real_name(repos, storage):
@@ -137,7 +247,7 @@ def test_ccc_as_a_package_downloads_the_artifact_and_pip_installs_it(tmp_path, s
                                 download=_release_files(files, fetched))
     assert ok, message
     assert fetched[0] == "https://x/0.2.0/ccc.tar.gz" and (tmp_path / "update" / "ccc.tar.gz").is_file()
-    assert "-m pip install --quiet --upgrade" in spawned[0] and spawned[0].endswith("restart ccc.service")
+    assert "-m pip install --quiet --upgrade" in spawned[0] and "&& systemctl --user restart ccc.service )" in spawned[0]
 
 
 def _release_files(files, fetched=None):

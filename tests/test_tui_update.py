@@ -154,3 +154,19 @@ async def test_the_window_opens_before_git_has_answered(tmp_path, monkeypatch):
         answer.set()
         await _opened(app, pilot)
         assert not app.screen.query_one("#update-apply", Button).disabled
+
+
+@pytest.mark.asyncio
+async def test_the_window_tells_that_the_last_install_failed(tmp_path, monkeypatch):
+    app = _app(tmp_path)
+    monkeypatch.setattr(updates, "running_version", lambda: "0.1.0")
+    updates.save(app.storage, updates.UpdateState(
+        checked_at="2026-10-30T12:00:00", installed="0.1.0", version="0.2.0", notes="Add rate limiting",
+        installing="0.2.0", install_error="1"))
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("U")
+        await _opened(app, pilot)
+        info = app.screen.query_one("#update-info", Static).render().plain
+        assert "ccc 0.2.0 is out" in info and "failed (exit code 1)" in info
+        assert not app.screen.query_one("#update-apply", Button).disabled  # it can be tried again

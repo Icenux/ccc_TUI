@@ -20,6 +20,10 @@ on a yes — in the TUI's Update window or from the phone:
 
 The result of the last look is kept in the `update_state` setting (JSON),
 so every reader — the TUI, the API, the daemon's notice — sees the same.
+Applying only starts the install (it restarts the very processes that asked
+for it): the installer leaves its exit code in `update.result` next to
+`update.log`, and the state says "installed" only once that is 0 — a failed
+install stays an update to do, with the failure told (install_failure()).
 The daemon looks every CHECK_SECONDS (check_enabled(): Settings)."""
 from __future__ import annotations
 
@@ -32,7 +36,7 @@ import shutil
 import subprocess
 import sys
 from dataclasses import asdict, dataclass, fields
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from ccc import __version__, heartbeat, releases
@@ -48,6 +52,9 @@ FETCH_TIMEOUT = 40
 UNITS = ("ccc.service", "ccc-tui.service", "ccc-api.service")
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 NOTES_LINES = 12
+# An install that left no result after this long did not finish (the machine went down, the installer was killed).
+INSTALL_TIMEOUT = timedelta(minutes=15)
+UNFINISHED = "unfinished"  # UpdateState.install_error of such an install; otherwise the installer's exit code
 
 
 @dataclass
@@ -61,10 +68,21 @@ class UpdateState:
     error: str | None = None
     # The version already told to Telegram / Discord, so it's said once.
     notified_version: str | None = None
+    # The install apply() started: its version and when — kept until it is known to have worked (the installer's
+    # result, or that version running here). install_error: it is known to have failed — the exit code, or
+    # UNFINISHED; the update is still to do then.
+    installing: str | None = None
+    installing_since: str | None = None
+    install_error: str | None = None
 
     @property
     def available(self) -> bool:
         return self.version is not None
+
+    @property
+    def install_running(self) -> bool:
+        """An install was started and nothing is known of its outcome yet."""
+        return self.installing is not None and self.install_error is None
 
     # What the API (and the Android app, which shows them) has always called these.
     @property
@@ -77,23 +95,86 @@ class UpdateState:
 
     @property
     def commits(self) -> list[str]:
-        """The first lines of the release notes, for the app's list."""
-        return self.notes_lines()[:NOTES_LINES]
+        """The first lines of the release notes, for the app's list — led by the failure of the last install,
+        when there is one: the app shows these lines, so it says there what went wrong."""
+        failure = install_failure(self) if self.available else None
+        return ([failure] if failure else []) + self.notes_lines()[:NOTES_LINES]
 
     def notes_lines(self) -> list[str]:
         return [line.rstrip() for line in self.notes.splitlines() if line.strip()]
 
 
-def load(storage) -> UpdateState:
-    """The last look; an update it found that is not newer than the ccc running now is no update any more
-    (#348): ccc was updated since — by pacman, apt, `git pull` — not through its own Update window."""
+def _stored(storage) -> UpdateState:
     try:
         stored = json.loads(storage.get_setting(STATE_KEY) or "{}")
         known = {f.name for f in fields(UpdateState)}
-        state = UpdateState(**{k: v for k, v in stored.items() if k in known})
+        return UpdateState(**{k: v for k, v in stored.items() if k in known})
     except (ValueError, TypeError, AttributeError):
         return UpdateState()
-    return _not_behind(state, running_version())
+
+
+def load(storage) -> UpdateState:
+    """The last look, with what is known of an install started since (_settle); an update it found that is not
+    newer than the ccc running now is no update any more (#348): ccc was updated since — by pacman, apt,
+    `git pull` — not through its own Update window."""
+    state = _settle(storage, _stored(storage))
+    running = running_version()
+    if state.installing and _reached(state.installing, running):
+        # That version runs here: however the install ended, there is nothing left to say about it.
+        state.installing = state.installing_since = state.install_error = None
+    return _not_behind(state, running)
+
+
+def _reached(version: str, running: str) -> bool:
+    """The ccc running here (`running`) is `version` or newer."""
+    return bool(releases.parse_version(running)) and not releases.is_newer(version, running)
+
+
+def _result_path(storage) -> Path:
+    return Path(storage.db_path).parent / "update.result"
+
+
+def _install_result(storage, version: str) -> int | None:
+    """The exit code the installer of `version` left (_reporting); None while there is none."""
+    try:
+        code, *of = _result_path(storage).read_text().split()
+        return int(code) if of == [version] else None
+    except (OSError, ValueError):
+        return None
+
+
+def _settle(storage, state: UpdateState, now: datetime | None = None) -> UpdateState:
+    """`state` with the outcome of the install it says is running, as far as it is known: the installer's
+    result — 0: that version is installed, the update is done; anything else: it failed, the update is still
+    to do — or, with no result for too long, an install that never finished."""
+    if not state.install_running:
+        return state
+    code = _install_result(storage, state.installing)
+    if code == 0:
+        state.installed = state.installing
+        state.installing = state.installing_since = None
+        return _not_behind(state, state.installed)
+    if code is not None:
+        state.install_error = str(code)
+        return state
+    try:
+        started = datetime.fromisoformat(state.installing_since or "")
+    except ValueError:
+        started = None
+    if started is None or (now or datetime.now()) - started > INSTALL_TIMEOUT:
+        state.install_error = UNFINISHED
+    return state
+
+
+def install_failure(state: UpdateState) -> str | None:
+    """The failure of the last install, in words for the user; None when none failed."""
+    if not state.install_error:
+        return None
+    if state.install_error == UNFINISHED:
+        return _("Installing ccc {version} did not finish — see update.log; ccc was not updated.").format(
+            version=state.installing)
+    return _("Installing ccc {version} failed (exit code {code}) — see update.log; ccc was not updated.").format(
+        version=state.installing, code=state.install_error)
 
 
 def _not_behind(state: UpdateState, running: str) -> UpdateState:
@@ -186,8 +267,13 @@ def check(storage, repo: Path = PROJECT_DIR, latest=_latest) -> UpdateState:
     outcome is saved (an error as well — "can't look" is something to show)."""
     previous = load(storage)
     installed = installed_version(repo)
+    if previous.installing and previous.installed and installed == previous.installing:
+        # A checkout is moved to the release before its install script runs: until that install is known to have
+        # worked, what is installed here is still the version before it — and the release is still to install.
+        installed = previous.installed
     state = UpdateState(checked_at=datetime.now().isoformat(timespec="seconds"), installed=installed,
-                        notified_version=previous.notified_version)
+                        notified_version=previous.notified_version, installing=previous.installing,
+                        installing_since=previous.installing_since, install_error=previous.install_error)
     try:
         release = latest()
         if release and releases.is_newer(release.version, installed):
@@ -202,6 +288,10 @@ def check(storage, repo: Path = PROJECT_DIR, latest=_latest) -> UpdateState:
 
 def refusal(storage, repo: Path = PROJECT_DIR) -> str | None:
     """Why an update can't be applied now, in words for the user; None when it can."""
+    state = load(storage)
+    if state.install_running:
+        return _("ccc {version} is being installed — ccc restarts when that is done.").format(
+            version=state.installing)
     try:
         branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() if is_checkout(repo) else BRANCH
         if branch != BRANCH:
@@ -331,7 +421,8 @@ def spawn_install(command: str, log: Path) -> None:
     """Run `command` outside this process: the restart stops the TUI /
     daemon / API that asked for it. In its own transient unit when systemd
     has one (its cgroup isn't the restarted unit's), else detached."""
-    script = f"{command} >> {shlex.quote(str(log))} 2>&1"
+    # Braces: all of `command` (it may be several, `a; b`) goes to the log, not only its last part.
+    script = f"{{ {command}\n}} >> {shlex.quote(str(log))} 2>&1"
     if shutil.which("systemd-run") and subprocess.run(
             ["systemctl", "--user", "show-environment"], capture_output=True).returncode == 0:
         subprocess.Popen(["systemd-run", "--user", "--collect", "--quiet", "--unit", "ccc-update", "bash", "-c", script],
@@ -339,6 +430,15 @@ def spawn_install(command: str, log: Path) -> None:
     else:
         subprocess.Popen(["bash", "-c", script], start_new_session=True,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _reporting(command: str, result: Path, version: str) -> str:
+    """`command` as a shell line that leaves its exit code in `result` when it ends (with the version it
+    installed; written whole or not at all) — how the outcome of an install that restarts the processes
+    which started it is known afterwards (_settle)."""
+    part, whole = shlex.quote(f"{result}.part"), shlex.quote(str(result))
+    return (f"( {command} ); code=$?; echo \"$code\" {shlex.quote(version)} > {part} && mv {part} {whole}; "
+            "exit $code")
 
 
 def _move_checkout(repo: Path, tag: str) -> str | None:
@@ -390,8 +490,9 @@ def verify_artifact(artifact: Path, url: str, download=releases.download) -> str
 
 def apply(storage, repo: Path = PROJECT_DIR, spawn=spawn_install, units=installed_units,
           latest=_latest, download=releases.download) -> tuple[bool, str]:
-    """Move to the new release and restart. (True, message) once it's on its
-    way; (False, why) when not — nothing is changed then."""
+    """Move to the new release and restart. (True, message) once the install is on its way — whether it
+    worked is known only when the installer ends (see _settle: load() tells); (False, why) when not —
+    nothing is changed then."""
     state = check(storage, repo, latest)
     if state.error:
         return False, _("Can't look for the update: {error}").format(error=state.error)
@@ -428,10 +529,15 @@ def apply(storage, repo: Path = PROJECT_DIR, spawn=spawn_install, units=installe
             command = package_command(artifact, units())
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, _("The update failed: {error}").format(error=type(exc).__name__)
-    spawn(command, log)
-    save(storage, UpdateState(checked_at=state.checked_at, installed=state.version,
-                              notified_version=state.version))
-    return True, _("Updated to {head} — ccc is restarting.").format(head=state.version)
+    result = _result_path(storage)
+    result.unlink(missing_ok=True)  # an earlier install's
+    spawn(_reporting(command, result, state.version), log)
+    # Not "installed" yet: the update stays what the last look found until the installer says it worked.
+    state.installing, state.install_error = state.version, None
+    state.installing_since = datetime.now().isoformat(timespec="seconds")
+    state.notified_version = state.version  # no "update available" notice for the version being installed
+    save(storage, state)
+    return True, _("Installing ccc {head} — ccc restarts when that is done.").format(head=state.version)
 
 
 def _log_path(storage) -> Path:

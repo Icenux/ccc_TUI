@@ -245,7 +245,10 @@ nainstalován:
   (`ccc.tar.gz.sha256`, jinak `SHA256SUMS`) – soubor, který neodpovídá, ani
   vydání bez součtu se nenainstaluje.
 
-Výstup instalace je v `~/.local/share/ccc/update.log`. Android aplikace se
+Výstup instalace je v `~/.local/share/ccc/update.log`. Za hotovou má ccc
+aktualizaci až ve chvíli, kdy instalace skončila dobře: když selže (nebo
+nedoběhne), řekne to okno Aktualizace i telefon a aktualizace tam zůstane
+k novému spuštění. Android aplikace se
 aktualizuje zvlášť, z vydání jejího vlastního repozitáře
 ([Aplikace pro Android a API](android-api.md#aktualizace-aplikace)).
 

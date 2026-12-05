@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 from time import monotonic
 
 from rich.cells import cell_len
@@ -20,7 +19,8 @@ from textual.app import App
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Static
 
-from ccc import keymap, tmux
+from ccc import keymap
+from ccc.tui import cli_pane
 from ccc.tui.theme import ACCENT, KEY_TEXT
 
 FOOTER_OPTION = "@ccc-footer"
@@ -30,10 +30,6 @@ POLL_SECONDS = 0.3
 # long without a mouse move instead.
 HOVER_IDLE_SECONDS = 0.5
 
-# Textual key names → tmux key names, for clicks (send-keys).
-tmux_key = keymap.tmux_key
-
-
 def footer_items(app) -> list[list[str]]:
     """[key shown, description, tmux key] of what the screen's footer would
     show — the same bindings Textual's Footer lists."""
@@ -42,7 +38,7 @@ def footer_items(app) -> list[list[str]]:
         if not binding.show or not enabled or binding.action in seen:
             continue
         seen.add(binding.action)
-        items.append([app.get_key_display(binding), binding.description, tmux_key(binding.key) or ""])
+        items.append([app.get_key_display(binding), binding.description, keymap.tmux_key(binding.key) or ""])
     return items
 
 
@@ -81,9 +77,8 @@ def wrap(items: list[list[str]], width: int) -> list[list[list[str]]]:
     return rows
 
 
-def _tmux(*args: str) -> subprocess.CompletedProcess:
-    # $TMUX points at ccc's server (this runs in its pane); ccc's tmux binary.
-    return subprocess.run(tmux.own(*args), capture_output=True, text=True, timeout=5)
+# $TMUX points at ccc's server (this runs in its pane); a tmux that hangs is a failed command, not the strip's end.
+_tmux = cli_pane._tmux
 
 
 def _zoomed(pane: str) -> bool:

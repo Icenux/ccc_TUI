@@ -298,7 +298,7 @@ async def test_ctrl_q_detaches_inside_ccc_tmux(tmp_path, monkeypatch):
 
     calls = []
     monkeypatch.setenv("TMUX", "/tmp/tmux-1000/ccc,1,0")
-    monkeypatch.setattr(subprocess, "run", lambda args, capture_output=True: calls.append(args))
+    monkeypatch.setattr(subprocess, "run", lambda args, **options: calls.append(args))
     app = _app(tmp_path)
     async with app.run_test(size=(140, 45)) as pilot:
         await pilot.pause()

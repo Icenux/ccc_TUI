@@ -83,6 +83,16 @@ def _turned(label: Text, frame: str) -> Text | None:
     return None
 
 
+class _PaneProbe:
+    """What tmux said about the Claude Code pane beside ccc (cli_pane), asked in a thread."""
+
+    def __init__(self, open_for: int | None, shown: tuple[str, int] | None, bar: str | None, running: bool) -> None:
+        self.open_for = open_for  # the conversation this screen had it open for when asked
+        self.shown = shown  # cli_pane.find()
+        self.bar = bar  # cli_pane.find_bar(), asked only without a pane
+        self.running = running  # is open_for's session alive — asked only when its pane is gone
+
+
 class _View:
     """One conversation's rendered transcript pane: a scroll container that
     stays mounted (hidden) while another conversation is shown."""
@@ -634,11 +644,30 @@ class ConversationsScreen(SidebarScreen):
         return (queue is not None and self._is_visible() and queue.id != self._cli_closed_for
                 and not queue.claude_stopped and self._subagents_for is None)
 
-    def _sync_cli_pane(self) -> None:
+    async def _probe_cli_pane(self) -> _PaneProbe | None:
+        """What tmux shows now, asked in a thread — for the 2 s refresh, which
+        must not hold ccc's keys for a tmux that answers slowly. None where
+        there is nothing to ask (no tmux, Claude Code in ccc's own frame)."""
+        if cli_pane.embedded() or not cli_pane.available():
+            return None
+        open_for = self._cli_open_for
+
+        def ask() -> _PaneProbe:
+            shown = cli_pane.find()
+            return _PaneProbe(
+                open_for, shown,
+                bar=cli_pane.find_bar() if shown is None else None,
+                running=managed_sessions.is_running(open_for) if shown is None and open_for is not None else False)
+
+        return await asyncio.to_thread(ask)
+
+    def _sync_cli_pane(self, probe: _PaneProbe | None = None) -> None:
         """Open, switch or close the Claude Code pane to match the selected
         conversation. Closed while another view or Settings is on top; under
         a dialog it stays (the window is zoomed to ccc meanwhile, see
-        on_screen_suspend)."""
+        on_screen_suspend). probe: what tmux said a moment ago
+        (_probe_cli_pane); without one — or when the pane was opened or
+        closed since — tmux is asked here."""
         queue = self.retry_target()
         self.set_class(self._shows_nothing(queue), "-no-conversation")
         if cli_pane.embedded():
@@ -646,11 +675,13 @@ class ConversationsScreen(SidebarScreen):
             return
         if not cli_pane.available():
             return
+        if probe is not None and probe.open_for != self._cli_open_for:
+            probe = None  # it answers for a pane that is no longer this screen's
         queue = self._cli_queue()
         want = self._wants_cli(queue)
-        shown = cli_pane.find()
+        shown = probe.shown if probe is not None else cli_pane.find()
         if want and shown is None and self._cli_open_for == queue.id:
-            if managed_sessions.is_running(queue.id):
+            if probe.running if probe is not None else managed_sessions.is_running(queue.id):
                 # It was open and is gone, Claude still runs: you closed it (Ctrl+]).
                 self._cli_closed_for = queue.id
                 want = False
@@ -667,7 +698,7 @@ class ConversationsScreen(SidebarScreen):
                 self.call_after_refresh(self._sync_cli_pane)
                 return
             want = cli_pane.open(queue.id, queue.name, self.storage.db_path) is not None
-        elif shown is not None or cli_pane.find_bar() is not None:
+        elif shown is not None or (probe.bar if probe is not None else cli_pane.find_bar()) is not None:
             # Also when Claude's pane ended by itself (archived: its
             # session was stopped; Ctrl+]): the bar under it would stay
             # and take the whole column.
@@ -1206,7 +1237,7 @@ class ConversationsScreen(SidebarScreen):
             # fill): update those cells. A rebuild resets the hover and scroll
             # of the list, which flickered under the mouse.
             self._update_list_labels(rows)
-        self._sync_cli_pane()
+        self._sync_cli_pane(await self._probe_cli_pane())
         self.sync_retry_button()
         await self._sync_subagents()
         if self._current_queue_id is None:

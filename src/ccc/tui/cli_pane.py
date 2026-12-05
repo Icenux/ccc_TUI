@@ -106,9 +106,15 @@ def _own_pane() -> str:
     return os.environ["TMUX_PANE"]
 
 
-def _tmux(*args: str) -> subprocess.CompletedProcess:
+def _tmux(*args: str, input: str | None = None) -> subprocess.CompletedProcess:
     # $TMUX points it at the server ccc runs in; ccc's tmux binary.
-    return subprocess.run(tmux.own(*args), capture_output=True, text=True, timeout=5)
+    command = tmux.own(*args)
+    try:
+        return subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=5, input=input)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        # A tmux that hangs or is gone is a failed command like any other: this
+        # runs in ccc's timers and key handlers, where an exception ends ccc.
+        return subprocess.CompletedProcess(command, 1, "", f"{type(error).__name__}: {error}")
 
 
 def attach_command_list(queue_id: int, keys: dict[str, str] | None = None) -> list[str]:

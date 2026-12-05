@@ -10,7 +10,7 @@ from textual.app import App
 from textual.screen import ModalScreen
 from textual.widgets import Input, TextArea
 
-from ccc import keymap, tmux
+from ccc import keymap
 from ccc.export_paths import SCREENSHOTS, export_dir
 from ccc.i18n import _
 from ccc.storage import Storage
@@ -205,15 +205,14 @@ class CCContinueApp(App):
 
     def publish_footer(self) -> None:
         """Hand the current screen's keys to the strip under the window."""
-        import subprocess
-
+        from ccc.tui import cli_pane
         from ccc.tui.footer_strip import FOOTER_OPTION, encode, footer_items
 
         value = encode(footer_items(self))
         if value != self._published_footer:
             self._published_footer = value
-            subprocess.run(tmux.own("set-option", "-w", "-t", os.environ["TMUX_PANE"], FOOTER_OPTION, value),
-                           capture_output=True)
+            # cli_pane._tmux: with a timeout, and a tmux that hangs is not an exception here.
+            cli_pane._tmux("set-option", "-w", "-t", os.environ["TMUX_PANE"], FOOTER_OPTION, value)
 
     def copy_to_clipboard(self, text: str) -> None:
         """Textual's copy is an OSC 52 that ccc's tmux drops (set-clipboard
@@ -222,11 +221,8 @@ class CCContinueApp(App):
         super().copy_to_clipboard(text)
         from ccc.tui import cli_pane
 
-        if cli_pane._on_ccc_server():
-            import subprocess
-
-            subprocess.run(tmux.own("load-buffer", "-w", "-"), input=text.encode(),
-                           capture_output=True, timeout=5)
+        if cli_pane.on_ccc_server():
+            cli_pane._tmux("load-buffer", "-w", "-", input=text)
 
     def copy_to_clipboard_threadsafe(self, text: str) -> None:
         """For the clipboard bridge's thread (tui.claude_pane)."""
@@ -313,9 +309,9 @@ class CCContinueApp(App):
         from ccc import instance
 
         if instance.inside_ccc_tmux():
-            import subprocess
+            from ccc.tui import cli_pane
 
-            subprocess.run(tmux.own("detach-client"), capture_output=True)
+            cli_pane._tmux("detach-client")
             return
         self.exit()
 

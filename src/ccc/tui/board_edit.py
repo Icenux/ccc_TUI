@@ -12,7 +12,8 @@ from textual.containers import Container, Horizontal, Vertical
 from textual.widgets import Button, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
-from ccc import board_layout, folder_browse as fb, groups, keymap, managed_sessions
+from ccc import board_layout, groups, keymap, managed_sessions
+from ccc import folder_browse as fb
 from ccc.i18n import _
 from ccc.tui.layout import MODAL_CSS, CccModal, ConfirmModal, queue_marker
 

@@ -228,6 +228,7 @@ def test_a_prompt_too_long_for_an_argument_is_refused_in_words(agent, tmp_path):
     # Over the system's limit for one argument the command could not start at all ("Argument list too
     # long"); a command profile has no other way to take its prompt, so the task is refused, and says why.
     import asyncio
+
     from ccc import backends
 
     profiles.add_command("echo", run="echo got {prompt}")

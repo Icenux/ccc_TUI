@@ -103,7 +103,7 @@ async def _run(request: str) -> RunResult:
             return RunResult(status=RunStatus.ERROR, error_text=str(error))
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), GENERATE_TIMEOUT_SECONDS)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             # The window waits for this answer: a Claude that hangs (no network, a login prompt) would leave it
             # "writing" for good, and the process running after the window is closed.
             try:

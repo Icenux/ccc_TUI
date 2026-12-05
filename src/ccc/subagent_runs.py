@@ -169,21 +169,21 @@ class _Outcome:
     tool_count: int = 0
 
 
-def _scan(path: Path, owner: str, called: dict[str, _Called], by_agent: dict[str, str],
+def _scan(rows, owner: str, called: dict[str, _Called], by_agent: dict[str, str],
           outcomes: dict[str, _Outcome]) -> None:
-    """Collect the `Agent` calls of one transcript, which agent each call started (the tool result names it)
-    and — in the main one — how a background agent ended (<task-notification>)."""
-    for row in _lines(path):
+    """Collect the `Agent` calls of one transcript (its rows), which agent each call started (the tool result
+    names it) and — in the main one — how a background agent ended (<task-notification>)."""
+    for row in rows:
         if row.get("type") == "queue-operation":
             _notified(row, outcomes)
             continue
         for block in _blocks(row):
             if block.get("type") == "tool_use" and block.get("name") in AGENT_TOOLS:
                 data = block.get("input") if isinstance(block.get("input"), dict) else {}
-                called[block.get("id", "")] = _Called(
+                called.setdefault(block.get("id", ""), _Called(
                     block.get("id", ""), owner, str(data.get("subagent_type") or "general-purpose"),
                     str(data.get("description") or ""), str(data.get("prompt") or ""), _when(row.get("timestamp")),
-                    bool(data.get("run_in_background")))
+                    bool(data.get("run_in_background"))))
             elif block.get("type") == "tool_result":
                 result = row.get("toolUseResult")
                 if isinstance(result, dict) and result.get("agentId"):
@@ -211,8 +211,8 @@ def _notified(row: dict, outcomes: dict[str, _Outcome]) -> None:
                                   digits("tool_uses"))
 
 
-def _read_run(path: Path, meta: dict, now: float) -> tuple[Run, list[_Called]]:
-    """One subagent's own transcript: prompt, model, steps (a call and its result), tokens, end."""
+def _read_run(path: Path, rows: list[dict], meta: dict, now: float) -> Run:
+    """One subagent's own transcript (its rows): prompt, model, steps (a call and its result), tokens, end."""
     run = Run(id=path.stem.removeprefix("agent-"), parent_id="", kind=str(meta.get("agentType") or "general-purpose"),
               description=str(meta.get("description") or ""), tool_use_id=str(meta.get("toolUseId") or ""),
               depth=int(meta.get("spawnDepth") or 1), background=meta.get("requestShape") == "background")
@@ -220,8 +220,7 @@ def _read_run(path: Path, meta: dict, now: float) -> tuple[Run, list[_Called]]:
     spent: dict[str, int] = {}  # per message: one message is written more than once while it streams
     last_text = ""
     last_row: datetime | None = None
-    nested: list[_Called] = []
-    for row in _lines(path):
+    for row in rows:
         at = _when(row.get("timestamp"))
         if at:
             run.started = run.started or at
@@ -243,11 +242,6 @@ def _read_run(path: Path, meta: dict, now: float) -> tuple[Run, list[_Called]]:
                             at, int((at - run.started).total_seconds() * 1000) if at and run.started else 0, None)
                 run.steps.append(step)
                 pending[block.get("id", "")] = step
-                if block.get("name") in AGENT_TOOLS:
-                    data = block.get("input") if isinstance(block.get("input"), dict) else {}
-                    nested.append(_Called(block.get("id", ""), run.id, str(data.get("subagent_type") or "general-purpose"),
-                                          str(data.get("description") or ""), str(data.get("prompt") or ""), at,
-                                          bool(data.get("run_in_background"))))
             elif kind == "tool_result":
                 step = pending.pop(block.get("tool_use_id", ""), None)
                 if step is None:
@@ -269,7 +263,7 @@ def _read_run(path: Path, meta: dict, now: float) -> tuple[Run, list[_Called]]:
     else:
         silent = now - path.stat().st_mtime if path.exists() else 0
         run.status = STOPPED if silent > STALE_SECONDS else RUNNING
-    return run, nested
+    return run
 
 
 def _subagent_dir(transcript: Path) -> Path:
@@ -316,7 +310,7 @@ def _read_all(session_id: str, main: Path, now: float | None) -> list[Run]:
     called: dict[str, _Called] = {}
     by_agent: dict[str, str] = {}
     outcomes: dict[str, _Outcome] = {}
-    _scan(main, "", called, by_agent, outcomes)
+    _scan(_lines(main), "", called, by_agent, outcomes)
     runs: dict[str, Run] = {}
     folder = _subagent_dir(main)
     if folder.is_dir():
@@ -327,16 +321,12 @@ def _read_all(session_id: str, main: Path, now: float | None) -> list[Run]:
                 meta = {}
             if not isinstance(meta, dict):
                 meta = {}
-            run, nested = _read_run(file, meta, now)
+            rows = list(_lines(file))  # read once: the run itself, and the agents it called in turn
+            run = _read_run(file, rows, meta, now)
             runs[run.id] = run
-            for call in nested:
-                called.setdefault(call.tool_use_id, call)
-            _scan_nested(file, run.id, by_agent, outcomes)
-    owner_of: dict[str, str] = {}
-    for agent_id, tool_use_id in by_agent.items():
-        owner_of[agent_id] = tool_use_id
+            _scan(rows, run.id, called, by_agent, outcomes)
     for run in runs.values():
-        call = called.get(run.tool_use_id or owner_of.get(run.id, ""))
+        call = called.get(run.tool_use_id or by_agent.get(run.id, ""))
         if call:
             run.parent_id = call.owner
             run.kind = run.kind if run.kind != "general-purpose" or not call.kind else call.kind
@@ -361,11 +351,6 @@ def _read_all(session_id: str, main: Path, now: float | None) -> list[Run]:
             up = runs[up].parent_id
         run.depth = depth
     return sorted(runs.values(), key=lambda r: (r.started.timestamp() if r.started else 0.0, r.id))
-
-
-def _scan_nested(path: Path, owner: str, by_agent: dict[str, str], outcomes: dict[str, _Outcome]) -> None:
-    called: dict[str, _Called] = {}
-    _scan(path, owner, called, by_agent, outcomes)
 
 
 def find_run(session_id: str, agent_id: str) -> Run | None:

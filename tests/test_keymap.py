@@ -78,11 +78,11 @@ def test_unknown_keys_are_refused():
 def test_save_keeps_only_changes_and_refuses_collisions(storage):
     keymap.save(storage, {**keymap.defaults(), "views.analytics": "f5"})
     assert json.loads(storage.get_setting(keymap.SETTING_KEY)) == {"views.analytics": "f5"}
-    assert keymap.key_of(storage, "views.analytics") == "f5"
+    assert keymap.current(storage)["views.analytics"] == "f5"
     with pytest.raises(keymap.KeymapError) as error:
         keymap.save(storage, {**keymap.defaults(), "views.analytics": "d"})
     assert "views.analytics" in error.value.problems
-    assert keymap.key_of(storage, "views.analytics") == "f5"  # unchanged
+    assert keymap.current(storage)["views.analytics"] == "f5"  # unchanged
 
 
 def test_a_broken_setting_means_defaults(storage):

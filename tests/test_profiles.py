@@ -80,12 +80,6 @@ def test_malformed_registry_is_empty(tmp_path, monkeypatch):
     assert [p.name for p in profiles.list_profiles()] == ["ok"]
 
 
-def test_all_config_dirs_default_first(work):
-    dirs = profiles.all_config_dirs()
-    assert dirs[0] == profiles.default_config_dir()
-    assert work.config_dir in dirs
-
-
 def test_start_conversation_stores_profile(storage, work, tmp_path):
     project = tmp_path / "p"
     project.mkdir()

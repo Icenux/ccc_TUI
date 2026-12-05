@@ -42,6 +42,7 @@ from ccc.tui.layout import (
     ERROR_STYLE,
     WORKING_FRAMES,
     WORKING_STYLE,
+    git_status_by_queue,
     name_style,
     working_frame,
 )
@@ -540,13 +541,7 @@ class ConversationsScreen(SidebarScreen):
                   if not q.archived and gitops.claude_can_run_commands(q)]
 
         def work() -> None:
-            by_path: dict[str, object] = {}
-            result = {}
-            for q in queues:
-                if q.project_path not in by_path:
-                    by_path[q.project_path] = gitops.work_status(q.project_path)
-                result[q.id] = by_path[q.project_path]
-            self.app.call_from_thread(self._git_status_ready, result)
+            self.app.call_from_thread(self._git_status_ready, git_status_by_queue(queues))
 
         self.run_worker(work, thread=True, group="git-status", exclusive=True)
 

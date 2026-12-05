@@ -379,6 +379,21 @@ def name_style(queue: Queue, style: str = "") -> str:
     return f"{style} {color}".strip() if color else style
 
 
+def git_status_by_queue(queues) -> dict:
+    """queue id -> gitops.WorkStatus of its folder, each folder asked once
+    (conversations often share one). Runs git: call it in a thread, and only
+    with conversations where Claude may run commands (see gitops)."""
+    from ccc import gitops
+
+    by_path: dict[str, object] = {}
+    result = {}
+    for queue in queues:
+        if queue.project_path not in by_path:
+            by_path[queue.project_path] = gitops.work_status(queue.project_path)
+        result[queue.id] = by_path[queue.project_path]
+    return result
+
+
 def queue_label(queue: Queue, unseen: bool, pending: int = 0, needs_approval: bool = False) -> Text:
     """List label: marker, name (in its account's colour, dim when archived,
     bold with a new reply), pending count."""

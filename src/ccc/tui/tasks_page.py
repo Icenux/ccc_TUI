@@ -22,6 +22,7 @@ from ccc.schedule import format_when
 from ccc.storage import ArchivedConversationError, Storage
 from ccc.tui import theme
 from ccc.tui.layout import ConfirmModal, SidebarScreen
+from ccc.tui.tasks import task_preview
 
 PREVIEW_CHARS = 80
 REFRESH_SECONDS = 2.0
@@ -29,7 +30,6 @@ REFRESH_SECONDS = 2.0
 
 class TasksRoutinesScreen(SidebarScreen):
     VIEW = "tasks"
-    SUB_TITLE = _("Tasks & Routines")
 
     BINDINGS = [
         keymap.binding("screen.back", "back", _("Back"), show=False),
@@ -155,10 +155,7 @@ class TasksRoutinesScreen(SidebarScreen):
         self._items = self.storage.list_open_items()
         for item in self._items:
             queue = queues.get(item.queue_id)
-            lines = item.prompt_text.strip().splitlines() or [""]
-            preview = lines[0][:PREVIEW_CHARS] + (" …" if len(lines) > 1 or len(lines[0]) > PREVIEW_CHARS else "")
-            if item.routine_id is not None:
-                preview = "↻ " + preview  # queued by a routine
+            preview = task_preview(item, PREVIEW_CHARS)
             if item.status == ItemStatus.RUNNING:
                 state = Text(_("RUNNING"), style="bold " + theme.ACCENT)
             elif queue is not None and queue.paused:
@@ -356,11 +353,20 @@ class TasksRoutinesScreen(SidebarScreen):
             self.app.push_screen(ConfirmModal(_("Delete routine"), _("Delete the routine “{name}”? Tasks it already "
                                                                       "queued stay.").format(name=r.name)), answered)
             return
+        from ccc.tui.tasks import delete_task_question
+
         item = self._waiting_task_at_cursor()
         if item is None:
             return
-        self.storage.skip_item(item.id)
-        self._refresh_tasks()
+
+        def deleted(yes: bool | None) -> None:
+            # Asked again: the daemon may have started it while the question was open.
+            current = self.storage.get_item(item.id) if yes else None
+            if current is not None and current.status == ItemStatus.PENDING:
+                self.storage.skip_item(item.id)
+            self._refresh_tasks()
+
+        self.app.push_screen(ConfirmModal(_("Delete task"), delete_task_question(item.prompt_text)), deleted)
 
     def action_move(self, delta: int) -> None:
         item = self._task_at_cursor()

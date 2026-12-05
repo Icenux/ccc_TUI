@@ -351,3 +351,15 @@ def test_strip_and_bar_have_no_title_text(tmux):
     strip, bar = cli_pane.find_strip(), cli_pane.find_bar()
     assert ("set-option", "-pu", "-t", strip, "@ccc-title") in tmux.calls
     assert ("set-option", "-pu", "-t", bar, "@ccc-title") in tmux.calls
+
+
+def test_a_tmux_that_hangs_is_a_failed_command_not_an_exception(monkeypatch):
+    import subprocess
+
+    def hangs(command, **options):
+        raise subprocess.TimeoutExpired(command, options.get("timeout"))
+
+    monkeypatch.setenv("TMUX_PANE", "%0")
+    monkeypatch.setattr(cli_pane.subprocess, "run", hangs)
+    assert cli_pane._tmux("list-panes").returncode == 1
+    assert cli_pane.find() is None  # called from ccc's 2 s timer: an exception there ends ccc

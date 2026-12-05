@@ -211,9 +211,9 @@ async def test_arrows_switch_calendar_month(tmp_path, monkeypatch):
 
     from textual.widgets import DataTable
 
+    from ccc.i18n import month_title
     from ccc.models import PromptRun, RunStatus
     from ccc.token_stats import shift_month
-    from ccc.tui.analytics import month_title
     from ccc.tui.app import CCContinueApp
 
     monkeypatch.setattr("ccc.tui.analytics.get_pro_usage", lambda: None)

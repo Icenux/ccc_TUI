@@ -12,7 +12,7 @@ from ccc import keymap
 from ccc.i18n import _
 from ccc.models import PermissionRequest
 from ccc.storage import Storage
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import CccModal, MODAL_CSS, key_names
 
 
 class PermissionModal(CccModal):
@@ -51,8 +51,9 @@ class PermissionModal(CccModal):
             Static(Text.assemble(_("Claude wants to use "), (self.request.tool_name, "bold yellow"), ":")),
             VerticalScroll(Static(Text(pretty), id="permission-input")),
             Static(
-                _("y allow  ·  a always allow {tool} in this conversation  ·  n deny  ·  Esc later").format(
-                    tool=self.request.tool_name),
+                _("{yes} allow  ·  {always} always allow {tool} in this conversation  ·  {no} deny  ·  "
+                  "{cancel} later").format(tool=self.request.tool_name, **key_names(
+                      self, yes="answer.yes", always="approval.always", no="answer.no", cancel="window.cancel")),
                 classes="modal-hint",
             ),
         )

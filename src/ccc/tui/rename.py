@@ -36,7 +36,8 @@ class RenameModal(CccModal):
         name = " ".join(event.value.split())
         if not name:
             return
-        changed = name != self.storage.get_queue(self.queue_id).name
+        queue = self.storage.find_queue(self.queue_id)
+        changed = queue is not None and name != queue.name  # None: deleted elsewhere while the window was open
         if changed:
             self.storage.rename_queue(self.queue_id, name)
         self.dismiss(changed)

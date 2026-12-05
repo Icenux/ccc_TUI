@@ -3,6 +3,7 @@ from textual.app import App
 from textual.widgets import DataTable, TextArea
 
 from ccc.storage import Storage
+from ccc.tui.layout import ConfirmModal
 from ccc.tui.tasks import TaskEditModal, TasksModal
 
 
@@ -95,6 +96,15 @@ async def test_delete_and_move(tmp_path):
         assert _pending(storage, queue) == ["one", "two", "three"]
         table.move_cursor(row=0)
         await pilot.press("delete")
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmModal) and _pending(storage, queue) == ["one", "two", "three"]
+        assert "one" in str(app.screen.query_one("#confirm-text").render())  # which task it asks about
+        await pilot.press("n")
+        await pilot.pause()
+        assert _pending(storage, queue) == ["one", "two", "three"]
+        await pilot.press("delete")
+        await pilot.pause()
+        await pilot.press("y")
         await pilot.pause()
         assert _pending(storage, queue) == ["two", "three"]
 

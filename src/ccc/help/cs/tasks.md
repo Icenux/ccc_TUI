@@ -19,7 +19,7 @@ konverzace. Klávesa `t` kdekoli otevře **Úkoly a routiny**: všechny úkoly, 
 |---|---|
 | `a` | přidá úkol |
 | `e` / `Enter` | upraví vybraný úkol |
-| `Delete` | odebere ho (v historii zůstane jako přeskočený) |
+| `Delete` | po dotazu ho odebere (v historii zůstane jako přeskočený) |
 | `Ctrl+↑` / `Ctrl+↓` | posune ho nahoru / dolů |
 | `p` | pozastaví / obnoví celou frontu (úkol, který už běží, doběhne) |
 | `o` | zapne / vypne [automatické pokračování](limits.md) |

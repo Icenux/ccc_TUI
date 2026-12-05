@@ -10,12 +10,12 @@ from textual.containers import Container, Horizontal, VerticalScroll
 from textual.widgets import Button, DataTable, Input, Static, TextArea
 
 from ccc import goals, keymap
-from ccc.i18n import _
+from ccc.i18n import N_, _
 from ccc.models import Goal, GoalStatus
 from ccc.schedule import format_when
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import MODAL_CSS, key_names
+from ccc.tui.runs_window import RunsWindow
 
-REFRESH_SECONDS = 2.0
 STATUS_STYLES = {GoalStatus.RUNNING: "bold yellow", GoalStatus.PASSED: "bold green", GoalStatus.STUCK: "bold red",
                  GoalStatus.LIMIT: "bold red", GoalStatus.STOPPED: "dim", GoalStatus.ERROR: "bold red"}
 
@@ -24,7 +24,10 @@ def status_text(goal: Goal) -> Text:
     return Text(_(goals.STATUS_LABELS[goal.status]), style=STATUS_STYLES[goal.status])
 
 
-class GoalModal(CccModal):
+class GoalModal(RunsWindow):
+    PREFIX = "goal"
+    EMPTY = N_("no goals yet")
+
     DEFAULT_CSS = MODAL_CSS.format(cls="GoalModal") + """
     GoalModal > Container {
         width: 95%;
@@ -82,12 +85,6 @@ class GoalModal(CccModal):
         keymap.binding("window.cancel", "close", _("Close"), priority=True),
     ]
 
-    def __init__(self, storage, queue_id: int):
-        super().__init__()
-        self.storage = storage
-        self.queue_id = queue_id
-        self._ids: list[int] = []
-
     def compose(self):
         queue = self.storage.get_queue(self.queue_id)
         box = Container(
@@ -106,7 +103,7 @@ class GoalModal(CccModal):
             Horizontal(
                 Button(_("Start"), id="goal-start"),
                 Button(_("Stop"), id="goal-stop", classes="goal-danger"),
-                Static(_("Ctrl+S start  ·  Esc close"), classes="modal-hint"),
+                Static(_("{save} start  ·  {cancel} close").format(**key_names(self, save="window.save", cancel="window.cancel")), classes="modal-hint"),
                 classes="goal-actions",
             ),
         )
@@ -114,39 +111,26 @@ class GoalModal(CccModal):
         yield box
 
     def on_mount(self) -> None:
-        for button in self.query(".goal-actions Button"):
-            button.can_focus = False
         self.query_one("#goal-text", TextArea).placeholder = _(
             "e.g. The auth middleware rejects expired tokens, with a test that proves it")
-        self.query_one("#goal-table", DataTable).add_columns(_("Started"), _("Round"), _("State"), _("Goal"))
-        self._refresh()
-        self.set_interval(REFRESH_SECONDS, self._refresh)
+        self._open(_("Started"), _("Round"), _("State"), _("Goal"))
         self.query_one("#goal-text", TextArea).focus()
 
-    def _refresh(self) -> None:
-        table = self.query_one("#goal-table", DataTable)
-        previous = self.selected()
-        table.clear()
-        items = self.storage.list_goals(self.queue_id)
-        self._ids = [g.id for g in items]
-        now = datetime.now()
-        for g in items:
-            table.add_row(format_when(g.created_at, now), f"{g.round}/{g.max_rounds}", status_text(g),
-                          Text(g.goal.splitlines()[0][:80]))
-        if not items:
-            table.add_row("", "", "", Text(_("no goals yet"), style="dim"))
-        elif previous is not None and previous.id in self._ids:
-            table.move_cursor(row=self._ids.index(previous.id))
+    def _runs(self) -> list[Goal]:
+        return self.storage.list_goals(self.queue_id)
+
+    def _find(self, run_id: int) -> Goal | None:
+        return self.storage.find_goal(run_id)
+
+    def _row(self, g: Goal, now: datetime) -> tuple:
+        return (format_when(g.created_at, now), f"{g.round}/{g.max_rounds}", status_text(g),
+                Text(g.goal.splitlines()[0][:80]))
+
+    def _after_refresh(self) -> None:
         running = goals.active(self.storage, self.queue_id) is not None
         self.query_one("#goal-start", Button).disabled = running
         self.query_one("#goal-stop", Button).disabled = not running
         self._show_detail()
-
-    def selected(self) -> Goal | None:
-        row = self.query_one("#goal-table", DataTable).cursor_row
-        if row is None or row >= len(self._ids):
-            return None
-        return self.storage.find_goal(self._ids[row])
 
     def _show_detail(self) -> None:
         g = self.selected()
@@ -174,22 +158,13 @@ class GoalModal(CccModal):
         {"goal-start": self.action_start, "goal-stop": self.action_stop}.get(event.button.id, lambda: None)()
 
     def action_start(self) -> None:
-        rounds_text = self.query_one("#goal-rounds", Input).value
         try:
             goals.start(self.storage, self.queue_id, self.query_one("#goal-text", TextArea).text,
-                        self.query_one("#goal-check", Input).value,
-                        int(rounds_text) if rounds_text.isdigit() else goals.DEFAULT_ROUNDS)
+                        self.query_one("#goal-check", Input).value, self._rounds(goals.DEFAULT_ROUNDS))
         except ValueError as error:
             self.notify(str(error), severity="warning")
             return
-        self.notify(_("Goal set — its first task is in the conversation's queue."))
-        self._refresh()
-        self.query_one("#goal-table", DataTable).move_cursor(row=0)
+        self._started(_("Goal set — its first task is in the conversation's queue."))
 
     def action_stop(self) -> None:
-        if goals.stop(self.storage, self.queue_id):
-            self.notify(_("Goal stopped."))
-        self._refresh()
-
-    def action_close(self) -> None:
-        self.dismiss()
+        self._stopped(goals.stop(self.storage, self.queue_id), _("Goal stopped."))

@@ -9,7 +9,7 @@ from textual.widgets.option_list import Option
 
 from ccc import groups, keymap
 from ccc.i18n import _
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS
 
 # The OptionList entry that takes a conversation out of its own group.
 NO_OWN_GROUP = "\0none"
@@ -97,8 +97,15 @@ class GroupModal(CccModal):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "group-delete":
-            groups.delete(self.storage, self.group)
-            self.dismiss(True)
+            def answered(yes: bool | None) -> None:
+                if yes:
+                    groups.delete(self.storage, self.group)
+                    self.dismiss(True)
+
+            self.app.push_screen(ConfirmModal(
+                _("Delete group"),
+                _("Delete the group “{name}”? Its conversations stay — they go back under their project "
+                  "folders.").format(name=self.group)), answered)
 
     def action_cancel(self) -> None:
         self.dismiss(False)

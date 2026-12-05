@@ -20,7 +20,8 @@ switches; **Start** at the bottom.
 The project folder Claude will work in. Type a path (**Tab** completes it),
 pick one of the **recent** folders (↑↓, Enter) or walk the **disk tree**:
 it covers every disk, → opens a folder, ← closes it (at the top, goes up
-a level, as far as `/`), Enter chooses it. Hidden folders (a name starting
+a level, as far as `/`), Enter chooses it. The tree opens in the folder
+your last project lies in (the home folder the first time). Hidden folders (a name starting
 with a dot) are left out of the tree and the completion unless you type the
 dot yourself; system folders (`/proc`, `/sys`…) never appear. A folder that
 is gone is dropped from the recent list.

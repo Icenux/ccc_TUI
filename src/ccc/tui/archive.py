@@ -22,7 +22,6 @@ DISABLED_ACTIONS = {"tasks", "approve", "retry_queue", "prompt_preset", "review"
 
 class ArchiveScreen(ConversationsScreen):
     VIEW = "archive"
-    SUB_TITLE = _("Archive")
     ARCHIVED = True
     BANNER_TEXT = _("EMPTY")
 

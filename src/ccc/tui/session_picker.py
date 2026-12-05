@@ -31,7 +31,6 @@ class SessionPickerScreen(SidebarScreen):
     queues can't distinguish."""
 
     VIEW = "sessions"
-    SUB_TITLE = _("Live sessions")
 
     BINDINGS = [
         keymap.binding("screen.back", "back", _("Back"), show=False),

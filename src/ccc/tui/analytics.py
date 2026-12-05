@@ -96,10 +96,6 @@ def month_series(by_day: dict[date, int], year: int, month: int) -> list[int]:
     return [by_day.get(start + timedelta(days=n), 0) for n in range((end - start).days)]
 
 
-def month_title(year: int, month: int) -> str:
-    return i18n.month_title(year, month)
-
-
 def day_axis(days: int, width: int) -> str:
     """Day numbers for the sparkline, aligned under the bars: the sparkline
     stretches `days` values over `width` columns, so day N starts at column
@@ -121,7 +117,6 @@ def day_axis(days: int, width: int) -> str:
 
 class AnalyticsScreen(SidebarScreen):
     VIEW = "analytics"
-    SUB_TITLE = _("Analytics")
 
     BINDINGS = [
         keymap.binding("screen.back", "back", _("Back"), show=False),
@@ -261,7 +256,7 @@ class AnalyticsScreen(SidebarScreen):
         calendar month (headless runs + remote-control replies, deleted
         conversations included)."""
         stats = month_stats(self.storage, self.year, self.month)
-        title = month_title(self.year, self.month)
+        title = i18n.month_title(self.year, self.month)
         self.query_one("#month-panel").border_title = (
             _("Tokens per day — {month}: {tokens} tokens  (← → month)").format(month=title, tokens=f"{stats.total:,}")
         )

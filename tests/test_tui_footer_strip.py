@@ -10,13 +10,15 @@ from ccc.tui import footer_strip
 
 
 def test_tmux_keys():
-    assert footer_strip.tmux_key("ctrl+q") == "C-q"
-    assert footer_strip.tmux_key("question_mark") == "?"
-    assert footer_strip.tmux_key("slash") == "/"
-    assert footer_strip.tmux_key("t") == "t"
-    assert footer_strip.tmux_key("ctrl+down") == "C-Down"
-    assert footer_strip.tmux_key("alt+0") == "M-0"
-    assert footer_strip.tmux_key("ctrl+right_square_bracket") == "C-]"
+    from ccc.keymap import tmux_key
+
+    assert tmux_key("ctrl+q") == "C-q"
+    assert tmux_key("question_mark") == "?"
+    assert tmux_key("slash") == "/"
+    assert tmux_key("t") == "t"
+    assert tmux_key("ctrl+down") == "C-Down"
+    assert tmux_key("alt+0") == "M-0"
+    assert tmux_key("ctrl+right_square_bracket") == "C-]"
 
 
 @pytest.mark.asyncio

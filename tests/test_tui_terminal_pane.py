@@ -217,6 +217,26 @@ async def test_clipboard_sequence_from_the_command_reaches_the_clipboard():
 
 
 @pytest.mark.asyncio
+async def test_clipboard_sequence_cut_by_a_read_still_reaches_the_clipboard():
+    # A pty hands over a few kB at a time: a longer copy arrives in several reads.
+    app = Host(["sh", "-c", r"printf '\033]52;c;aGVs'; sleep 0.5; printf 'bG8=\007'; printf 'ok'; sleep 5"])
+    copied = []
+    async with app.run_test(size=(40, 6)) as pilot:
+        app.copy_to_clipboard = copied.append
+        await wait_for(app.query_one(TerminalPane), "ok")
+        assert copied == ["hello"]
+
+
+def test_only_an_unfinished_clipboard_sequence_is_kept_back():
+    from ccc.tui.terminal_pane import _PARTIAL_OSC52
+
+    for cut in (b"\x1b]", b"\x1b]5", b"\x1b]52;c", b"\x1b]52;c;aGVs", b"\x1b]52;c;aGVs\x1b"):
+        assert _PARTIAL_OSC52.search(b"text" + cut).start() == 4
+    for whole in (b"\x1b]52;c;aGVs\x07", b"\x1b]0;title", b"plain", b"\x1b]52;c;aGVs\x07 after"):
+        assert _PARTIAL_OSC52.search(whole) is None
+
+
+@pytest.mark.asyncio
 async def test_ccc_keys_are_not_taken_by_the_terminal():
     class Keys(Host):
         BINDINGS = [("alt+1", "preset", "preset")]

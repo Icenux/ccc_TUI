@@ -16,7 +16,7 @@ from ccc.limits import next_reset
 from ccc.models import ItemStatus, QueueItem
 from ccc.schedule import format_when, parse_when
 from ccc.storage import ArchivedConversationError, Storage
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS, key_names
 from ccc.tui.mentions import MentionArea
 
 PREVIEW_CHARS = 100
@@ -76,7 +76,7 @@ class TaskEditModal(CccModal):
             Static(_("Run at (empty = as soon as possible; HH:MM · YYYY-MM-DD HH:MM · reset)"), classes="modal-label"),
             Input(self.initial_when, placeholder=_("as soon as possible"), id="task-when"),
             Static("", id="task-error"),
-            Static(_("Ctrl+S save  ·  Esc cancel"), classes="modal-hint"),
+            Static(_("{save} save  ·  {cancel} cancel").format(**key_names(self, save="window.save", cancel="window.cancel")), classes="modal-hint"),
         )
         box.border_title = self.box_title
         yield box
@@ -108,6 +108,20 @@ class TaskEditModal(CccModal):
         if self.query_one("#task-text", MentionArea).close_mentions():
             return
         self.dismiss(None)
+
+
+def task_preview(item, chars: int = PREVIEW_CHARS) -> str:
+    """A task in one row of a table: the start of its first line (… when there is more), ↻ before one a routine queued."""
+    lines = item.prompt_text.strip().splitlines() or [""]
+    preview = lines[0][:chars] + (" …" if len(lines) > 1 or len(lines[0]) > chars else "")
+    return "↻ " + preview if item.routine_id is not None else preview
+
+
+def delete_task_question(prompt: str) -> str:
+    """Asked before a waiting task is deleted (Del): it's one key away from a prompt typed with care."""
+    first = prompt.strip().splitlines()[0] if prompt.strip() else ""
+    return _("Delete this task? It won't be sent to Claude.") + "\n\n" + (
+        first if len(first) <= 120 else first[:119] + "…")
 
 
 class TasksModal(CccModal):
@@ -158,8 +172,10 @@ class TasksModal(CccModal):
             Static(id="tasks-state"),
             DataTable(id="tasks-table"),
             Static(
-                _("a add  ·  e/Enter edit  ·  Del delete  ·  Ctrl+↑/↓ move  ·  p pause/resume  ·  "
-                  "o auto-continue  ·  Esc close"),
+                _("{add} add  ·  {edit}/Enter edit  ·  {remove} delete  ·  {up}/{down} move  ·  {pause} pause/resume  ·  "
+                  "{auto} auto-continue  ·  {cancel} close").format(**key_names(
+                      self, add="tasks.add", edit="tasks.edit", remove="tasks.remove", up="tasks.up", down="tasks.down",
+                      pause="tasks.pause", auto="tasks.auto", cancel="window.cancel")),
                 classes="modal-hint",
             ),
         )
@@ -220,11 +236,7 @@ class TasksModal(CccModal):
         items = self.storage.list_pending_items(self.queue_id)
         self._item_ids = [i.id for i in items]
         for n, item in enumerate(items, start=1):
-            lines = item.prompt_text.strip().splitlines() or [""]
-            preview = lines[0][:PREVIEW_CHARS] + (" …" if len(lines) > 1 or len(lines[0]) > PREVIEW_CHARS else "")
-            if item.routine_id is not None:
-                preview = "↻ " + preview  # queued by a routine
-            table.add_row(str(n), format_when(item.not_before, datetime.now()) or "—", Text(preview))
+            table.add_row(str(n), format_when(item.not_before, datetime.now()) or "—", Text(task_preview(item)))
         if not items:
             return
         if select_item_id in self._item_ids:
@@ -281,9 +293,17 @@ class TasksModal(CccModal):
         item_id = self._selected_item_id()
         # Only one that still waits: a task the daemon started meanwhile
         # must not be marked skipped under its running Claude.
-        if item_id is not None and self._pending_item(item_id) is not None:
-            self.storage.skip_item(item_id)
+        item = self._pending_item(item_id) if item_id is not None else None
+        if item is None:
+            return
+
+        def answered(yes: bool | None) -> None:
+            # Asked again: the daemon may have started it while the question was open.
+            if yes and self._pending_item(item_id) is not None:
+                self.storage.skip_item(item_id)
             self._refresh()
+
+        self.app.push_screen(ConfirmModal(_("Delete task"), delete_task_question(item.prompt_text)), answered)
 
     def action_move(self, delta: int) -> None:
         item_id = self._selected_item_id()
@@ -291,14 +311,16 @@ class TasksModal(CccModal):
             self._refresh(select_item_id=item_id)
 
     def action_toggle_pause(self) -> None:
-        queue = self.storage.get_queue(self.queue_id)
-        self.storage.set_queue_paused(self.queue_id, not queue.paused)
-        self._refresh()
+        queue = self.storage.find_queue(self.queue_id)
+        if queue is not None:  # deleted elsewhere: the refresh closes the window
+            self.storage.set_queue_paused(self.queue_id, not queue.paused)
+            self._refresh()
 
     def action_toggle_auto(self) -> None:
-        queue = self.storage.get_queue(self.queue_id)
-        self.storage.set_queue_auto_continue(self.queue_id, not queue.auto_continue)
-        self._refresh()
+        queue = self.storage.find_queue(self.queue_id)
+        if queue is not None:
+            self.storage.set_queue_auto_continue(self.queue_id, not queue.auto_continue)
+            self._refresh()
 
     def action_close(self) -> None:
         self.dismiss(None)

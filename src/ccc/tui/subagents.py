@@ -151,10 +151,13 @@ class SubagentsPanel(Vertical):
     SubagentsPanel #sa-empty { padding: 1 2; color: $text-muted; }
     """
 
-    def __init__(self, session_id: str, name: str):
+    def __init__(self, session_id: str, name: str, runs: list[Run] | None = None):
+        """runs: what the conversation's subagents did, when the caller has
+        just read it (in a thread) — else it is read at mount."""
         super().__init__(id="subagents-panel")
         self.session_id = session_id
         self.conversation_name = name
+        self._first_runs = runs
         self.runs: list[Run] = []
         self.rows: list[Run] = []
         self.collapsed: set[str] = set()
@@ -178,7 +181,10 @@ class SubagentsPanel(Vertical):
         steps = self.query_one("#sa-steps", DataTable)
         for label in ("#", _("AT"), _("TOOL"), _("ARGUMENT"), _("TOOK"), ""):
             steps.add_column(label)
-        self.refresh_runs()
+        if self._first_runs is not None:
+            self.show_runs(self._first_runs)
+        else:
+            self.refresh_runs()
         table.focus()
 
     # --- data -------------------------------------------------------------------------------
@@ -352,14 +358,12 @@ class SubagentsPanel(Vertical):
     def action_fold(self) -> None:
         if self.selected == MAIN or self.selected and any(r.parent_id == self.selected for r in self.runs):
             self.collapsed.add(self.selected)
-            self._drawn = None
-            self.refresh_runs()
+            self._draw()  # the runs are in memory: folding reads no transcript
 
     def action_unfold(self) -> None:
         if self.selected in self.collapsed:
             self.collapsed.discard(self.selected)
-            self._drawn = None
-            self.refresh_runs()
+            self._draw()
 
     def action_next_tab(self) -> None:
         self.tab = TABS[(TABS.index(self.tab) + 1) % len(TABS)]
@@ -368,10 +372,8 @@ class SubagentsPanel(Vertical):
 
     def action_zoom_in(self) -> None:
         self.zoom = min(self.zoom * 2, 16)
-        self._drawn = None
-        self.refresh_runs()
+        self._draw()
 
     def action_zoom_out(self) -> None:
         self.zoom = max(self.zoom // 2, 1)
-        self._drawn = None
-        self.refresh_runs()
+        self._draw()

@@ -6,6 +6,7 @@ from datetime import date, datetime
 from rich.text import Text
 from textual import events
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen
 from textual.widgets import Button, DataTable, Static
 from textual.widgets.data_table import ColumnKey
 
@@ -17,8 +18,11 @@ from ccc.storage import Storage
 from ccc.tui import theme
 from ccc.tui.layout import (
     CccModal,
-    ConfirmModal,
     SidebarScreen,
+    archive_question,
+    cannot_delete_notice,
+    delete_question,
+    git_status_by_queue,
     panel,
     queue_label,
 )
@@ -134,6 +138,11 @@ ACTIVITY_STYLES = {
 ACTIVITY_SECONDS = 5.0
 
 
+def _same_text(new: Text, old: Text | None) -> bool:
+    """Would the cell look the same (Text's own == leaves the base style out)."""
+    return old is not None and new.plain == old.plain and new.spans == old.spans and new.style == old.style
+
+
 def status_word(status: QueueStatus) -> Text:
     word, style = STATUS_WORDS.get(status, (status.value.upper(), ""))
     return Text(word, style=style)
@@ -150,7 +159,6 @@ def _ago(when: datetime) -> str:
 
 class DashboardScreen(SidebarScreen):
     VIEW = "dashboard"
-    SUB_TITLE = _("Dashboard")
 
     BINDINGS = [
         # Only an overview: a blocked queue is retried in Conversations or
@@ -268,6 +276,13 @@ class DashboardScreen(SidebarScreen):
         self._filter = "all"
         self._shown = []  # the queues in the table, in its order
         self._commits: dict[int, gitops.Commit | None] = {}
+        self._git_status: dict[int, gitops.WorkStatus | None] = {}
+        # What the table holds now — its rows (conversation ids), columns and
+        # row height — and each cell: while the rows stay, only cells that
+        # changed are written (refresh_table).
+        self._table_layout: tuple | None = None
+        self._cells: dict[tuple[str, str], Text] = {}
+        self._mounted = False
 
     def compose_main(self):
         yield Vertical(
@@ -310,15 +325,30 @@ class DashboardScreen(SidebarScreen):
         table = self.query_one("#dashboard-table", DataTable)
         table.cursor_type = "row"
         table.zebra_stripes = False
-        self._git_status: dict[int, gitops.WorkStatus | None] = {}
+        self._mounted = True
         self.refresh_table()
         # Again once the table has its width: Project takes the rest of it.
         self.call_after_refresh(self.refresh_table)
-        self.set_interval(2.0, self.refresh_table)
+        self.set_interval(2.0, self._tick)
         self._refresh_git_status()
         self.set_interval(GIT_STATUS_SECONDS, self._refresh_git_status)
         self.refresh_activity()
         self.set_interval(ACTIVITY_SECONDS, self.refresh_activity)
+
+    def _tick(self) -> None:
+        """The 2 s refresh — not under another view: the Dashboard stays at
+        the bottom of the screen stack, and would go on asking the database
+        for every conversation while nobody sees it (on_screen_resume brings
+        it up to date). Under a window it is still visible, and refreshed."""
+        stack = self.app.screen_stack
+        above = stack[stack.index(self) + 1:] if self in stack else []
+        if all(isinstance(screen, ModalScreen) for screen in above):
+            self.refresh_table()
+
+    def on_screen_resume(self) -> None:
+        super().on_screen_resume()
+        if self._mounted:
+            self.refresh_table()
 
     def _refresh_git_status(self) -> None:
         """Only where Claude may run commands (ccc runs git only there, see
@@ -329,14 +359,9 @@ class DashboardScreen(SidebarScreen):
         want_git = dashboard_columns.GIT in (self._columns or [])
 
         def work() -> None:
-            by_path: dict[str, gitops.WorkStatus | None] = {}
-            result = {}
-            for q in queues:
-                if not want_git and (selected is None or q.id != selected.id):
-                    continue
-                if q.project_path not in by_path:
-                    by_path[q.project_path] = gitops.work_status(q.project_path)
-                result[q.id] = by_path[q.project_path]
+            # Without the GIT column only the selected one's is shown (the detail).
+            result = git_status_by_queue(
+                q for q in queues if want_git or (selected is not None and q.id == selected.id))
             commits = {}
             if selected is not None:
                 # None too (no git where Claude may not run commands): an id
@@ -356,6 +381,7 @@ class DashboardScreen(SidebarScreen):
     def _set_columns(self, table: DataTable, columns: list[str]) -> None:
         """Rebuild the table's columns: the cursor's mark, Project, then the chosen ones."""
         table.clear(columns=True)
+        self._table_layout = None
         table.add_column(" ", key="mark")
         table.add_column(_("PROJECT"), key="project")
         titles = dict(dashboard_columns.COLUMNS)
@@ -414,10 +440,9 @@ class DashboardScreen(SidebarScreen):
         columns = dashboard_columns.shown(self.storage)
         if columns != self._columns:
             self._set_columns(table, columns)
-        # Keep the cursor on the same conversation across the periodic rebuild.
+        # Keep the cursor on the same conversation across a rebuild.
         current = self._cursor_queue()
         cursor_row = table.cursor_row
-        table.clear()
         total_pending = total_tokens = blocked = running = pending_queues = 0
         queues = self._visible_queues()
         unseen = self.storage.unseen_queue_ids()
@@ -451,15 +476,31 @@ class DashboardScreen(SidebarScreen):
         if project_column is not None and table.size.width:
             project_column.auto_width = False
             project_column.width = path_width
+        ids = [q.id for q in shown]
+        layout = (ids, list(self._columns), self._with_path)
+        # The same conversations in the same order: only the cells that
+        # changed are written. A rebuild (clear + add_row) scrolls the table
+        # back to the cursor and drops the hover — every 2 s, under a mouse
+        # that scrolled away.
+        rebuild = layout != self._table_layout
+        if rebuild:
+            table.clear()
+            self._table_layout, self._cells = layout, {}
         for queue, label, cells in rows:
-            project = label
+            cells["project"] = label
             if self._with_path:
-                project = Text.assemble(label, "\n", (_shorten_path(_home(queue.project_path), path_width), "dim"))
-            table.add_row(Text(""), project,
-                          *[cells[c] for c in self._columns if c != dashboard_columns.PATH],
-                          height=2 if self._with_path else 1, key=str(queue.id))
-        if shown:
-            ids = [q.id for q in shown]
+                cells["project"] = Text.assemble(
+                    label, "\n", (_shorten_path(_home(queue.project_path), path_width), "dim"))
+            key = str(queue.id)
+            names = ["project", *[c for c in self._columns if c != dashboard_columns.PATH]]
+            if rebuild:
+                table.add_row(Text(""), *[cells[c] for c in names], height=2 if self._with_path else 1, key=key)
+            else:
+                for name in names:
+                    if not _same_text(cells[name], self._cells.get((key, name))):
+                        table.update_cell(key, name, cells[name], update_width=name != "project")
+            self._cells.update({(key, name): cells[name] for name in names})
+        if shown and rebuild:
             row = ids.index(current.id) if current is not None and current.id in ids else min(cursor_row or 0, len(shown) - 1)
             table.move_cursor(row=row)
             self._mark_cursor()
@@ -660,27 +701,14 @@ class DashboardScreen(SidebarScreen):
                 self.storage.set_queue_archived(queue.id, True)
                 self.refresh_table()
 
-        self.app.push_screen(
-            ConfirmModal(
-                _("Archive conversation"),
-                _("Archive '{name}'? Its Claude Code is stopped and no task of it runs.\n"
-                  "Restore it from the Archive (h) with x.").format(name=queue.name),
-            ),
-            answered,
-        )
+        self.app.push_screen(archive_question(queue.name), answered)
 
     def action_delete_conversation(self) -> None:
         queue = self._cursor_queue()
         if queue is None:
             return
         if queue.status == QueueStatus.RUNNING:
-            self.app.push_screen(
-                ConfirmModal(
-                    _("Can't delete"),
-                    _("Claude is working on '{name}' right now — wait or pause it first (t, p).").format(name=queue.name),
-                    can_confirm=False,
-                )
-            )
+            self.app.push_screen(cannot_delete_notice(queue.name))
             return
 
         def answered(yes: bool) -> None:
@@ -688,14 +716,7 @@ class DashboardScreen(SidebarScreen):
                 self.storage.delete_queue(queue.id)
                 self.refresh_table()
 
-        self.app.push_screen(
-            ConfirmModal(
-                _("Delete conversation"),
-                _("Delete '{name}' with its queued tasks and run history from ccc?\n"
-                  "Claude Code's own transcript stays, so it can still be resumed later.").format(name=queue.name),
-            ),
-            answered,
-        )
+        self.app.push_screen(delete_question(queue.name), answered)
 
     async def action_quit(self) -> None:
         await self.app.action_quit()

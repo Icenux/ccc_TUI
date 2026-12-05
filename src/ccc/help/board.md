@@ -28,6 +28,8 @@ listed in Conversations. Opening it from elsewhere (the Dashboard, `Alt+N`,
 search) brings up its board with the keyboard in its tile. `Del` on its
 tile (or unticking it in Edit board) puts it back into Conversations;
 deleting a board puts all its conversations back — nothing is deleted.
+A **shell** tile has nowhere to go back to: `Del` on it closes the shell
+with whatever runs in it, so ccc asks first.
 Archiving a conversation takes it off its board.
 
 Only conversations that run Claude Code as an interactive CLI can go on a
@@ -38,8 +40,8 @@ changes: conversations on a board work there like any other.
 
 | | |
 |---|---|
-| **BOARDS** | every board — open or closed, its number of tiles; `Enter` shows it |
-| **ON THE BOARD** | the tiles of the board shown: number, state, name; `Enter` puts the keyboard into it, `Del` takes it off |
+| **BOARDS** | every board — opened or closed, its number of tiles; `Enter` shows it |
+| **ON THE BOARD** | the tiles of the board shown: number, state, name; `Enter` puts the keyboard into it, `Del` takes it off (a shell tile: after asking, as that ends the shell) |
 | **LAYOUT** | the five layouts (`1`–`5` or a click) |
 
 The tiles: **1 One** (one under another), **2 side by side**, **3 side by

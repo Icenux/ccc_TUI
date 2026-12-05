@@ -384,3 +384,24 @@ async def test_stop_claude_no_changes_nothing(storage, pane, monkeypatch):
         await pilot.press("n")
         await pilot.pause()
         assert not storage.get_queue(ids["cli"]).claude_stopped and not ended
+
+
+@pytest.mark.asyncio
+async def test_the_periodic_refresh_asks_tmux_off_the_ui_thread(storage, pane, monkeypatch):
+    import threading
+
+    asked = []
+    find = cli_pane.find
+    monkeypatch.setattr(cli_pane, "find", lambda: asked.append(threading.current_thread()) or find())
+    screen = ConversationsScreen(storage, select_queue_id=_ids(storage)["cli"])
+    async with _host(screen).run_test(size=(150, 40)) as pilot:
+        await pilot.pause()
+        assert pane.shown == _ids(storage)["cli"]
+        asked.clear()
+        await screen._refresh_current()  # what the 2 s timer runs
+        assert asked and threading.main_thread() not in asked
+        assert pane.shown == _ids(storage)["cli"] and pane.closed == 0
+        # Ctrl+] in the pane while Claude runs: the refresh notices, as before.
+        pane.shown = None
+        await screen._refresh_current()
+        assert screen._cli_closed_for == _ids(storage)["cli"] and not screen.has_class("-cli-open")

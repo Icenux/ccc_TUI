@@ -106,9 +106,15 @@ def _own_pane() -> str:
     return os.environ["TMUX_PANE"]
 
 
-def _tmux(*args: str) -> subprocess.CompletedProcess:
+def _tmux(*args: str, input: str | None = None) -> subprocess.CompletedProcess:
     # $TMUX points it at the server ccc runs in; ccc's tmux binary.
-    return subprocess.run(tmux.own(*args), capture_output=True, text=True, timeout=5)
+    command = tmux.own(*args)
+    try:
+        return subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=5, input=input)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        # A tmux that hangs or is gone is a failed command like any other: this
+        # runs in ccc's timers and key handlers, where an exception ends ccc.
+        return subprocess.CompletedProcess(command, 1, "", f"{type(error).__name__}: {error}")
 
 
 def attach_command_list(queue_id: int, keys: dict[str, str] | None = None) -> list[str]:
@@ -206,15 +212,16 @@ def strip_command(main: str) -> str:
     return shlex.join([sys.executable, "-m", "ccc.tui.footer_strip", main])
 
 
-def _find_flag(option: str) -> str | None:
+def _pane_options(option: str) -> list[tuple[str, str]]:
+    """(pane id, its value of the pane option) for every pane of ccc's window; none when tmux doesn't answer."""
     result = _tmux("list-panes", "-t", _own_pane(), "-F", f"#{{pane_id}} #{{{option}}}")
     if result.returncode != 0:
-        return None
-    for line in result.stdout.splitlines():
-        pane, _sep, flag = line.partition(" ")
-        if flag.strip() == "1":
-            return pane
-    return None
+        return []
+    return [(pane, value.strip()) for pane, _sep, value in (line.partition(" ") for line in result.stdout.splitlines())]
+
+
+def _find_flag(option: str) -> str | None:
+    return next((pane for pane, flag in _pane_options(option) if flag == "1"), None)
 
 
 def find_strip() -> str | None:
@@ -284,14 +291,7 @@ def find_bar() -> str | None:
 
 def find() -> tuple[str, int] | None:
     """(pane id, queue id) of the open Claude Code pane, if any."""
-    result = _tmux("list-panes", "-t", _own_pane(), "-F", f"#{{pane_id}} #{{{PANE_OPTION}}}")
-    if result.returncode != 0:
-        return None
-    for line in result.stdout.splitlines():
-        pane, _sep, queue = line.partition(" ")
-        if queue.strip().isdigit():
-            return pane, int(queue)
-    return None
+    return next(((pane, int(queue)) for pane, queue in _pane_options(PANE_OPTION) if queue.isdigit()), None)
 
 
 def _window_width() -> int:

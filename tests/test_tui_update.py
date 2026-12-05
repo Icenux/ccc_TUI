@@ -132,6 +132,28 @@ async def test_a_click_on_the_update_line_opens_one_window(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_a_click_in_the_board_view_is_handled_once(tmp_path, monkeypatch):
+    # Like the Dashboard's: Board's on_click called its parent's too, which Textual calls itself.
+    from ccc.tui.board import BoardScreen
+    from ccc.tui.layout import SidebarScreen
+
+    app = _app(tmp_path)
+    app.storage.create_board("shop", 1)  # without one the view opens on "New board"
+    handled = []
+    inherited = SidebarScreen.on_click
+    monkeypatch.setattr(SidebarScreen, "on_click", lambda self, event: handled.append(1) or inherited(self, event))
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        app.screen.action_goto("board")
+        await pilot.pause()
+        assert isinstance(app.screen, BoardScreen)
+        handled.clear()
+        await pilot.click("#board-layout-hint")
+        await pilot.pause()
+        assert handled == [1]
+
+
+@pytest.mark.asyncio
 async def test_the_window_opens_before_git_has_answered(tmp_path, monkeypatch):
     # updates.refusal runs git: the window must not wait for it (Update now stays off until it is known).
     import threading

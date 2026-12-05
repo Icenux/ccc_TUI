@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import time
 
-from ccc import goals
+from ccc import goals, loops_cli
 from ccc.i18n import _
 from ccc.models import GoalStatus
 from ccc.routines_cli import conversation_id
@@ -36,36 +36,29 @@ def _line(goal) -> str:
 
 
 def wait(storage, goal_id: int, sleep=time.sleep) -> int:
-    while True:
+    def ended() -> int | None:
         goal = storage.get_goal(goal_id)
-        if goal.status != GoalStatus.RUNNING:
-            print(_line(goal))
-            if goal.last_reason:
-                print(goal.last_reason)
-            return 0 if goal.status == GoalStatus.PASSED else 1
-        sleep(WAIT_POLL_SECONDS)
+        if goal.status == GoalStatus.RUNNING:
+            return None
+        print(_line(goal))
+        if goal.last_reason:
+            print(goal.last_reason)
+        return 0 if goal.status == GoalStatus.PASSED else 1
+
+    return loops_cli.wait_for(ended, sleep, WAIT_POLL_SECONDS)
 
 
-def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int:
+@loops_cli.command_runner
+def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
     command = args.goal_command
-    try:
-        if command == "start":
-            goal = goals.start(storage, conversation_id(storage, args.conversation), args.goal, args.check, args.rounds)
-            print(_("Goal {id} set — its first task is in the conversation's queue.").format(id=goal.id))
-            return wait(storage, goal.id, sleep) if args.wait else 0
-        if command == "list":
-            queue_id = conversation_id(storage, args.conversation, include_archived=True) if args.conversation else None
-            items = storage.list_goals(queue_id)
-            for goal in items:
-                print(_line(goal))
-            if not items:
-                print(_("No goals yet."))
-            return 0
-        if command == "stop":
-            stopped = goals.stop(storage, conversation_id(storage, args.conversation, include_archived=True))
-            print(_("Goal stopped.") if stopped else _("No goal is running there."))
-            return 0
-    except ValueError as error:
-        print(error)
-        return 1
-    return 2
+    if command == "start":
+        goal = goals.start(storage, conversation_id(storage, args.conversation), args.goal, args.check, args.rounds)
+        print(_("Goal {id} set — its first task is in the conversation's queue.").format(id=goal.id))
+        return wait(storage, goal.id, sleep) if args.wait else 0
+    if command == "list":
+        return loops_cli.print_list(storage, args.conversation, storage.list_goals, _line, _("No goals yet."))
+    if command == "stop":
+        stopped = goals.stop(storage, conversation_id(storage, args.conversation, include_archived=True))
+        print(_("Goal stopped.") if stopped else _("No goal is running there."))
+        return 0
+    return None

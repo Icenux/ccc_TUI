@@ -193,10 +193,10 @@ def test_key_bindings_use_the_users_keys():
     from ccc import keymap
 
     keys = keymap.defaults() | {"board.layout_mode": "alt+l", "board.next": "ctrl+right"}
-    bound = [b[2] for b in board_tmux.key_bindings("%0", "/db", keys)]
+    bound = [b[2] for b in board_tmux.key_bindings("%0", keys)]
     assert "M-l" in bound and "C-Right" in bound and "M-b" not in bound
     assert bound[0] == "M-0" and "M-9" in bound
-    table = [b[3] for b in board_tmux.layout_bindings("/db", keys)]
+    table = [b[3] for b in board_tmux.layout_bindings(keys)]
     assert {"1", "9", "Left", "S-Left", "C-Left", "z", "Escape", "M-l"} <= set(table)
 
 
@@ -227,19 +227,25 @@ def test_a_tmux_that_hangs_or_is_gone_is_a_failed_command(monkeypatch):
 NASTY = """/tmp/my "quoted" dir/it's $HOME \\ here.db"""
 
 
-def test_a_command_quoted_for_tmux_survives_being_parsed_twice(server):
-    import shlex
-
-    # As key_bindings nests them: a command line inside a command line. Without the "$": tmux 3.4 hands a
-    # nested command "\$" for it however it is quoted ("\$" and '$' were both tried; 3.8 gives "$").
-    nasty = NASTY.replace("$", "")
-    inner = f"set-option -s @ccc-test {shlex.quote(nasty)}"
-    assert board_tmux._tmux("if-shell", "-F", "1", f"if-shell -F 1 {board_tmux._tmux_quoted(inner)}").returncode == 0
-    assert tmux("show-option", "-sv", "@ccc-test") == nasty
-
-
-def test_the_switch_key_binds_with_a_path_that_needs_quoting(server):
+def test_a_key_runs_board_cli_whatever_is_in_its_paths(server, tmp_path, monkeypatch):
+    """As key_bindings nests them: a command line inside a command line, each parsed by tmux again (and
+    tmux 3.4 hands a nested command a backslash before a "$" however it is quoted). The paths aren't in
+    them: tmux only puts them in when it runs the command."""
     main, _strip = server
-    binding = board_tmux.key_bindings(main, NASTY)[0]
-    assert board_tmux._tmux(*binding).returncode == 0
+    folder = tmp_path / """my "quoted" dir""" / """it's $HOME \\ here"""
+    folder.mkdir(parents=True)
+    python, seen = folder / "python", folder / "seen"
+    python.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$(dirname "$0")/seen"\n')
+    python.chmod(0o755)
+    monkeypatch.setattr(board_tmux.sys, "executable", str(python))
+    board_tmux.bind_keys(main, NASTY)
+    binding = board_tmux.key_bindings(main)[0]
+    assert NASTY not in " ".join(binding) and "$" not in " ".join(binding)
     assert "focus" in tmux("list-keys", "-T", "root", binding[2])
+    # What the key runs when pressed in ccc's pane (no client here to press it).
+    assert board_tmux._tmux("if-shell", "-t", main, *binding[4:]).returncode == 0
+    for _ in range(50):
+        if seen.exists() and seen.read_text().endswith("focus\n"):
+            break
+        time.sleep(0.1)
+    assert seen.read_text().splitlines() == ["-m", "ccc.board_cli", "--db", NASTY, "focus"]

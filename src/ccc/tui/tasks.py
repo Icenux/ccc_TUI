@@ -16,7 +16,7 @@ from ccc.limits import next_reset
 from ccc.models import ItemStatus, QueueItem
 from ccc.schedule import format_when, parse_when
 from ccc.storage import ArchivedConversationError, Storage
-from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS
+from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS, key_names
 from ccc.tui.mentions import MentionArea
 
 PREVIEW_CHARS = 100
@@ -76,7 +76,7 @@ class TaskEditModal(CccModal):
             Static(_("Run at (empty = as soon as possible; HH:MM · YYYY-MM-DD HH:MM · reset)"), classes="modal-label"),
             Input(self.initial_when, placeholder=_("as soon as possible"), id="task-when"),
             Static("", id="task-error"),
-            Static(_("Ctrl+S save  ·  Esc cancel"), classes="modal-hint"),
+            Static(_("{save} save  ·  {cancel} cancel").format(**key_names(self, save="window.save", cancel="window.cancel")), classes="modal-hint"),
         )
         box.border_title = self.box_title
         yield box
@@ -165,8 +165,10 @@ class TasksModal(CccModal):
             Static(id="tasks-state"),
             DataTable(id="tasks-table"),
             Static(
-                _("a add  ·  e/Enter edit  ·  Del delete  ·  Ctrl+↑/↓ move  ·  p pause/resume  ·  "
-                  "o auto-continue  ·  Esc close"),
+                _("{add} add  ·  {edit}/Enter edit  ·  {remove} delete  ·  {up}/{down} move  ·  {pause} pause/resume  ·  "
+                  "{auto} auto-continue  ·  {cancel} close").format(**key_names(
+                      self, add="tasks.add", edit="tasks.edit", remove="tasks.remove", up="tasks.up", down="tasks.down",
+                      pause="tasks.pause", auto="tasks.auto", cancel="window.cancel")),
                 classes="modal-hint",
             ),
         )

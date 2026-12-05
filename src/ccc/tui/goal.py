@@ -13,7 +13,7 @@ from ccc import goals, keymap
 from ccc.i18n import N_, _
 from ccc.models import Goal, GoalStatus
 from ccc.schedule import format_when
-from ccc.tui.layout import MODAL_CSS
+from ccc.tui.layout import MODAL_CSS, key_names
 from ccc.tui.runs_window import RunsWindow
 
 STATUS_STYLES = {GoalStatus.RUNNING: "bold yellow", GoalStatus.PASSED: "bold green", GoalStatus.STUCK: "bold red",
@@ -103,7 +103,7 @@ class GoalModal(RunsWindow):
             Horizontal(
                 Button(_("Start"), id="goal-start"),
                 Button(_("Stop"), id="goal-stop", classes="goal-danger"),
-                Static(_("Ctrl+S start  ·  Esc close"), classes="modal-hint"),
+                Static(_("{save} start  ·  {cancel} close").format(**key_names(self, save="window.save", cancel="window.cancel")), classes="modal-hint"),
                 classes="goal-actions",
             ),
         )

@@ -793,7 +793,11 @@ async def test_buttons_that_throw_something_away_ask_first(tmp_path):
 
     from ccc.notify import TELEGRAM_TOKEN_KEY
     from ccc.presets import LaunchChoice, list_presets, save_preset
-    from ccc.prompt_presets import PromptPreset, load_prompt_presets, save_prompt_presets
+    from ccc.prompt_presets import (
+        PromptPreset,
+        load_prompt_presets,
+        save_prompt_presets,
+    )
     from ccc.tui.layout import ConfirmModal
 
     app = _app(tmp_path)

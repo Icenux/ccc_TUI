@@ -442,6 +442,17 @@ class ModalTitle(Static):
         ])
 
 
+def key_names(node, **ids: str) -> dict[str, str]:
+    """The keys as they are set now (Settings → Keys), for a hint that names
+    them: key_names(self, save="window.save") → {"save": "Ctrl+S"} — to
+    fill a sentence like "{save} save  ·  {cancel} cancel". The shortcuts
+    come from the window's (else the app's) storage; ccc's defaults where
+    there is none."""
+    storage = getattr(node, "storage", None) or getattr(node.app, "storage", None)
+    keys = keymap.current(storage) if storage is not None else keymap.defaults()
+    return {name: keymap.pretty(keys[key_id]) for name, key_id in ids.items()}
+
+
 class CccModal(ModalScreen):
     """Base of every ccc window: the window's box (the screen's child
     with a border_title) gets the New conversation design's frame (#250) — its
@@ -508,7 +519,8 @@ class ConfirmModal(CccModal):
         self.can_confirm = can_confirm
 
     def compose(self):
-        hint = _("y / Enter yes  ·  n / Esc no") if self.can_confirm else _("Esc close")
+        keys = key_names(self, yes="answer.yes", enter="confirm.enter", no="answer.no", cancel="window.cancel")
+        hint = (_("{yes} / {enter} yes  ·  {no} / {cancel} no") if self.can_confirm else _("{cancel} close")).format(**keys)
         box = Vertical(Static(Text(self.text), id="confirm-text"), Static(hint, classes="confirm-hint"))
         box.border_title = self.box_title
         yield box

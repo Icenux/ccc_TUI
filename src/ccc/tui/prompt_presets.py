@@ -10,7 +10,7 @@ from textual.widgets import Checkbox, Input, Static, TextArea
 from ccc import keymap
 from ccc.i18n import _
 from ccc.prompt_presets import PromptPreset, load_prompt_presets
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import CccModal, MODAL_CSS, key_names
 from ccc.tui.theme import ACCENT
 
 # Most terminals (and tmux, Termux) send Alt+digit as Esc+digit, which
@@ -151,7 +151,7 @@ class PromptPresetModal(CccModal):
             TextArea(self.preset.text, id="preset-text"),
             Checkbox(send_now_label(self.preset.send_now), self.preset.send_now, id="preset-send-now"),
             Static("", id="preset-error"),
-            Static(_("Ctrl+S save  ·  Esc cancel"), classes="modal-hint"),
+            Static(_("{save} save  ·  {cancel} cancel").format(**key_names(self, save="window.save", cancel="window.cancel")), classes="modal-hint"),
         )
         box.border_title = self.box_title
         yield box

@@ -16,7 +16,7 @@ from ccc import agent_templates, agent_wizard, agents, keymap
 from ccc.i18n import N_, _
 from ccc.export_paths import home_short
 from ccc.tui import theme
-from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS, SidebarScreen
+from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS, SidebarScreen, key_names
 
 SCOPE_LABELS = {agents.SCOPE_PROJECT: N_("project"), agents.SCOPE_USER: N_("all projects")}
 PROMPT_LINES = 4
@@ -111,7 +111,8 @@ class AgentCreateModal(CccModal):
             TextArea("", read_only=True, id="agent-preview"),
             Static("", id="agent-error", classes="modal-error"),
             Horizontal(
-                Static(_("Ctrl+S create  ·  Esc cancel"), classes="modal-hint"),
+                Static(_("{save} create  ·  {cancel} cancel").format(
+                    **key_names(self, save="window.save", cancel="window.cancel")), classes="modal-hint"),
                 Button(_("Cancel"), id="agent-cancel", classes="modal-cancel"),
                 Button(_("Create"), id="agent-create", classes="modal-submit"),
                 classes="modal-buttons",
@@ -309,7 +310,8 @@ class AgentEditModal(CccModal):
             TextArea(a.prompt, id="agent-edit-prompt"),
             Static("", id="agent-edit-error", classes="modal-error"),
             Horizontal(
-                Static(_("Ctrl+S save  ·  Esc cancel  ·  Ctrl+E editor"), classes="modal-hint"),
+                Static(_("{save} save  ·  {cancel} cancel  ·  {editor} editor").format(
+                    **key_names(self, save="window.save", cancel="window.cancel", editor="app.external_editor")), classes="modal-hint"),
                 Button(_("Cancel"), id="agent-edit-cancel", classes="modal-cancel"),
                 Button(_("Save"), id="agent-edit-save", classes="modal-submit"),
                 classes="modal-buttons",

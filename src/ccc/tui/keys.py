@@ -14,7 +14,7 @@ from textual.widgets import Button, DataTable, Input, Static
 from ccc import keymap
 from ccc.export_paths import export_folder
 from ccc.i18n import _
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import CccModal, MODAL_CSS, key_names
 
 
 def _section(action_id: str) -> str:
@@ -103,7 +103,7 @@ class KeysModal(CccModal):
                 classes="keys-row",
             ),
             Horizontal(
-                Static(_("Ctrl+S save  ·  Esc cancel"), classes="modal-hint"),
+                Static(_("{save} save  ·  {cancel} cancel").format(**key_names(self, save="window.save", cancel="window.cancel")), classes="modal-hint"),
                 Button(_("Cancel"), id="keys-cancel", classes="modal-cancel"),
                 Button(_("Save"), id="keys-save", classes="modal-submit"),
                 classes="modal-buttons",

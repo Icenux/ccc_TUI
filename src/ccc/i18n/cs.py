@@ -71,7 +71,7 @@ CS: dict[str, str] = {
     "(deleted)": "(smazaná)",
     " (deleted)": " (smazaná)",
     "{tokens} tokens": "{tokens} tokenů",
-    "Ctrl+S save  ·  Esc cancel": "Ctrl+S uložit  ·  Esc zrušit",
+    "{save} save  ·  {cancel} cancel": "{save} uložit  ·  {cancel} zrušit",
     "/path/to/project": "/cesta/k/projektu",
 
     # --- queue / run / delivery states ----------------------------------------
@@ -93,8 +93,8 @@ CS: dict[str, str] = {
     "Retry blocked queue ({key})": "Znovu spustit frontu ({key})",
     "New conversation ({key})": "Nová konverzace ({key})",
     "New conversation": "Nová konverzace",
-    "y / Enter yes  ·  n / Esc no": "y / Enter ano  ·  n / Esc ne",
-    "Esc close": "Esc zavřít",
+    "{yes} / {enter} yes  ·  {no} / {cancel} no": "{yes} / {enter} ano  ·  {no} / {cancel} ne",
+    "{cancel} close": "{cancel} zavřít",
     "✖ daemon not running — queues are stopped": "✖ daemon neběží — fronty stojí",
     "↻ restart needed — click": "↻ je třeba restart — klikni",
     "No ccc service is running under systemd — restart ccc by hand.": "Žádná služba ccc neběží pod systemd — restartuj ccc ručně.",
@@ -205,9 +205,10 @@ CS: dict[str, str] = {
     "Move down": "Posunout dolů",
     "Pause/resume": "Pozastavit/obnovit",
     "Auto-continue": "Automatické pokračování",
-    "a add  ·  e/Enter edit  ·  Del delete  ·  Ctrl+↑/↓ move  ·  p pause/resume  ·  o auto-continue  ·  Esc close":
-        "a přidat  ·  e/Enter upravit  ·  Del smazat  ·  Ctrl+↑/↓ posunout  ·  p pozastavit/obnovit  ·  "
-        "o automatické pokračování  ·  Esc zavřít",
+    "{add} add  ·  {edit}/Enter edit  ·  {remove} delete  ·  {up}/{down} move  ·  {pause} pause/resume  ·  "
+    "{auto} auto-continue  ·  {cancel} close":
+        "{add} přidat  ·  {edit}/Enter upravit  ·  {remove} smazat  ·  {up}/{down} posunout  ·  "
+        "{pause} pozastavit/obnovit  ·  {auto} automatické pokračování  ·  {cancel} zavřít",
     "Tasks — {name}": "Úkoly — {name}",
     "Auto-continue: ": "Automatické pokračování: ",
     "Queue: ": "Fronta: ",
@@ -375,8 +376,8 @@ CS: dict[str, str] = {
     "Deny": "Zamítnout",
     "Later": "Později",
     "Claude wants to use ": "Claude chce použít ",
-    "y allow  ·  a always allow {tool} in this conversation  ·  n deny  ·  Esc later":
-        "y povolit  ·  a vždy povolit {tool} v této konverzaci  ·  n zamítnout  ·  Esc později",
+    "{yes} allow  ·  {always} always allow {tool} in this conversation  ·  {no} deny  ·  {cancel} later":
+        "{yes} povolit  ·  {always} vždy povolit {tool} v této konverzaci  ·  {no} zamítnout  ·  {cancel} později",
     "Approval needed": "Je potřeba schválení",
 
     # --- Preset prompts ---------------------------------------------------------
@@ -1002,7 +1003,7 @@ CS: dict[str, str] = {
     "Edit agent": "Upravit agenta",
     "Tools (comma-separated; empty = every tool)": "Nástroje (oddělené čárkou; prázdné = všechny)",
     "Delete agent": "Smazat agenta",
-    "Ctrl+S save  ·  Esc cancel  ·  Ctrl+E editor": "Ctrl+S uloží  ·  Esc zruší  ·  Ctrl+E editor",
+    "{save} save  ·  {cancel} cancel  ·  {editor} editor": "{save} uloží  ·  {cancel} zruší  ·  {editor} editor",
     "Saved. Claude Code picks the change up within seconds.": "Uloženo. Claude Code změnu převezme během pár sekund.",
     "Change the name in an editor first: {problem}": "Nejdřív změň jméno v editoru: {problem}",
     "Removed. The file is kept in {path} if you want it back.": "Odstraněno. Soubor zůstal v {path}, kdybys ho chtěl zpět.",
@@ -1019,7 +1020,7 @@ CS: dict[str, str] = {
     "Tools: {tools} · model: {model}": "Nástroje: {tools} · model: {model}",
     "Claude Code only watches agent folders that existed when it started: restart it where it is already running to load this agent.": "Claude Code sleduje jen složky agentů, které existovaly při jeho startu: kde už běží, restartuj ho, aby agenta načetl.",
     "All projects (~/.claude/agents)": "Všechny projekty (~/.claude/agents)",
-    "Ctrl+S create  ·  Esc cancel": "Ctrl+S vytvoří  ·  Esc zruší",
+    "{save} create  ·  {cancel} cancel": "{save} vytvoří  ·  {cancel} zruší",
     "the session's": "podle relace",
     "Only read and search (safe)": "Jen číst a hledat (bezpečné)",
     "Also run commands (tests, git …)": "Také spouštět příkazy (testy, git …)",
@@ -1099,7 +1100,7 @@ CS: dict[str, str] = {
         "Recenzent s čistým kontextem přečte, co tato konverzace změnila od poslední recenze, a dá jeden verdikt: PASS, FAIL nebo PARTIAL. Nic změnit nemůže.",
     "Ask for a review (the daemon runs it when the conversation is idle)":
         "Požádat o recenzi (daemon ji spustí, až konverzace nic nedělá)",
-    "Ctrl+S start  ·  Esc close": "Ctrl+S spustit  ·  Esc zavřít",
+    "{save} start  ·  {cancel} close": "{save} spustit  ·  {cancel} zavřít",
     "Findings queued as a task in the conversation.": "Nálezy zařazeny jako úkol do konverzace.",
     "Findings sent back; round {n} of {max} reviews again after the fix.":
         "Nálezy poslány zpět; kolo {n} z {max} po opravě recenzuje znovu.",
@@ -2017,9 +2018,9 @@ CS: dict[str, str] = {
     "A template tells the agents what to do (and a check command runs in the project). Save it?":
         "Šablona říká agentům, co mají dělat (a kontrolní příkaz se spustí v projektu). Uložit ji?",
     # --- follow-ups: auto-saving tabs, too wide folders, replacing a template ---
-    "This tab saves each change at once; other tabs have unsaved changes: Ctrl+S save  ·  Esc cancel":
-        "Tahle záložka ukládá každou změnu hned; jiné záložky mají neuložené změny: Ctrl+S uložit  ·  Esc zrušit",
-    "Changes on this tab are saved right away  ·  Esc close": "Změny na této záložce se ukládají hned  ·  Esc zavřít",
+    "This tab saves each change at once; other tabs have unsaved changes: {save} save  ·  {cancel} cancel":
+        "Tahle záložka ukládá každou změnu hned; jiné záložky mají neuložené změny: {save} uložit  ·  {cancel} zrušit",
+    "Changes on this tab are saved right away  ·  {cancel} close": "Změny na této záložce se ukládají hned  ·  {cancel} zavřít",
     "'{path}' is too wide: allowing it allows the whole account. Allow a project folder inside it instead, e.g. ~/projekty.":
         "„{path}“ je moc široká: povolit ji znamená povolit celý účet. Povol místo toho složku projektu v ní, např. ~/projekty.",
     "It replaces your template “{name}”.": "Nahradí tvou šablonu „{name}“.",

@@ -14,7 +14,7 @@ from ccc import keymap, reviews
 from ccc.i18n import N_, _
 from ccc.models import Review, ReviewStatus, Verdict
 from ccc.schedule import format_when
-from ccc.tui.layout import MODAL_CSS
+from ccc.tui.layout import MODAL_CSS, key_names
 from ccc.tui.runs_window import RunsWindow
 
 VERDICT_STYLES = {Verdict.PASS: "bold green", Verdict.FAIL: "bold red", Verdict.PARTIAL: "bold yellow"}
@@ -108,7 +108,7 @@ class ReviewModal(RunsWindow):
                 Button(_("Start review"), id="review-start"),
                 Button(_("Send findings to the conversation"), id="review-apply"),
                 Button(_("Stop"), id="review-stop", classes="review-danger"),
-                Static(_("Ctrl+S start  ·  Esc close"), classes="modal-hint"),
+                Static(_("{save} start  ·  {cancel} close").format(**key_names(self, save="window.save", cancel="window.cancel")), classes="modal-hint"),
                 classes="review-actions",
             ),
         )

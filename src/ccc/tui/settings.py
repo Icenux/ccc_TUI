@@ -33,7 +33,7 @@ from ccc.presets import delete_preset, list_presets
 from ccc.prompt_presets import MAX_PRESETS, load_prompt_presets, save_prompt_presets
 from ccc.tui.accounts import AccountsPanel
 from ccc.tui.devices import ApiAccessPanel, DevicesPanel
-from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS
+from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS, key_names
 from ccc.tui.prompt_presets import PromptPresetModal, mode_label, preset_key
 from ccc.tui.workflow import WorkflowTemplatesPanel
 
@@ -403,7 +403,7 @@ class SettingsModal(CccModal):
                     with TabPane(_(title), id=f"settings-tab-{key}"):
                         yield VerticalScroll(*sections, classes="settings-scroll")
             yield Horizontal(
-                Static(_("Ctrl+S save  ·  Esc cancel"), id="settings-footer-hint", classes="modal-hint"),
+                Static("", id="settings-footer-hint", classes="modal-hint"),
                 Button(_("Close"), id="settings-close", classes="modal-cancel"),
                 Button(_("Cancel"), id="settings-cancel", classes="modal-cancel"),
                 Button(_("Save"), id="settings-save", classes="modal-submit"),
@@ -443,13 +443,15 @@ class SettingsModal(CccModal):
         auto = active in AUTO_SAVE_TABS
         unsaved = self._form() != self._saved_form
         hint = self.query_one("#settings-footer-hint", Static)
+        keys = key_names(self, save="window.save", cancel="window.cancel")  # as set now, not "Ctrl+S" by heart
         if not auto:
-            hint.update(_("Ctrl+S save  ·  Esc cancel"))
+            hint.update(_("{save} save  ·  {cancel} cancel").format(**keys))
         elif unsaved:
             hint.update(Text(_("This tab saves each change at once; other tabs have unsaved changes: "
-                               "Ctrl+S save  ·  Esc cancel"), style="yellow"))
+                               "{save} save  ·  {cancel} cancel").format(**keys), style="yellow"))
         else:
-            hint.update(Text(_("Changes on this tab are saved right away  ·  Esc close"), style="green"))
+            hint.update(Text(_("Changes on this tab are saved right away  ·  {cancel} close").format(**keys),
+                             style="green"))
         self.query_one("#settings-close", Button).display = auto and not unsaved
         self.query_one("#settings-cancel", Button).display = not auto or unsaved
         self.query_one("#settings-save", Button).display = not auto or unsaved

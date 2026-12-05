@@ -727,15 +727,17 @@ class ConversationsScreen(SidebarScreen):
         if self._subagents_for is None:
             return
         if queue is None or queue.id != self._subagents_for:
-            await self._close_subagents() if queue is None else await self._open_subagents(queue)
+            await self._close_subagents() if queue is None else await self._open_subagents(queue, runs)
         elif self._subagents_panel is not None:
             self._subagents_panel.show_runs(runs)
 
-    async def _open_subagents(self, queue: Queue) -> None:
+    async def _open_subagents(self, queue: Queue, runs: list | None = None) -> None:
+        if runs is None:  # the transcripts are read in a thread, not while the panel mounts
+            runs = await asyncio.to_thread(subagent_runs.read_runs, queue.session_id)
         if self._subagents_panel is not None:
             await self._subagents_panel.remove()
         self._subagents_for = queue.id
-        self._subagents_panel = SubagentsPanel(queue.session_id, queue.name)
+        self._subagents_panel = SubagentsPanel(queue.session_id, queue.name, runs)
         self.add_class("-subagents-open")
         self._sync_cli_pane()
         self._sync_embedded_pane()

@@ -103,6 +103,9 @@ class UpdateModal(CccModal):
             text.append(_("Not looked yet.") + "\n", style="dim")
         if state.checked_at:
             text.append(_("Looked {when}").format(when=state.checked_at.replace("T", " ")) + "\n", style="dim")
+        failure = updates.install_failure(state) if state.available else None
+        if failure:
+            text.append("\n" + failure + "\n", style="red")
         if reason:
             text.append("\n" + reason + "\n", style="yellow")
         if message is not None:

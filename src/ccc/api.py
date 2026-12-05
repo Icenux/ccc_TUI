@@ -318,7 +318,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         return {"available": state.available, "behind": state.behind, "remote_head": state.remote_head,
                 "commits": state.commits, "version": state.version, "installed": state.installed,
                 "notes": state.notes, "error": state.error, "checked_at": state.checked_at,
-                "can_apply": state.available and reason is None, "reason": reason}
+                "can_apply": state.available and reason is None, "reason": reason,
+                # An install started from here: running (no result yet), or why the last one did not make it.
+                "installing": state.installing if state.install_running else None,
+                "install_error": updates.install_failure(state)}
 
     def restart(self) -> dict:
         ok, message = updates.restart(self.storage)

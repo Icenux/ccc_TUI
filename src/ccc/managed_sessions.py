@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from ccc import mcp_servers, plugins, profiles, tmux
 from ccc.live_delivery import DeliveryResult
 from ccc.models import DeliveryMode, Queue
+from ccc.runner import SESSION_SELECTING_FLAGS
 
 # Separate from the user's default tmux server and from the TUI's own one.
 # Overridable (CCC_SESSIONS_SOCKET) so test runs never share it with the
@@ -26,7 +27,6 @@ from ccc.models import DeliveryMode, Queue
 TMUX_SOCKET = os.environ.get("CCC_SESSIONS_SOCKET", "ccc-sessions")
 
 _REMOTE_URL_RE = re.compile(r"https://claude\.ai/code/session_[A-Za-z0-9]+")
-_SESSION_SELECTING_FLAGS = ("--resume", "--from-pr")
 
 # kill-session only sends SIGHUP; Claude shuts down gracefully but takes a
 # few seconds. Wait this long before SIGTERM, then this long before SIGKILL.
@@ -63,7 +63,7 @@ def build_interactive_command(queue: Queue, has_transcript: bool, extra: list[st
 
         return backends.interactive_command(agent, queue.session_id, queue.project_path)
     first = list(queue.first_run_flags or [])
-    if any(flag in first for flag in _SESSION_SELECTING_FLAGS):
+    if any(flag in first for flag in SESSION_SELECTING_FLAGS):
         session = first  # fork / from-PR: they pick the session themselves
     elif has_transcript:
         session = ["--resume", queue.session_id]

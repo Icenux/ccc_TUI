@@ -60,3 +60,36 @@ def test_mcp_marker_is_resolved_for_the_project(tmp_path, monkeypatch):
     assert "--ccc-mcp=a" not in cmd and "--strict-mcp-config" in cmd
     path = cmd[cmd.index("--mcp-config") + 1]
     assert json.loads(open(path).read()) == {"mcpServers": {"a": {"command": "x"}}}
+
+
+def test_a_prompt_too_long_for_an_argument_is_left_to_standard_input():
+    """Linux refuses one argument over 128 KiB: the command then carries no prompt at all (`claude -p` reads it
+    from its standard input)."""
+    from ccc.runner import MAX_PROMPT_ARGUMENT_BYTES, prompt_on_stdin
+
+    long = "ž" * (MAX_PROMPT_ARGUMENT_BYTES // 2 + 1)  # counted in bytes, not characters
+    assert prompt_on_stdin(long) and not prompt_on_stdin("ž" * (MAX_PROMPT_ARGUMENT_BYTES // 2))
+    cmd = build_command("sid", long, False, ["--model", "haiku"])
+    assert cmd == ["claude", "--session-id", "sid", "-p", "--output-format", "json", "--model", "haiku"]
+    assert all(len(arg.encode()) < 128 * 1024 for arg in cmd)
+
+
+async def test_a_long_prompt_reaches_the_program_on_its_standard_input(tmp_path, monkeypatch):
+    """Run for real, with a stand-in for claude that echoes what it was given: a prompt over the limit of one
+    argument starts (no "Argument list too long") and arrives whole."""
+    from ccc import runner
+
+    fake = tmp_path / "bin" / "claude"
+    fake.parent.mkdir()
+    fake.write_text(
+        "#!/usr/bin/env python3\n"
+        "import hashlib, json, sys\n"
+        "text = sys.stdin.read()\n"
+        "print(json.dumps({'is_error': False, 'result': hashlib.sha256(text.encode()).hexdigest() + ' ' + sys.argv[-1]}))\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake.parent}:/usr/bin:/bin")
+    import hashlib
+
+    prompt = "- item\n" + "x" * (200 * 1024)
+    result = await runner.execute(str(tmp_path), "sid", prompt, False, [])
+    assert result.result_text == hashlib.sha256(prompt.encode()).hexdigest() + " json", result.error_text

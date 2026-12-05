@@ -134,7 +134,14 @@ def test_insert_and_list_runs(storage):
     assert runs[0].cost_usd == 0.01
 
 
-def test_total_tokens_by_model(storage):
+def _tokens_by_model(storage) -> dict[str, int]:
+    totals: dict[str, int] = {}
+    for _day, _queue, model, tokens in storage.token_entries():
+        totals[model] = totals.get(model, 0) + tokens
+    return totals
+
+
+def test_tokens_are_counted_per_model(storage):
     q = storage.create_queue("demo", "/tmp/demo", "session-abc")
     run_id = storage.insert_prompt_run(
         PromptRun(
@@ -163,9 +170,11 @@ def test_total_tokens_by_model(storage):
     )
     storage.insert_run_model_usage(run_id2, "claude-sonnet-5", input_tokens=20, output_tokens=10)
 
-    totals = storage.total_tokens_by_model()
-    assert totals[0] == ("claude-sonnet-5", 10 + 5 + 100 + 20 + 10)
-    assert totals[1] == ("claude-opus-5", 3)
+    assert _tokens_by_model(storage) == {"claude-sonnet-5": 10 + 5 + 100 + 20 + 10, "claude-opus-5": 3}
+    # The conversation's total is the sum of the same rows — never another number than its days add up to.
+    assert storage.queue_token_total(q.id) == 148
+    assert storage.queue_token_total(q.id, day=datetime.now().date()) == 148
+    assert dict(storage.daily_token_totals()) == {datetime.now().date().isoformat(): 148}
 
 
 def test_daily_token_totals_sums_all_token_fields(storage):
@@ -400,7 +409,7 @@ def test_delete_queue_removes_conversation_but_keeps_token_history(tmp_path):
     assert [i.prompt_text for i in storage.list_pending_items(keep.id)] == ["stays"]
     # texts are gone, the numbers stay under the conversation's old name
     assert [r.prompt_text for r in storage.runs_for_queue(q.id)] == [""]
-    assert storage.total_tokens_by_model() == [("m", 2)]
+    assert _tokens_by_model(storage) == {"m": 2}
     assert storage.conversation_names()[q.id] == ("a", True)
     assert storage.conversation_names()[keep.id] == ("keep", False)
 
@@ -701,7 +710,6 @@ def test_a_column_another_process_added_meanwhile_is_no_error(tmp_path):
         stale = StaleColumns(raw)
         storage._migrate_add_always_resume_column(stale)
         storage._migrate_devices_history(stale)
-        storage._migrate_devices_streams(stale)
     assert storage.get_queue(queue.id).last_seen_at == seen  # the follow-up UPDATE is the adder's alone
     assert Storage(storage.db_path).list_queues()[0].id == queue.id
 
@@ -723,3 +731,69 @@ def test_an_approval_request_remembers_who_waits_for_it(tmp_path):
     storage.decide_permission_request(done.id, allow=True)
     assert storage.pending_permission_request_pids(queue.id) == [(old.id, None), (new.id, 4242)]
     assert storage.pending_permission_request_pids() == [(old.id, None), (new.id, 4242), (theirs.id, 7)]
+
+
+def test_a_live_session_attached_before_flags_were_recorded_is_not_a_bypass_conversation(tmp_path):
+    """Old rows of attached live sessions have NULL launch flags, which reads as "runs with every permission
+    skipped": opening the database gives them the empty list, other conversations keep theirs."""
+    from ccc import gitops
+    from ccc.models import DeliveryMode
+
+    path = tmp_path / "h.db"
+    storage = Storage(path)
+    live = storage.create_queue("live", "/tmp/projekty/a", "s-live", delivery_mode=DeliveryMode.LIVE_TERMINAL)
+    legacy = storage.create_queue("legacy", "/tmp/projekty/b", "s-legacy")
+    plan = storage.create_queue("plan", "/tmp/projekty/c", "s-plan", launch_flags=["--permission-mode", "plan"])
+    assert storage.get_queue(live.id).launch_flags is None  # as an older ccc left it
+    assert gitops.claude_can_run_commands(storage.get_queue(live.id))  # the trouble
+
+    storage = Storage(path)
+    assert storage.get_queue(live.id).launch_flags == []
+    assert not gitops.claude_can_run_commands(storage.get_queue(live.id))
+    assert storage.get_queue(legacy.id).launch_flags is None and gitops.claude_can_run_commands(storage.get_queue(legacy.id))
+    assert storage.get_queue(plan.id).launch_flags == ["--permission-mode", "plan"]
+
+
+def test_the_oldest_migration_survives_another_process_doing_it_first(tmp_path):
+    """Two processes open a database of the first schema at once: the slower one still sees the old table when it
+    looks, and finds the rebuilt one when it gets the lock. Nothing is lost and nothing is left half done."""
+    path = tmp_path / "old.db"
+    with _sqlite3.connect(path) as raw:
+        raw.executescript(
+            """
+            CREATE TABLE queues (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, project_path TEXT NOT NULL UNIQUE,
+                session_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'idle', next_retry_at TEXT, last_error TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            INSERT INTO queues (id, name, project_path, session_id, created_at, updated_at)
+            VALUES (1, 'old', '/tmp/projekty/a', 's1', '2026-01-01T00:00:00', '2026-01-01T00:00:00');
+            """
+        )
+        old_sql = raw.execute("SELECT sql FROM sqlite_master WHERE name = 'queues'").fetchone()[0]
+    storage = Storage(path)  # the faster process: migrated, columns added
+
+    class StaleLook:
+        """A connection whose first look at the table is from before the other process rebuilt it."""
+
+        def __init__(self, conn):
+            self.conn, self.looked = conn, False
+
+        def execute(self, sql, *args):
+            if "sqlite_master" in sql and not self.looked:
+                self.looked = True
+                return self.conn.execute("SELECT ? AS sql", (old_sql,))
+            return self.conn.execute(sql, *args)
+
+        def __getattr__(self, name):
+            return getattr(self.conn, name)
+
+    raw = _sqlite3.connect(path)
+    try:
+        storage._migrate_queues_unique_key(StaleLook(raw))
+        tables = {row[0] for row in raw.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    finally:
+        raw.close()
+    assert "queues_old_migration" not in tables
+    queue = Storage(path).get_queue(1)
+    assert (queue.name, queue.session_id, queue.project_path) == ("old", "s1", "/tmp/projekty/a")

@@ -102,8 +102,16 @@ class _TrustedRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-# The release's list of checksums (`sha256sum` format), attached next to the artifacts.
+# The release's list of checksums (`sha256sum` format), attached next to the artifacts — and the checksum of one
+# artifact alone, attached as `<artifact>.sha256` by the workflow that publishes it (the list is written and
+# signed on the maintainer's machine, for the system packages).
 CHECKSUMS = "SHA256SUMS"
+CHECKSUM_SUFFIX = ".sha256"
+
+
+def checksum_url(asset_url: str) -> str:
+    """Where the checksum of the artifact at `asset_url` alone is: next to it, in the same release."""
+    return asset_url + CHECKSUM_SUFFIX
 
 
 def checksums_url(asset_url: str) -> str:

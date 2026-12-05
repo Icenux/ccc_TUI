@@ -236,9 +236,10 @@ ccc is installed:
   `pkill -xf "/usr/lib/ccc/venv/bin/python -m ccc.cli tui"` (it is back a
   second later);
 - **a package** (pip / pipx): it downloads the release's `ccc.tar.gz` and
-  `pip install`s it into the environment ccc runs from. When the release's
-  `SHA256SUMS` lists a checksum for the file, the download must match it —
-  otherwise nothing is installed.
+  `pip install`s it into the environment ccc runs from. The download must
+  match the checksum the release gives for it (`ccc.tar.gz.sha256`, else
+  `SHA256SUMS`) — a file that doesn't match, or a release without a
+  checksum, is not installed.
 
 The install's output is in `~/.local/share/ccc/update.log`. The Android app is
 updated separately, from the releases of its own repository

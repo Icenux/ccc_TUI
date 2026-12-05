@@ -130,12 +130,13 @@ def test_ccc_as_a_package_downloads_the_artifact_and_pip_installs_it(tmp_path, s
     package = tmp_path / "site-packages"
     package.mkdir()
     monkeypatch.setattr(updates, "__version__", "0.1.0")
-    spawned, downloaded = [], []
+    spawned, fetched = [], []
+    files = {"ccc.tar.gz": b"the release", "ccc.tar.gz.sha256": _sums(("ccc.tar.gz", b"the release"))}
     ok, message = updates.apply(storage, package, spawn=lambda command, log: spawned.append(command),
                                 units=lambda: ["ccc.service"], latest=github("0.2.0"),
-                                download=lambda url, target: downloaded.append((url, target)))
+                                download=_release_files(files, fetched))
     assert ok, message
-    assert downloaded[0][0] == "https://x/0.2.0/ccc.tar.gz" and downloaded[0][1].name == "ccc.tar.gz"
+    assert fetched[0] == "https://x/0.2.0/ccc.tar.gz" and (tmp_path / "update" / "ccc.tar.gz").is_file()
     assert "-m pip install --quiet --upgrade" in spawned[0] and spawned[0].endswith("restart ccc.service")
 
 
@@ -172,17 +173,29 @@ def _sums(*entries):
     return "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in entries).encode()
 
 
-def test_an_artifact_that_matches_its_releases_checksum_is_installed(tmp_path, storage, monkeypatch):
+def test_an_artifact_that_matches_its_own_checksum_file_is_installed(tmp_path, storage, monkeypatch):
+    """What the release workflow attaches: ccc.tar.gz.sha256 next to the artifact — SHA256SUMS isn't asked for."""
+    artifact, fetched = b"the release", []
+    files = {"ccc.tar.gz": artifact, "ccc.tar.gz.sha256": _sums(("ccc.tar.gz", artifact))}
+    ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files, fetched)
+    assert ok, message
+    assert fetched == ["https://x/0.2.0/ccc.tar.gz", "https://x/0.2.0/ccc.tar.gz.sha256"]  # the same release's
+    assert len(spawned) == 1 and "pip install" in spawned[0]
+
+
+def test_an_artifact_listed_in_the_releases_checksum_list_is_installed(tmp_path, storage, monkeypatch):
     artifact, fetched = b"the release", []
     files = {"ccc.tar.gz": artifact, "SHA256SUMS": _sums(("ccc_all.deb", b"deb"), ("ccc.tar.gz", artifact))}
     ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files, fetched)
     assert ok, message
-    assert fetched == ["https://x/0.2.0/ccc.tar.gz", "https://x/0.2.0/SHA256SUMS"]  # the same release's
+    assert fetched == ["https://x/0.2.0/ccc.tar.gz", "https://x/0.2.0/ccc.tar.gz.sha256",
+                       "https://x/0.2.0/SHA256SUMS"]
     assert len(spawned) == 1 and "pip install" in spawned[0]
 
 
-def test_an_artifact_that_does_not_match_its_checksum_is_not_installed(tmp_path, storage, monkeypatch):
-    files = {"ccc.tar.gz": b"tampered with", "SHA256SUMS": _sums(("ccc.tar.gz", b"the release"))}
+@pytest.mark.parametrize("listing", ["ccc.tar.gz.sha256", "SHA256SUMS"])
+def test_an_artifact_that_does_not_match_its_checksum_is_not_installed(tmp_path, storage, monkeypatch, listing):
+    files = {"ccc.tar.gz": b"tampered with", listing: _sums(("ccc.tar.gz", b"the release"))}
     ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files)
     assert not ok and "checksum" in message
     assert spawned == []  # nothing was run
@@ -190,28 +203,44 @@ def test_an_artifact_that_does_not_match_its_checksum_is_not_installed(tmp_path,
     assert updates.load(storage).available  # still to do: not marked as installed
 
 
-def test_a_release_without_a_checksum_for_the_artifact(tmp_path, storage, monkeypatch):
-    """Today's releases: SHA256SUMS lists the system packages only, or isn't attached yet. Installed as before —
-    and refused once checksums are required (REQUIRE_CHECKSUM)."""
-    for files in ({"ccc.tar.gz": b"the release"},
-                  {"ccc.tar.gz": b"the release", "SHA256SUMS": _sums(("ccc_all.deb", b"deb"))}):
-        ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files)
-        assert ok and len(spawned) == 1, message
-        updates.save(storage, updates.UpdateState())  # as before the update
-    monkeypatch.setattr(updates, "REQUIRE_CHECKSUM", True)
-    for files in ({"ccc.tar.gz": b"the release"},
-                  {"ccc.tar.gz": b"the release", "SHA256SUMS": _sums(("ccc_all.deb", b"deb"))}):
-        ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files)
-        assert not ok and "ccc.tar.gz" in message and "SHA256SUMS" in message and spawned == []
+def test_the_checksum_list_does_not_overrule_the_artifacts_own_checksum(tmp_path, storage, monkeypatch):
+    files = {"ccc.tar.gz": b"tampered with", "ccc.tar.gz.sha256": _sums(("ccc.tar.gz", b"the release")),
+             "SHA256SUMS": _sums(("ccc.tar.gz", b"tampered with"))}
+    ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files)
+    assert not ok and "checksum" in message and spawned == []
 
 
-def test_the_checksums_of_an_earlier_update_do_not_vouch_for_this_one(tmp_path, storage, monkeypatch):
-    monkeypatch.setattr(updates, "REQUIRE_CHECKSUM", True)
-    old = tmp_path / "update" / "SHA256SUMS"
+@pytest.mark.parametrize("files", [
+    {"ccc.tar.gz": b"the release"},
+    {"ccc.tar.gz": b"the release", "SHA256SUMS": _sums(("ccc_all.deb", b"deb"))},  # the system packages only
+    {"ccc.tar.gz": b"the release", "ccc.tar.gz.sha256": b"not a checksum\n"},
+])
+def test_a_release_without_a_checksum_for_the_artifact_is_not_installed(tmp_path, storage, monkeypatch, files):
+    ok, message, spawned = _apply_package(tmp_path, storage, monkeypatch, files)
+    assert not ok and "ccc.tar.gz" in message and "checksum" in message and spawned == []
+    assert not (tmp_path / "update" / "ccc.tar.gz").exists()
+    assert updates.load(storage).available
+
+
+@pytest.mark.parametrize("listing", ["ccc.tar.gz.sha256", "SHA256SUMS"])
+def test_the_checksums_of_an_earlier_update_do_not_vouch_for_this_one(tmp_path, storage, monkeypatch, listing):
+    old = tmp_path / "update" / listing
     old.parent.mkdir()
     old.write_bytes(_sums(("ccc.tar.gz", b"the release")))
     ok, _message, spawned = _apply_package(tmp_path, storage, monkeypatch, {"ccc.tar.gz": b"the release"})
     assert not ok and spawned == []
+
+
+def test_only_the_latest_release_is_ever_installed(tmp_path, storage, monkeypatch):
+    """Why a release without a checksum can be refused: apply() asks for the latest release again and installs
+    that one — never the address an earlier look saved."""
+    updates.save(storage, updates.UpdateState(checked_at="2026-11-29T10:00:00", installed="0.1.0", version="0.1.5",
+                                              tag="0.1.5", url="https://x/0.1.5/ccc.tar.gz"))
+    fetched = []
+    files = {"ccc.tar.gz": b"the release", "ccc.tar.gz.sha256": _sums(("ccc.tar.gz", b"the release"))}
+    ok, message, _spawned = _apply_package(tmp_path, storage, monkeypatch, files, fetched)
+    assert ok, message
+    assert fetched and all(url.startswith("https://x/0.2.0/") for url in fetched)
 
 
 def test_checksum_lists_are_read_as_sha256sum_writes_them():
@@ -223,6 +252,8 @@ def test_checksum_lists_are_read_as_sha256sum_writes_them():
     assert releases.checksums_url("https://github.com/nekdo/proj/releases/download/1.2.3/ccc.tar.gz") == \
         "https://github.com/nekdo/proj/releases/download/1.2.3/SHA256SUMS"
     assert releases.asset_name("https://github.com/nekdo/proj/releases/download/1.2.3/ccc.tar.gz") == "ccc.tar.gz"
+    assert releases.checksum_url("https://github.com/nekdo/proj/releases/download/1.2.3/ccc.tar.gz") == \
+        "https://github.com/nekdo/proj/releases/download/1.2.3/ccc.tar.gz.sha256"
 
 
 def test_ccc_from_a_system_package_leaves_the_update_to_apt(tmp_path, storage, monkeypatch):

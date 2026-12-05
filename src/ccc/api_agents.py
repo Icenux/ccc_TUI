@@ -14,7 +14,7 @@ from __future__ import annotations
 from http import HTTPStatus
 
 from ccc import goals, reviews, workflows
-from ccc.api_common import ApiError, iso, route, text_of
+from ccc.api_common import ApiError, flag_of, iso, route, text_of
 from ccc.i18n import _
 from ccc.models import DeliveryMode, Verdict, WorkflowStatus
 
@@ -27,13 +27,6 @@ def _rounds(body: dict, default: int | None) -> int | None:
         return default
     if not isinstance(value, int) or isinstance(value, bool):
         raise ApiError(HTTPStatus.BAD_REQUEST, _("rounds must be a number."))
-    return value
-
-
-def _flag(body: dict, key: str, default: bool) -> bool:
-    value = body.get(key, default)
-    if not isinstance(value, bool):
-        raise ApiError(HTTPStatus.BAD_REQUEST, _("{name} must be true or false.").format(name=key))
     return value
 
 
@@ -111,7 +104,7 @@ class AgentEndpoints:
         """{"instructions", "until_pass", "rounds"}: it starts once the conversation is idle."""
         self._queue(queue_id)
         _started(reviews.request, self.storage, queue_id, text_of(body, "instructions"),
-                 _flag(body, "until_pass", False), _rounds(body, reviews.DEFAULT_ROUNDS))
+                 flag_of(body, "until_pass", False), _rounds(body, reviews.DEFAULT_ROUNDS))
         return self.reviews(queue_id)
 
     def stop_review(self, queue_id: int) -> dict:
@@ -236,7 +229,7 @@ class AgentEndpoints:
     def answer_workflow(self, queue_id: int, body: dict) -> dict:
         """{"approve": bool, "note"}: your answer at the step the run waits at."""
         self._queue(queue_id)
-        if not workflows.answer_gate(self.storage, queue_id, _flag(body, "approve", False), text_of(body, "note")):
+        if not workflows.answer_gate(self.storage, queue_id, flag_of(body, "approve", False), text_of(body, "note")):
             raise ApiError(HTTPStatus.CONFLICT, _("No workflow waits for your answer."))
         return self.workflows(queue_id)
 

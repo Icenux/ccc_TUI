@@ -22,7 +22,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 from ccc import api_scope, groups, i18n, routines
-from ccc.api_common import ApiError, int_of, iso, route, text_of
+from ccc.api_common import ApiError, flag_of, int_of, iso, route, text_of
 from ccc.i18n import _
 from ccc.models import RoutineTarget
 
@@ -114,7 +114,7 @@ class ViewEndpoints:
         return {
             "queue_id": queue_id, "name": text_of(body, "name"), "prompt_text": text_of(body, "prompt"),
             "kind": kind, "value": text_of(body, "value"),
-            "target": RoutineTarget.FRESH if body.get("fresh") is True else RoutineTarget.SAME,
+            "target": RoutineTarget.FRESH if flag_of(body, "fresh", False) else RoutineTarget.SAME,
         }
 
     def add_routine(self, body: dict) -> dict:
@@ -385,7 +385,7 @@ class ViewEndpoints:
             text = text_of(item, "text").strip() if isinstance(item, dict) else ""
             if not name or not text:
                 raise ApiError(HTTPStatus.BAD_REQUEST, _("Every preset needs a name and a text."))
-            presets.append(PromptPreset(name, text, item.get("send_now") is True))
+            presets.append(PromptPreset(name, text, flag_of(item, "send_now", False)))
         save_prompt_presets(self.storage, presets)
         return self.prompt_presets()
 
@@ -434,8 +434,8 @@ class ViewEndpoints:
             text = text_of(body, "paste")
             if not text.strip():
                 raise ApiError(HTTPStatus.BAD_REQUEST, _("The message is empty."))
-            result = managed_sessions.paste_and_submit(queue_id, text, submit=body.get("submit", True) is not False,
-                                                       now=body.get("now") is True)
+            result = managed_sessions.paste_and_submit(queue_id, text, submit=flag_of(body, "submit", True),
+                                                       now=flag_of(body, "now", False))
         elif "keys" in body:
             keys = body.get("keys")
             if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):

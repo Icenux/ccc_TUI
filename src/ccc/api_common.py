@@ -70,6 +70,17 @@ def text_of(body: dict, key: str) -> str:
     return value if isinstance(value, str) else ""
 
 
+def flag_of(body: dict, key: str, default: bool) -> bool:
+    """A switch of a request's body: true or false, `default` when left out (or null). Anything else is 400 —
+    read loosely, the text "false" would switch it on."""
+    value = body.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        raise ApiError(HTTPStatus.BAD_REQUEST, _("{name} must be true or false.").format(name=key))
+    return value
+
+
 def int_of(query: dict[str, str], key: str) -> int | None:
     raw = query.get(key)
     if raw is None or raw == "":  # `?limit=` is "not given", as before blank values were kept

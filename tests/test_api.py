@@ -1503,3 +1503,20 @@ def test_an_archived_conversation_without_a_transcript_is_not_searched_for(stora
     assert looked == [live.session_id]
     assert server.messages(old.id) == {"total": 0, "messages": []}  # opened: looked for then
     assert looked == [live.session_id, old.session_id]
+
+
+@pytest.mark.parametrize("field", ["auto_continue", "remote_control", "interactive", "worktree"])
+def test_a_switch_of_a_new_conversation_must_be_true_or_false(storage, tmp_path, field):
+    # Read loosely, "false" (a text) switched it on.
+    q = _queue(storage, tmp_path)
+    server = api.Api(storage)
+    with pytest.raises(api.ApiError) as error:
+        server.create({"path": q.project_path, "interactive": False, field: "false"})
+    assert error.value.status == 400 and field in error.value.message
+    assert len(storage.list_queues()) == 1  # nothing was started
+
+
+def test_a_switch_left_out_or_null_is_its_default(storage, tmp_path):
+    q = _queue(storage, tmp_path)
+    made = api.Api(storage).create({"path": q.project_path, "interactive": False, "auto_continue": None, "name": "second"})
+    assert made["auto_continue"] is True

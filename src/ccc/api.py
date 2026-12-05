@@ -84,7 +84,7 @@ from ccc.api_notes import NoteEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
 from ccc.api_subagents import SubagentEndpoints
 from ccc import api_audit, api_scope
-from ccc.api_common import ApiError, account_of, ids_of, int_of, iso, route, text_of
+from ccc.api_common import ApiError, account_of, flag_of, ids_of, int_of, iso, route, text_of
 from ccc.api_views import ViewEndpoints
 from ccc.heartbeat import daemon_alive
 from ccc.i18n import _
@@ -887,6 +887,8 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         account = body.get("account")
         if account is not None and not isinstance(account, str):
             raise ApiError(HTTPStatus.BAD_REQUEST, _("account must be a text."))
+        auto_continue, remote_control = flag_of(body, "auto_continue", True), flag_of(body, "remote_control", False)
+        interactive, worktree = flag_of(body, "interactive", True), flag_of(body, "worktree", False)
         for name in launch_options.agent_names(selection):
             # Among the agents of the account the conversation will run under: each has its own ~/.claude/agents.
             if agents.find(name, folder, profiles.for_new_conversation(account)) is None:
@@ -895,18 +897,14 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             queue = start_conversation(
                 self.storage, folder, selection,
                 name=text_of(body, "name"), session_id=text_of(body, "session_id") or None, pr=text_of(body, "pr"),
-                auto_continue=bool(body.get("auto_continue", True)),
-                remote_control=bool(body.get("remote_control", False)),
-                interactive=bool(body.get("interactive", True)),
-                worktree=bool(body.get("worktree", False)),
-                profile=account,
+                auto_continue=auto_continue, remote_control=remote_control, interactive=interactive,
+                worktree=worktree, profile=account,
             )
         except ValueError as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from exc
         from ccc.presets import LaunchChoice, save_last
 
-        save_last(self.storage, LaunchChoice(selection, bool(body.get("auto_continue", True)),
-                                             bool(body.get("remote_control", False))))
+        save_last(self.storage, LaunchChoice(selection, auto_continue, remote_control))
         prompt = body.get("prompt")
         if isinstance(prompt, str) and prompt.strip():
             try:

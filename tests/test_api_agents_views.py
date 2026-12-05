@@ -252,3 +252,14 @@ def test_live_session_words_follow_the_request_language():
     finally:
         i18n.end_request(token)
     assert _session_word("idle") == "idle"
+
+
+def test_switches_in_a_body_are_true_or_false_never_a_text(storage, tmp_path):
+    q = _queue(storage, tmp_path)
+    endpoint = api.Api(storage)
+    routine = {"conversation_id": q.id, "name": "Nightly", "prompt": "run", "kind": "daily", "value": "03:00"}
+    assert _error(lambda: endpoint.add_routine({**routine, "fresh": "no"})).status == 400
+    assert endpoint.add_routine({**routine, "fresh": None})["routines"][0]["fresh"] is False
+    assert _error(lambda: endpoint.save_prompt_presets(
+        {"presets": [{"name": "Tests", "text": "Run the tests", "send_now": "false"}]})).status == 400
+    assert _error(lambda: endpoint.agent_prompt({"description": "reviews", "claude": "yes"})).status == 400

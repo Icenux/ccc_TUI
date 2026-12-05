@@ -166,6 +166,12 @@ def start_conversation(
     # A name goes to Claude Code as an argument (--remote-control NAME): never one that reads as another option.
     name = ((name or "").strip() or Path(project_path).name or project_path)
     name = re.sub(r"^[\s-]+", "", name).strip() or "conversation"
+    if mode == SESSION_FROM_PR and not (pr or "").strip():
+        # Before the worktree: a refusal must not leave a checkout and a branch behind.
+        raise ValueError(_("Enter a pull request number or URL."))
+    # Each account keeps its sessions in its own folder: look where this conversation's account has them. (Only
+    # a conversation with its own account passes one — the default one asks exactly as before accounts existed.)
+    own = {"profile": profile} if profile else {}
     if worktree:
         # Claude Code keeps sessions per folder: an earlier one can't be
         # continued from a new worktree.
@@ -189,8 +195,6 @@ def start_conversation(
 
     if mode == SESSION_FROM_PR:
         pr = (pr or "").strip()
-        if not pr:
-            raise ValueError(_("Enter a pull request number or URL."))
         first = ["--from-pr", pr] + (["--fork-session"] if fork else [])
         return storage.create_queue(
             name, project_path, str(uuid.uuid4()), launch_flags=flags, first_run_flags=first,
@@ -198,7 +202,7 @@ def start_conversation(
         )
 
     if mode == SESSION_CONTINUE:
-        sessions = list_sessions_for_directory(project_path)
+        sessions = list_sessions_for_directory(project_path, **own)
         if not sessions:
             raise ValueError(_("There is no previous conversation in this directory."))
         session_id = sessions[0].session_id
@@ -208,8 +212,8 @@ def start_conversation(
         raise ValueError(_("That is not a session id."))
     # A session is resumed only from the folder Claude Code recorded it in: not by naming an id from elsewhere.
     if storage.get_queue_by_session_id(session_id) is None and not (
-            session_id in {s.session_id for s in list_sessions_for_directory(project_path)}
-            and session_recorded_in(session_id, project_path)):
+            session_id in {s.session_id for s in list_sessions_for_directory(project_path, **own)}
+            and session_recorded_in(session_id, project_path, **own)):
         raise ValueError(_("That session wasn't recorded in this folder."))
 
     if fork:

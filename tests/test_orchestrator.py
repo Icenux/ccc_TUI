@@ -1447,3 +1447,40 @@ async def test_a_conversation_waiting_for_its_neighbour_does_not_ask_for_usage(s
     assert await _until(lambda: ran == ["long", "waits"])
     await orch.stop_all()
     assert "second" in asked  # asked once it could really start
+
+
+def test_a_pull_request_that_is_missing_is_refused_before_the_worktree_is_made(storage, project_dir, monkeypatch):
+    from ccc import gitops
+
+    made = []
+    monkeypatch.setattr(gitops, "create_worktree", lambda path, name: made.append(name) or path)
+    selection = toggle(toggle(DEFAULT_SELECTION, SESSION_FROM_PR, True), "perm_skip", True)
+    with pytest.raises(ValueError, match="pull request"):
+        start_conversation(storage, str(project_dir), selection, pr="  ", interactive=False, worktree=True)
+    assert made == [] and storage.list_queues() == []  # no checkout and no branch left behind
+
+
+def test_a_session_of_another_account_is_looked_for_in_that_accounts_folder(storage, project_dir, monkeypatch):
+    """Each account keeps its sessions in its own folder: resuming one by id under a named account must ask
+    there, not in the default account's (where it isn't, and the resume was refused)."""
+    from datetime import datetime
+
+    from ccc import profiles
+    from ccc.transcript import SessionSummary
+
+    asked = []
+
+    def listed(path, profile=""):
+        asked.append(profile)
+        return [SessionSummary("work-session", datetime.now(), "hi", 2)] if profile == "work" else []
+
+    monkeypatch.setattr("ccc.orchestrator.list_sessions_for_directory", listed)
+    monkeypatch.setattr("ccc.orchestrator.session_recorded_in", lambda session_id, path, profile="": profile == "work")
+    monkeypatch.setattr(profiles, "for_new_conversation", lambda profile: profile or "")
+    monkeypatch.setattr(profiles, "get", lambda name: object() if name == "work" else None)
+    selection = toggle(DEFAULT_SELECTION, SESSION_RESUME, True)
+    queue = start_conversation(storage, str(project_dir), selection, session_id="work-session", interactive=False,
+                               profile="work")
+    assert queue.session_id == "work-session" and queue.profile == "work" and set(asked) == {"work"}
+    with pytest.raises(ValueError, match="wasn't recorded"):  # the default account does not have it
+        start_conversation(storage, str(project_dir), selection, session_id="other-session", interactive=False)

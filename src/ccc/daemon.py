@@ -209,12 +209,13 @@ HEALTH_CHECK_SECONDS = 6 * 3600.0
 async def watch_loop(storage: Storage, notifier: Notifier, db_path: str, interval: float = WATCH_CHECK_SECONDS,
                      health_interval: float = HEALTH_CHECK_SECONDS) -> None:
     """Devices signed out, the doctor's new warnings and the daily
-    summary (ccc.watch)."""
+    summary (ccc.watch); an update whose install failed (install_failure_tick)."""
     next_health = 0.0
     while True:
         try:
             await asyncio.to_thread(watch.devices_tick, storage, notifier)
             await asyncio.to_thread(watch.digest_tick, storage, notifier)
+            await asyncio.to_thread(install_failure_tick, storage, notifier)
             if time.monotonic() >= next_health:
                 next_health = time.monotonic() + health_interval
                 await asyncio.to_thread(watch.health_tick, storage, notifier, db_path)
@@ -263,6 +264,22 @@ def update_tick(storage: Storage, notifier: Notifier, repo=None, latest=None) ->
         return None
     state.notified_version = state.version
     updates.save(storage, state)
+    return text
+
+
+def install_failure_tick(storage: Storage, notifier: Notifier) -> str | None:
+    """An update started from the Update window or the phone failed (or never finished): tell Telegram /
+    Discord, once — whoever started it may have walked away, and the window says so only when it is open.
+    Returns the notice it sent (for tests)."""
+    from ccc import updates
+
+    text = updates.untold_failure(storage)
+    if text is None:
+        return None
+    text = "⚠️ " + text
+    if not notifier.send_now(text, CAT_UPDATES):
+        return None  # not sent (the network, nothing configured): the next look tries again
+    updates.failure_told(storage)
     return text
 
 

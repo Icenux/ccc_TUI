@@ -477,6 +477,64 @@ def test_a_notice_that_was_not_sent_is_sent_at_the_next_look(repos, storage):
     assert len(notifier.sent) == 1
 
 
+def test_the_daemon_tells_a_failed_install_once(repos, storage, monkeypatch):
+    from datetime import datetime, timedelta
+
+    ccc, _other = repos
+    monkeypatch.setattr(updates, "running_version", lambda: "0.1.0")
+    notifier = _Notifier()
+    assert daemon.install_failure_tick(storage, notifier) is None  # nothing was installed
+    started = datetime.now().isoformat(timespec="seconds")
+    updates.save(storage, updates.UpdateState(version="0.2.0", installed="0.1.0", installing="0.2.0",
+                                              installing_since=started))
+    assert daemon.install_failure_tick(storage, notifier) is None  # still running: nothing to tell yet
+    updates._result_path(storage).write_text("1 0.2.0\n")
+    text = daemon.install_failure_tick(storage, notifier)
+    assert "Installing ccc 0.2.0 failed (exit code 1)" in text
+    assert daemon.install_failure_tick(storage, notifier) is None  # told once
+    updates.check(storage, ccc, github("0.2.0"))  # the daily look keeps what was told
+    assert updates.load(storage).available and updates.install_failure(updates.load(storage))
+    assert daemon.install_failure_tick(storage, notifier) is None
+    assert notifier.sent == [text]
+
+    # Tried again, and this time the installer never ended: another install, another notice.
+    updates._result_path(storage).unlink()
+    long_ago = (datetime.now() - updates.INSTALL_TIMEOUT - timedelta(minutes=1)).isoformat(timespec="seconds")
+    state = updates.load(storage)
+    state.installing_since, state.install_error = long_ago, None
+    updates.save(storage, state)
+    assert "did not finish" in daemon.install_failure_tick(storage, notifier)
+    assert daemon.install_failure_tick(storage, notifier) is None
+    assert len(notifier.sent) == 2
+
+
+def test_a_failure_notice_that_was_not_sent_is_sent_at_the_next_look(storage, monkeypatch):
+    monkeypatch.setattr(updates, "running_version", lambda: "0.1.0")
+
+    class Flaky(_Notifier):
+        down = True
+
+        def send_now(self, text, category=None):
+            return False if self.down else super().send_now(text, category)
+
+    notifier = Flaky()
+    updates.save(storage, updates.UpdateState(version="0.2.0", installed="0.1.0", installing="0.2.0",
+                                              installing_since="2026-10-30T12:00:00", install_error="2"))
+    assert daemon.install_failure_tick(storage, notifier) is None  # Telegram was down
+    notifier.down = False
+    assert "exit code 2" in daemon.install_failure_tick(storage, notifier)
+    assert daemon.install_failure_tick(storage, notifier) is None
+
+
+def test_a_failed_install_of_a_version_that_runs_now_is_not_told(storage, monkeypatch):
+    # Updated another way since (pacman, git pull): nothing is left to do, nothing to say.
+    monkeypatch.setattr(updates, "running_version", lambda: "0.2.0")
+    updates.save(storage, updates.UpdateState(version="0.2.0", installed="0.1.0", installing="0.2.0",
+                                              installing_since="2026-10-30T12:00:00", install_error="2"))
+    notifier = _Notifier()
+    assert daemon.install_failure_tick(storage, notifier) is None and notifier.sent == []
+
+
 def test_the_check_can_be_turned_off(repos, storage):
     ccc, _other = repos
     storage.set_setting(updates.CHECK_KEY, "off")

@@ -172,7 +172,7 @@ tlačítkem *Uložit*, v terminálu hned (`Ctrl+S`).
 | Limity využití | čekání na obnovu limitu a pokračování | zapnuto |
 | Potřebuje tebe | nástroj ke schválení, brána workflow, odpověď na otázku | zapnuto |
 | Výsledky | workflow, cíl nebo review skončilo | zapnuto |
-| Aktualizace | je dostupná nová verze ccc | zapnuto |
+| Aktualizace | je dostupná nová verze ccc; instalace aktualizace selhala | zapnuto |
 | Konverzace začala | konverzace začne pracovat po 10 a více minutách klidu | vypnuto |
 | Rutiny | rutina se spustila nebo se přeskočila | vypnuto |
 | Zařízení | spárovalo se nové zařízení, nebo se odhlásilo | zapnuto |
@@ -255,8 +255,9 @@ nainstalován:
 
 Výstup instalace je v `~/.local/share/ccc/update.log`. Za hotovou má ccc
 aktualizaci až ve chvíli, kdy instalace skončila dobře: když selže (nebo
-nedoběhne), řekne to okno Aktualizace i telefon a aktualizace tam zůstane
-k novému spuštění. Android aplikace se
+nedoběhne), řekne to okno Aktualizace (dokud je otevřené, ukáže výsledek
+samo) i telefon, jednou to přijde na Telegram / Discord (oznámení
+*Aktualizace*) a aktualizace tam zůstane k novému spuštění. Android aplikace se
 aktualizuje zvlášť, z vydání jejího vlastního repozitáře
 ([Aplikace pro Android a API](android-api.md#aktualizace-aplikace)).
 

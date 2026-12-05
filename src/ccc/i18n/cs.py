@@ -1666,7 +1666,7 @@ CS: dict[str, str] = {
         "nástroj ke schválení, brána workflow, odpověď na otázku",
     "Results": "Výsledky",
     "a workflow, a goal or a review ended": "workflow, cíl nebo review skončilo",
-    "a new ccc version is available": "je dostupná nová verze ccc",
+    "a new ccc version is available; an update that failed to install": "je dostupná nová verze ccc; instalace aktualizace selhala",
     "Conversation started": "Konverzace začala",
     "a conversation starts working after a quiet time": "konverzace začne pracovat po delším klidu",
     "a routine started, or was skipped": "rutina se spustila nebo se přeskočila",

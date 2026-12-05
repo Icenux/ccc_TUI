@@ -715,11 +715,15 @@ def test_conversations_carry_git(storage, tmp_path, monkeypatch):
     assert listed["context"] is None  # the status line has not reported yet
     assert listed["git"] == {"branch": "feature-x", "added": 12, "removed": 3, "ahead": 2, "behind": 0}
     server.conversations()
-    server.conversation(q.id)
     assert len(calls) == 1  # looked up once per folder in GIT_SECONDS
     monkeypatch.setattr(api, "GIT_SECONDS", 0.0)
     server.conversations()
     assert len(calls) == 2
+    # One conversation carries neither the git state nor the goal (the app doesn't read them there), so
+    # opening it runs no git and reads no goals.
+    monkeypatch.setattr(storage, "latest_goals", lambda: pytest.fail("the goals are the list's"))
+    detail = server.conversation(q.id)
+    assert len(calls) == 2 and "git" not in detail and "goal" not in detail
 
 
 def test_conversations_carry_the_latest_goal_while_it_runs_and_a_day_after(storage, tmp_path):
@@ -736,7 +740,7 @@ def test_conversations_carry_the_latest_goal_while_it_runs_and_a_day_after(stora
     listed = server.conversations()[0]["goal"]
     assert listed["status"] == "running" and (listed["round"], listed["max_rounds"]) == (2, 5)
     assert listed["status_label"] == "running" and listed["phase_label"] and listed["finished_at"] is None
-    assert server.conversation(q.id)["goal"]["id"] == goal.id
+    assert listed["id"] == goal.id
     storage.update_goal(goal.id, status=GoalStatus.STUCK, finished_at=datetime.now())
     assert server.conversations()[0]["goal"]["status"] == "stuck"
     storage.update_goal(goal.id, finished_at=datetime.now() - timedelta(days=2))

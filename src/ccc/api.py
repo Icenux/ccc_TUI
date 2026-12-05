@@ -18,7 +18,7 @@ framework to install for a handful of JSON endpoints.
 
 GET  /api/v1/health                       {"ok": true} — the one other request without a token: tells the pairing (ccc.pairing) the API is up
 GET  /api/v1/status                       daemon, counts, language, the update found, whether a restart is needed
-GET  /api/v1/conversations[?archived=1]   the list, with groups
+GET  /api/v1/conversations[?archived=1]   the list, with groups, each folder's git state and the latest goal loop
 GET  /api/v1/conversations/{id}           one, with its queued messages and approvals
 GET  /api/v1/conversations/{id}/messages  the transcript (?after=N new ones, ?before=N older, ?limit=)
 POST /api/v1/conversations/{id}/messages  {"text"}: queue a message
@@ -343,9 +343,12 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             info = {"key": group.key, "title": group.title} if group is not None else None
             listed += [(q, info) for q in members]
         latest_goals = self.storage.latest_goals()
-        return [self._summary(q, q.id in unseen, q.id in waiting, info, latest_goals.get(q.id)) for q, info in listed]
+        # The git state and the goal loop are the list's alone: the app reads neither from one conversation,
+        # which it asks for again at every change of the open one.
+        return [dict(self._summary(q, q.id in unseen, q.id in waiting, info),
+                     git=self._git_of(q), goal=self._goal_of(latest_goals.get(q.id))) for q, info in listed]
 
-    def _summary(self, q, unseen: bool, needs_approval: bool, group: dict | None, goal=None) -> dict:
+    def _summary(self, q, unseen: bool, needs_approval: bool, group: dict | None) -> dict:
         return {
             "id": q.id,
             "name": q.name,
@@ -370,8 +373,6 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             "next_retry_at": iso(q.next_retry_at),
             "updated_at": iso(q.updated_at),
             "group": group,
-            "git": self._git_of(q),
-            "goal": self._goal_of(goal),
         }
 
     @staticmethod
@@ -413,10 +414,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
     def conversation(self, queue_id: int) -> dict:
         q = self._queue(queue_id)
         own = self.storage.conversation_groups().get(q.id)
+        permissions = self.storage.pending_permission_requests(q.id)
         summary = self._summary(
-            q, q.id in self.storage.unseen_queue_ids(), q.id in self.storage.queues_waiting_for_approval(),
+            q, q.id in self.storage.unseen_queue_ids(), bool(permissions),
             {"key": f"own:{own}", "title": own} if own else None,  # its own group (the list adds projects)
-            self.storage.latest_goals().get(q.id),
         )
         summary.update({
             "session_id": q.session_id,
@@ -427,7 +428,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                  "sending": item.status == ItemStatus.RUNNING}  # taken by ccc, waiting for Claude Code to be free
                 for item in self.storage.list_undelivered_items(q.id)
             ],
-            "permissions": [self._permission(r) for r in self.storage.pending_permission_requests(q.id)],
+            "permissions": [self._permission(r) for r in permissions],
         })
         return summary
 

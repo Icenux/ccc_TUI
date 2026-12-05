@@ -104,7 +104,8 @@ TRANSPARENT_OPTIONS: tuple[tuple[str, ...], ...] = (
     ("set-option", "-g", "focus-events", "on"),
     ("set-option", "-g", "set-clipboard", "external"),
     ("set-option", "-g", "default-terminal", "tmux-256color"),
-    ("set-option", "-ga", "terminal-features", ",*:RGB"),
+    # Truecolor (terminal-features *:RGB) is in ccc's tmux.conf, at a fixed
+    # index: appended here it added one more copy on every start.
     # tmux copy mode: letting go of the mouse copies into a paste buffer
     # and keeps the selection shown (and copy mode on); Ctrl+Shift+C copies
     # it and leaves copy mode; a click clears it. clipboard_bridge takes new

@@ -61,6 +61,9 @@ def test_available_only_inside_tmux(monkeypatch):
     monkeypatch.setenv("TMUX", "/tmp/tmux-1000/ccc,1,0")
     monkeypatch.setenv("TMUX_PANE", "%0")
     assert cli_pane.available()
+    # a tmux of the user's: not ccc's to split, bind keys or set options in
+    monkeypatch.setenv("TMUX", "/tmp/tmux-1000/default,1,0")
+    assert not cli_pane.available()
 
 
 def test_open_splits_next_to_ccc_keeping_the_sidebar(tmux):
@@ -85,8 +88,8 @@ def test_typing_here_only_while_claude_code_is_open():
 
 
 def test_open_titles_the_pane_with_the_conversation(tmux):
-    pane = cli_pane.open(4, "Kompas")
-    assert ("set-option", "-p", "-t", pane, "@ccc-title", "Claude Code · Kompas") in tmux.calls
+    pane = cli_pane.open(4, "Proj")
+    assert ("set-option", "-p", "-t", pane, "@ccc-title", "Claude Code · Proj") in tmux.calls
 
 
 def test_open_switches_the_existing_pane(tmux):
@@ -100,10 +103,11 @@ def test_open_switches_the_existing_pane(tmux):
     assert not any(c[0] in ("respawn-pane", "split-window") for c in tmux.calls)
 
 
-def test_mouse_left_alone_on_a_foreign_tmux(tmux, monkeypatch):
+def test_a_foreign_tmux_is_left_alone(tmux, monkeypatch):
     monkeypatch.setenv("TMUX", "/tmp/tmux-1000/default,123,0")
-    cli_pane.open(4)
-    assert not any(c[0] == "set-option" and ("mouse" in c or "pane-border-status" in c) for c in tmux.calls)
+    cli_pane.style_window()
+    cli_pane.hide_chrome()
+    assert tmux.calls == []  # no option, key, hook or pane of ccc's in the user's server
 
 
 def test_focus_zooms_on_narrow_windows(tmux):
@@ -150,7 +154,7 @@ def test_close_kills_only_the_cli_pane(tmux):
 
 
 def test_bar_opens_across_the_window_and_keys_are_bound(tmux):
-    pane = cli_pane.open(4, "Kompas", "/data/h.db")
+    pane = cli_pane.open(4, "Proj", "/data/h.db")
     split = [c for c in tmux.calls if c[0] == "split-window"]
     assert len(split) == 3  # Claude, the key strip (once), the bar
     bar_split = next(c for c in split if c[-1].endswith("/data/h.db"))
@@ -173,7 +177,7 @@ def test_bar_opens_across_the_window_and_keys_are_bound(tmux):
 
 
 def test_layout_is_restored_when_the_window_resizes(tmux):
-    cli_pane.open(4, "Kompas", "/data/h.db")
+    cli_pane.open(4, "Proj", "/data/h.db")
     bar = cli_pane.find_bar()
     strip = cli_pane.find_strip()
     hook = [c for c in tmux.calls if c[0] == "set-hook"][-1]
@@ -184,7 +188,7 @@ def test_layout_is_restored_when_the_window_resizes(tmux):
 
 
 def test_close_removes_bar_and_keys(tmux):
-    cli_pane.open(4, "Kompas", "/data/h.db")
+    cli_pane.open(4, "Proj", "/data/h.db")
     cli_pane.close()
     # Only the key strip is kept in shape now.
     strip = cli_pane.find_strip()
@@ -193,12 +197,6 @@ def test_close_removes_bar_and_keys(tmux):
     assert cli_pane.find() is None and cli_pane.find_bar() is None
     unbound = {c[2] for c in tmux.calls if c[:2] == ("unbind-key", "-n")}
     assert unbound == {"M-0", *[f"M-{n}" for n in range(1, 10)], "C-p", "M-s", "M-n"}
-
-
-def test_no_keys_bound_on_a_foreign_tmux(tmux, monkeypatch):
-    monkeypatch.setenv("TMUX", "/tmp/tmux-1000/default,123,0")
-    cli_pane.open(4, "Kompas", "/data/h.db")
-    assert not any(c[0] == "bind-key" for c in tmux.calls)
 
 
 def test_bindings_never_take_claude_code_keys():
@@ -224,7 +222,7 @@ def test_title_bars_from_the_start_on_the_ccc_server(tmux):
 
 
 def test_style_window_removes_a_bar_left_without_claude(tmux):
-    cli_pane.open(4, "Kompas", "/data/h.db")
+    cli_pane.open(4, "Proj", "/data/h.db")
     del tmux.panes[cli_pane.find()[0]]  # Claude's pane ended by itself
     cli_pane.style_window()
     assert cli_pane.find_bar() is None
@@ -264,12 +262,6 @@ def test_copy_and_paste_keys_on_the_ccc_server(tmux):
     assert "@ccc-title" in root_copy[7] and "99;6u" in root_copy[7]
 
 
-def test_clipboard_left_alone_on_a_foreign_tmux(tmux, monkeypatch):
-    monkeypatch.setenv("TMUX", "/tmp/tmux-1000/default,123,0")
-    cli_pane.style_window()
-    assert not any("set-clipboard" in c or "C-S-v" in c for c in tmux.calls)
-
-
 def test_ctrl_q_detaches_the_terminal_on_the_ccc_server(tmux):
     cli_pane.style_window()
     assert ("bind-key", "-n", "C-q", "detach-client") in tmux.calls
@@ -299,7 +291,7 @@ def test_changed_shortcuts_move_the_tmux_keys(tmux, tmp_path, monkeypatch):
     monkeypatch.setattr(managed_sessions, "set_detach_key", detach.append)
     db = str(tmp_path / "h.db")
     keymap.save(Storage(db), {**keymap.defaults(), "app.screenshot": "f6"})
-    cli_pane.open(4, "Kompas", db)
+    cli_pane.open(4, "Proj", db)
     bound = {c[2] for c in tmux.calls if c[:2] == ("bind-key", "-n")}
     assert "F6" in bound and "M-s" not in bound
     # attach_cli gets the close-Claude key.
@@ -345,7 +337,7 @@ def test_whole_frame_is_one_colour():
 
 
 def test_strip_and_bar_have_no_title_text(tmux):
-    cli_pane.open(4, "Kompas", db_path="/tmp/ccc.db")
+    cli_pane.open(4, "Proj", db_path="/tmp/ccc.db")
     titles = [c for c in tmux.calls if c[0] == "set-option" and "@ccc-title" in c]
     assert not any("keys" in str(c[-1]) for c in titles)
     strip, bar = cli_pane.find_strip(), cli_pane.find_bar()

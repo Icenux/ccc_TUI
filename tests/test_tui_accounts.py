@@ -100,9 +100,9 @@ def test_conversation_name_has_its_accounts_colour(home):
 
     profiles.add("team", str(home / ".claude-team"))
     profiles.set_color("team", "purple")
-    queue = Queue(id=1, name="Kompas", project_path="/p", session_id="s1", profile="team")
+    queue = Queue(id=1, name="Proj", project_path="/p", session_id="s1", profile="team")
     name = queue_label(queue, unseen=True)
-    span = [s for s in name.spans if name.plain[s.start:s.end] == "Kompas"][0]
+    span = [s for s in name.spans if name.plain[s.start:s.end] == "Proj"][0]
     assert "#af5fff" in str(span.style) and "bold" in str(span.style)
     plain = queue_label(Queue(id=2, name="Jiná", project_path="/p", session_id="s2"), unseen=False)
     assert all("#" not in str(s.style) for s in plain.spans if plain.plain[s.start:s.end] == "Jiná")

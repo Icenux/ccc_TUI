@@ -81,9 +81,13 @@ def embedded() -> bool:
 
 
 def available() -> bool:
-    """True when ccc runs inside tmux, so it can split its window (and
-    isn't showing Claude Code itself, see embedded())."""
-    return not embedded() and bool(os.environ.get("TMUX") and os.environ.get("TMUX_PANE"))
+    """True when ccc runs in its own tmux server, so it can split its window
+    (and isn't showing Claude Code itself, see embedded()). Never in a tmux
+    of the user's (`ccc tui` started by hand in one): that server has the
+    user's configuration and keys, and ccc changes nothing in it — there
+    ccc works as it does without tmux."""
+    return (not embedded() and bool(os.environ.get("TMUX") and os.environ.get("TMUX_PANE"))
+            and _on_ccc_server())
 
 
 def hide_chrome() -> None:

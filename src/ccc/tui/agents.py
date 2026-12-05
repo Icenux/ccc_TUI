@@ -360,7 +360,6 @@ def project_folders(storage, first: str = "") -> list[str]:
 
 class AgentsScreen(SidebarScreen):
     VIEW = "agents"
-    SUB_TITLE = _("Agents")
 
     BINDINGS = [
         keymap.binding("screen.back", "back", _("Back"), show=False),

@@ -26,6 +26,7 @@ from textual.widgets import DataTable, Static
 from ccc import board_layout, board_tmux, keymap
 from ccc.i18n import _
 from ccc.models import QueueStatus
+from ccc.tui.board_tabs import waiting_per_board
 from ccc.tui.board_edit import PRESET_NAMES, PRESET_PICTURES, EditBoardModal, short_path
 from ccc.tui.layout import ConfirmModal, SidebarButton, SidebarScreen, panel, queue_marker, status_text
 from ccc.tui.prompt_presets import ALT_ZERO_CHAR
@@ -72,7 +73,6 @@ class BoardList(DataTable):
 
 class BoardScreen(SidebarScreen):
     VIEW = "board"
-    SUB_TITLE = _("Board")
 
     BINDINGS = [
         keymap.binding("screen.back", "back_to_conversations", _("Back"), show=False),
@@ -306,13 +306,7 @@ class BoardScreen(SidebarScreen):
         except NoMatches:
             return
         current = self.current_board()
-        boarded = self.storage.boarded_queues()
-        from ccc import attention
-
-        waiting_on: dict[int, int] = {}
-        for item in attention.waiting(self.storage):
-            if item.queue_id in boarded:
-                waiting_on[boarded[item.queue_id]] = waiting_on.get(boarded[item.queue_id], 0) + 1
+        waiting_on = waiting_per_board(self.storage)
         boards = self.storage.list_boards()
         board_rows = []
         for board in boards:

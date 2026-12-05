@@ -110,6 +110,13 @@ class TaskEditModal(CccModal):
         self.dismiss(None)
 
 
+def task_preview(item, chars: int = PREVIEW_CHARS) -> str:
+    """A task in one row of a table: the start of its first line (… when there is more), ↻ before one a routine queued."""
+    lines = item.prompt_text.strip().splitlines() or [""]
+    preview = lines[0][:chars] + (" …" if len(lines) > 1 or len(lines[0]) > chars else "")
+    return "↻ " + preview if item.routine_id is not None else preview
+
+
 def delete_task_question(prompt: str) -> str:
     """Asked before a waiting task is deleted (Del): it's one key away from a prompt typed with care."""
     first = prompt.strip().splitlines()[0] if prompt.strip() else ""
@@ -229,11 +236,7 @@ class TasksModal(CccModal):
         items = self.storage.list_pending_items(self.queue_id)
         self._item_ids = [i.id for i in items]
         for n, item in enumerate(items, start=1):
-            lines = item.prompt_text.strip().splitlines() or [""]
-            preview = lines[0][:PREVIEW_CHARS] + (" …" if len(lines) > 1 or len(lines[0]) > PREVIEW_CHARS else "")
-            if item.routine_id is not None:
-                preview = "↻ " + preview  # queued by a routine
-            table.add_row(str(n), format_when(item.not_before, datetime.now()) or "—", Text(preview))
+            table.add_row(str(n), format_when(item.not_before, datetime.now()) or "—", Text(task_preview(item)))
         if not items:
             return
         if select_item_id in self._item_ids:

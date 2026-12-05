@@ -212,15 +212,16 @@ def strip_command(main: str) -> str:
     return shlex.join([sys.executable, "-m", "ccc.tui.footer_strip", main])
 
 
-def _find_flag(option: str) -> str | None:
+def _pane_options(option: str) -> list[tuple[str, str]]:
+    """(pane id, its value of the pane option) for every pane of ccc's window; none when tmux doesn't answer."""
     result = _tmux("list-panes", "-t", _own_pane(), "-F", f"#{{pane_id}} #{{{option}}}")
     if result.returncode != 0:
-        return None
-    for line in result.stdout.splitlines():
-        pane, _sep, flag = line.partition(" ")
-        if flag.strip() == "1":
-            return pane
-    return None
+        return []
+    return [(pane, value.strip()) for pane, _sep, value in (line.partition(" ") for line in result.stdout.splitlines())]
+
+
+def _find_flag(option: str) -> str | None:
+    return next((pane for pane, flag in _pane_options(option) if flag == "1"), None)
 
 
 def find_strip() -> str | None:
@@ -290,14 +291,7 @@ def find_bar() -> str | None:
 
 def find() -> tuple[str, int] | None:
     """(pane id, queue id) of the open Claude Code pane, if any."""
-    result = _tmux("list-panes", "-t", _own_pane(), "-F", f"#{{pane_id}} #{{{PANE_OPTION}}}")
-    if result.returncode != 0:
-        return None
-    for line in result.stdout.splitlines():
-        pane, _sep, queue = line.partition(" ")
-        if queue.strip().isdigit():
-            return pane, int(queue)
-    return None
+    return next(((pane, int(queue)) for pane, queue in _pane_options(PANE_OPTION) if queue.isdigit()), None)
 
 
 def _window_width() -> int:

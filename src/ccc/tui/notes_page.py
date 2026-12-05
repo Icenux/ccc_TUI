@@ -77,7 +77,6 @@ class SearchInput(Input):
 
 class NotesScreen(SidebarScreen):
     VIEW = "notes"
-    SUB_TITLE = _("Notes")
 
     BINDINGS = [
         keymap.binding("screen.back", "back", _("Back"), show=False),

@@ -61,20 +61,9 @@ class SidebarButton:
 
 # (view key, label) in sidebar order; each one's hotkey is keymap's
 # views.<view>.
-VIEWS: list[tuple[str, str]] = [
-    ("dashboard", _("Dashboard")),
-    ("conversations", _("Conversations")),
-    ("archive", _("Archive")),
-    ("sessions", _("Live sessions")),
-    ("analytics", _("Analytics")),
-    ("tasks", _("Tasks & Routines")),
-    ("notes", _("Notes")),
-]
-
-
 @dataclass(frozen=True)
 class NavItem:
-    """One button of the menu: a view (VIEWS), or a window it opens."""
+    """One button of the menu: a view, or a window it opens."""
 
     key: str  # nav-<key>: its id and colour class
     label: str
@@ -95,6 +84,10 @@ NAV: list[NavItem] = [
     NavItem("tasks", _("Tasks & Routines"), "goto('tasks')", "views.tasks", view=True),
     NavItem("notes", _("Notes"), "goto('notes')", "views.notes", view=True),
 ]
+
+
+# The views that open on a topic of the guide (ccc.help.VIEW_TOPICS): Agents has its own.
+VIEWS: list[tuple[str, str]] = [(item.key, item.label) for item in NAV if item.key != "agents"]
 
 
 # The 3D buttons of the menu and the sidebar (#250): (face, light top edge, dark bottom edge),
@@ -529,6 +522,29 @@ class ConfirmModal(CccModal):
         self.dismiss(yes and self.can_confirm)
 
 
+def archive_question(name: str) -> ConfirmModal:
+    """Asked before a conversation is archived (the Dashboard and Conversations ask the same)."""
+    return ConfirmModal(
+        _("Archive conversation"),
+        _("Archive '{name}'? Its Claude Code is stopped and no task of it runs.\n"
+          "Restore it from the Archive (h) with x.").format(name=name))
+
+
+def delete_question(name: str) -> ConfirmModal:
+    return ConfirmModal(
+        _("Delete conversation"),
+        _("Delete '{name}' with its queued tasks and run history from ccc?\n"
+          "Claude Code's own transcript stays, so it can still be resumed later.").format(name=name))
+
+
+def cannot_delete_notice(name: str) -> ConfirmModal:
+    """Instead of the question while Claude works on the conversation (`name`)."""
+    return ConfirmModal(
+        _("Can't delete"),
+        _("Claude is working on '{name}' right now — wait or pause it first (t, p).").format(name=name),
+        can_confirm=False)
+
+
 # Every ccc button (CCContinueApp.CSS — app CSS beats Textual's defaults
 # whatever their specificity): flat, one colour per role — grey, green
 # (Start, Save), red (delete) as in the design (#250) — and the same
@@ -835,15 +851,13 @@ def panel(*children, title: str, id: str | None = None, fill: bool = False) -> V
 
 class SidebarScreen(Screen):
     """Base for all top-level screens. Subclasses set VIEW (which sidebar
-    nav item is highlighted), SUB_TITLE (its name), and
+    nav item is highlighted) and
     override compose_main() and optionally compose_sidebar_section() /
     sidebar_buttons()."""
 
     VIEW: str = ""
 
     DEFAULT_CSS = SHARED_CSS
-
-    SUB_TITLE: str = ""
 
     # The status bar only shows what the menu doesn't: the views and Agents
     # have their key printed on their menu button, the sidebar buttons next to them. A view's own keys
@@ -1180,41 +1194,33 @@ class SidebarScreen(Screen):
         """Review the conversation this screen is about (ccc.reviews)."""
         from ccc.tui.review import ReviewModal
 
+        self._open_for_conversation(ReviewModal)
+
+    def _open_for_conversation(self, window) -> None:
+        """A window about one conversation (Review, Goal, Workflow, Tasks): for the one this screen is about."""
         queue_id = self.selected_queue_id()
         if queue_id is None:
             self.notify(_("Select a conversation first."), severity="warning")
             return
-        self.app.push_screen(ReviewModal(self.storage, queue_id))
+        self.app.push_screen(window(self.storage, queue_id))
 
     def action_goal(self) -> None:
         """A goal loop for the conversation this screen is about (ccc.goals)."""
         from ccc.tui.goal import GoalModal
 
-        queue_id = self.selected_queue_id()
-        if queue_id is None:
-            self.notify(_("Select a conversation first."), severity="warning")
-            return
-        self.app.push_screen(GoalModal(self.storage, queue_id))
+        self._open_for_conversation(GoalModal)
 
     def action_workflow(self) -> None:
         """A multi-agent workflow on the conversation's task (ccc.workflows)."""
         from ccc.tui.workflow import WorkflowModal
 
-        queue_id = self.selected_queue_id()
-        if queue_id is None:
-            self.notify(_("Select a conversation first."), severity="warning")
-            return
-        self.app.push_screen(WorkflowModal(self.storage, queue_id))
+        self._open_for_conversation(WorkflowModal)
 
     def action_tasks(self) -> None:
         """The task queue of the conversation this screen is about (T)."""
         from ccc.tui.tasks import TasksModal
 
-        queue_id = self.selected_queue_id()
-        if queue_id is None:
-            self.notify(_("Select a conversation first."), severity="warning")
-            return
-        self.app.push_screen(TasksModal(self.storage, queue_id))
+        self._open_for_conversation(TasksModal)
 
     def action_agents(self) -> None:
         """The Agents view, for the selected conversation's folder (or this screen's)."""

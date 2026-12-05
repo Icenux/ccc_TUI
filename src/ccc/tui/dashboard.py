@@ -18,8 +18,10 @@ from ccc.storage import Storage
 from ccc.tui import theme
 from ccc.tui.layout import (
     CccModal,
-    ConfirmModal,
     SidebarScreen,
+    archive_question,
+    cannot_delete_notice,
+    delete_question,
     git_status_by_queue,
     panel,
     queue_label,
@@ -157,7 +159,6 @@ def _ago(when: datetime) -> str:
 
 class DashboardScreen(SidebarScreen):
     VIEW = "dashboard"
-    SUB_TITLE = _("Dashboard")
 
     BINDINGS = [
         # Only an overview: a blocked queue is retried in Conversations or
@@ -700,27 +701,14 @@ class DashboardScreen(SidebarScreen):
                 self.storage.set_queue_archived(queue.id, True)
                 self.refresh_table()
 
-        self.app.push_screen(
-            ConfirmModal(
-                _("Archive conversation"),
-                _("Archive '{name}'? Its Claude Code is stopped and no task of it runs.\n"
-                  "Restore it from the Archive (h) with x.").format(name=queue.name),
-            ),
-            answered,
-        )
+        self.app.push_screen(archive_question(queue.name), answered)
 
     def action_delete_conversation(self) -> None:
         queue = self._cursor_queue()
         if queue is None:
             return
         if queue.status == QueueStatus.RUNNING:
-            self.app.push_screen(
-                ConfirmModal(
-                    _("Can't delete"),
-                    _("Claude is working on '{name}' right now — wait or pause it first (t, p).").format(name=queue.name),
-                    can_confirm=False,
-                )
-            )
+            self.app.push_screen(cannot_delete_notice(queue.name))
             return
 
         def answered(yes: bool) -> None:
@@ -728,14 +716,7 @@ class DashboardScreen(SidebarScreen):
                 self.storage.delete_queue(queue.id)
                 self.refresh_table()
 
-        self.app.push_screen(
-            ConfirmModal(
-                _("Delete conversation"),
-                _("Delete '{name}' with its queued tasks and run history from ccc?\n"
-                  "Claude Code's own transcript stays, so it can still be resumed later.").format(name=queue.name),
-            ),
-            answered,
-        )
+        self.app.push_screen(delete_question(queue.name), answered)
 
     async def action_quit(self) -> None:
         await self.app.action_quit()

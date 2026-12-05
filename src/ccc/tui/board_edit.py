@@ -12,7 +12,7 @@ from textual.containers import Container, Horizontal, Vertical
 from textual.widgets import Button, Input, OptionList, Static
 from textual.widgets.option_list import Option
 
-from ccc import board_layout, groups, keymap, managed_sessions
+from ccc import board_layout, folder_browse as fb, groups, keymap, managed_sessions
 from ccc.i18n import _
 from ccc.tui.layout import MODAL_CSS, CccModal, ConfirmModal, queue_marker
 
@@ -43,8 +43,7 @@ def home() -> str:
 def short_path(path: str, width: int = 0) -> str:
     """The folder with ~ for home; with `width`, cut from the left (the last
     folders matter) to fit."""
-    path = os.path.expanduser(path or "~")
-    path = "~" + path[len(home()):] if path == home() or path.startswith(home() + os.sep) else path
+    path = fb.short(os.path.expanduser(path or "~"), home())
     if width and len(path) > width:
         path = "…" + path[-(width - 1):]
     return path

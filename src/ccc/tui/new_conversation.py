@@ -10,7 +10,7 @@ from textual.widgets import Button, Checkbox, DirectoryTree, Input, OptionList, 
 from textual.widgets.option_list import Option
 
 from ccc import agents, folder_browse as fb, keymap, mcp_servers, plugins, profiles
-from ccc.i18n import _
+from ccc.i18n import N_, _
 from ccc.launch_options import (
     AGENT_PREFIX, AGENT_SELECT, FORK, GROUP_COLORS, GROUPS, MCP_PREFIX, MCP_SELECT, PLUGIN_PREFIX, PLUGINS_SELECT, SESSION_CONTINUE,
     SESSION_FROM_PR, SESSION_NEW, SESSION_RESUME, is_agent, is_mcp_server, is_plugin, session_mode, toggle,
@@ -112,6 +112,28 @@ def _read_folder_facts(path: str) -> _FolderFacts:
         plugins_on=tuple(plugins.enabled_by_default()),
         git=_is_git_repo(path),
     )
+
+
+@dataclass(frozen=True)
+class _PickList:
+    """One of the lists under an "only selected …" option — the MCP servers,
+    the plugins, the agents: a checkbox per entry found for the folder, plus
+    the ticked ones that are gone (marked)."""
+
+    box: str  # the list's container
+    mode: str  # the option that shows it
+    prefix: str  # of its entries in the selection
+    attr: str  # the checkbox attribute that carries the entry's name
+    widget: str  # the checkboxes are "<widget>-<generation>-<n>"
+    missing: str  # the label of a ticked entry that isn't there
+
+
+_PICK_LISTS = {
+    "agents": _PickList("agent-list", AGENT_SELECT, AGENT_PREFIX, "agent_name", "agent", N_("{name} (not found here)")),
+    "plugins": _PickList("plugin-list", PLUGINS_SELECT, PLUGIN_PREFIX, "plugin_id", "plugin",
+                         N_("{name} (not installed)")),
+    "mcp": _PickList("mcp-servers", MCP_SELECT, MCP_PREFIX, "mcp_name", "mcp-srv", N_("{name} (not found here)")),
+}
 
 
 class PresetNameModal(CccModal):
@@ -243,10 +265,6 @@ class ProjectSearchModal(CccModal):
     def action_cancel(self) -> None:
         self._stop.set()
         self.dismiss(None)
-
-
-# The option groups' colours (#337, the design): by the option's group.
-GROUP_COLOURS = GROUP_COLORS
 
 
 class NewConversationModal(CccModal):
@@ -520,12 +538,9 @@ class NewConversationModal(CccModal):
         self._facts_seq = 0
         self._sessions_for: str | None = None
         self._session_ids: list[str] = []
-        self._mcp_shown: list[str] | None = None  # server names currently listed
-        self._mcp_generation = 0  # keeps widget ids unique across rebuilds
-        self._plugins_shown: list[str] | None = None  # plugin ids currently listed
-        self._plugin_generation = 0
-        self._agents_shown: list[str] | None = None  # agent names currently listed
-        self._agent_generation = 0
+        # Per list of _PICK_LISTS: the names currently listed, and a counter that keeps widget ids unique across rebuilds.
+        self._picks_shown: dict[str, list[str]] = {}
+        self._picks_generation: dict[str, int] = {}
         self._suggest_seq = 0
         self._starting = False  # the conversation is being created (in a worker)
         self._start_waits = False  # Start was pressed before the folder was read
@@ -635,9 +650,9 @@ class NewConversationModal(CccModal):
                 self._label_row(_("Claude Code options"), _("space toggles · nothing = default")),
                 Vertical(
                     Horizontal(
-                        Vertical(*self._group_widgets(by_key["permissions"], GROUP_COLOURS["permissions"]), classes="nc-column"),
-                        Vertical(*self._group_widgets(by_key["model"], GROUP_COLOURS["model"]), classes="nc-column"),
-                        Vertical(*self._group_widgets(by_key["effort"], GROUP_COLOURS["effort"]), classes="nc-column"),
+                        Vertical(*self._group_widgets(by_key["permissions"], GROUP_COLORS["permissions"]), classes="nc-column"),
+                        Vertical(*self._group_widgets(by_key["model"], GROUP_COLORS["model"]), classes="nc-column"),
+                        Vertical(*self._group_widgets(by_key["effort"], GROUP_COLORS["effort"]), classes="nc-column"),
                         classes="nc-columns"),
                     Horizontal(
                         Vertical(Static(_("Limit"), classes="group-title"),
@@ -831,101 +846,64 @@ class NewConversationModal(CccModal):
     def _chosen_mcp(self) -> list[str]:
         return sorted(k.removeprefix(MCP_PREFIX) for k in self.selection if is_mcp_server(k))
 
-    def _refresh_mcp(self) -> None:
-        """List the MCP servers configured for the chosen directory (plus
-        ticked ones that are gone) under "Only selected MCP servers"."""
-        box = self.query_one("#mcp-servers", Vertical)
-        box.display = MCP_SELECT in self.selection
-        found = self._facts.mcp
-        names = sorted(set(found) | set(self._chosen_mcp()))
-        if names != self._mcp_shown and not self._facts_pending:
-            self._mcp_shown = names
-            self._mcp_generation += 1
-            box.remove_children()
-            for i, name in enumerate(names):
-                label = name if name in found else _("{name} (not found here)").format(name=name)
-                checkbox = Checkbox(Content(label), id=f"mcp-srv-{self._mcp_generation}-{i}")
-                checkbox.mcp_name = name
-                box.mount(checkbox)
-        for checkbox in box.query(Checkbox):
-            wanted = f"{MCP_PREFIX}{checkbox.mcp_name}" in self.selection
-            if checkbox.value != wanted:
-                checkbox.value = wanted
-
     def _chosen_plugins(self) -> list[str]:
         return sorted(k.removeprefix(PLUGIN_PREFIX) for k in self.selection if is_plugin(k))
-
-    def _refresh_plugins(self) -> None:
-        """List the installed plugins (plus ticked ones that are gone) under
-        "Only selected plugins"."""
-        box = self.query_one("#plugin-list", Vertical)
-        box.display = PLUGINS_SELECT in self.selection
-        found = self._facts.plugins
-        ids = sorted(set(found) | set(self._chosen_plugins()))
-        if ids != self._plugins_shown and not self._facts_pending:
-            self._plugins_shown = ids
-            self._plugin_generation += 1
-            box.remove_children()
-            for i, pid in enumerate(ids):
-                label = pid if pid in found else _("{name} (not installed)").format(name=pid)
-                checkbox = Checkbox(Content(label), id=f"plugin-{self._plugin_generation}-{i}")
-                checkbox.plugin_id = pid
-                box.mount(checkbox)
-        for checkbox in box.query(Checkbox):
-            wanted = f"{PLUGIN_PREFIX}{checkbox.plugin_id}" in self.selection
-            if checkbox.value != wanted:
-                checkbox.value = wanted
 
     def _chosen_agents(self) -> list[str]:
         return sorted(k.removeprefix(AGENT_PREFIX) for k in self.selection if is_agent(k))
 
-    def _refresh_agents(self) -> None:
-        """List the agents Claude Code finds for the chosen directory (the
-        project's and the user's) under "Whole conversation as one agent"; a
-        ticked one that is gone stays, marked."""
-        box = self.query_one("#agent-list", Vertical)
-        box.display = AGENT_SELECT in self.selection
-        found = self._facts.agents
-        names = sorted(set(found) | set(self._chosen_agents()))
-        if names != self._agents_shown and not self._facts_pending:
-            self._agents_shown = names
-            self._agent_generation += 1
+    def _refresh_picks(self, kind: str, found, chosen: list[str], note=None) -> None:
+        """Bring one list of _PICK_LISTS up to date: `found` for the folder plus
+        the `chosen` ones that are gone; note(names): a line under them."""
+        pick = _PICK_LISTS[kind]
+        box = self.query_one(f"#{pick.box}", Vertical)
+        box.display = pick.mode in self.selection
+        names = sorted(set(found) | set(chosen))
+        # Not while the folder is being read: what is listed stays until its answer comes.
+        if names != self._picks_shown.get(kind) and not self._facts_pending:
+            self._picks_shown[kind] = names
+            generation = self._picks_generation[kind] = self._picks_generation.get(kind, 0) + 1
             box.remove_children()
             for i, name in enumerate(names):
-                label = name if name in found else _("{name} (not found here)").format(name=name)
-                checkbox = Checkbox(Content(label), id=f"agent-{self._agent_generation}-{i}")
-                checkbox.agent_name = name
+                label = name if name in found else _(pick.missing).format(name=name)
+                checkbox = Checkbox(Content(label), id=f"{pick.widget}-{generation}-{i}")
+                setattr(checkbox, pick.attr, name)
                 box.mount(checkbox)
-            box.mount(Static(_("Its prompt replaces Claude Code's own instructions.") if names else
-                             _("No agents here. Press A for Agents; they are files in .claude/agents."),
-                             classes="hint"))
+            if note is not None:
+                box.mount(Static(note(names), classes="hint"))
         for checkbox in box.query(Checkbox):
-            wanted = f"{AGENT_PREFIX}{checkbox.agent_name}" in self.selection
+            wanted = f"{pick.prefix}{getattr(checkbox, pick.attr)}" in self.selection
             if checkbox.value != wanted:
                 checkbox.value = wanted
 
+    def _refresh_mcp(self) -> None:
+        """The MCP servers configured for the chosen directory, under "Only selected MCP servers"."""
+        self._refresh_picks("mcp", self._facts.mcp, self._chosen_mcp())
+
+    def _refresh_plugins(self) -> None:
+        """The installed plugins, under "Only selected plugins"."""
+        self._refresh_picks("plugins", self._facts.plugins, self._chosen_plugins())
+
+    def _refresh_agents(self) -> None:
+        """The agents Claude Code finds for the chosen directory (the project's
+        and the user's), under "Whole conversation as one agent"."""
+        self._refresh_picks(
+            "agents", self._facts.agents, self._chosen_agents(),
+            lambda names: (_("Its prompt replaces Claude Code's own instructions.") if names else
+                           _("No agents here. Press A for Agents; they are files in .claude/agents.")))
+
     def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
-        agent = getattr(event.checkbox, "agent_name", None)
-        if agent is not None:
-            key = f"{AGENT_PREFIX}{agent}"
+        for kind, pick in _PICK_LISTS.items():
+            name = getattr(event.checkbox, pick.attr, None)
+            if name is None:
+                continue
+            # An entry of a list: ticking one turns its option on with it.
+            key = f"{pick.prefix}{name}"
             if event.value != (key in self.selection):
                 self.selection = toggle(self.selection, key, event.value)
-                self.query_one(f"#opt-{AGENT_SELECT}", Checkbox).value = AGENT_SELECT in self.selection
-                self._refresh_agents()
-            return
-        pid = getattr(event.checkbox, "plugin_id", None)
-        if pid is not None:
-            key = f"{PLUGIN_PREFIX}{pid}"
-            if event.value != (key in self.selection):
-                self.selection = toggle(self.selection, key, event.value)
-                self.query_one(f"#opt-{PLUGINS_SELECT}", Checkbox).value = PLUGINS_SELECT in self.selection
-            return
-        name = getattr(event.checkbox, "mcp_name", None)
-        if name is not None:
-            key = f"{MCP_PREFIX}{name}"
-            if event.value != (key in self.selection):
-                self.selection = toggle(self.selection, key, event.value)
-                self.query_one(f"#opt-{MCP_SELECT}", Checkbox).value = MCP_SELECT in self.selection
+                self.query_one(f"#opt-{pick.mode}", Checkbox).value = pick.mode in self.selection
+                if kind == "agents":
+                    self._refresh_agents()  # one agent at a time: the others untick
             return
         if not event.checkbox.id.startswith("opt-"):
             return  # e.g. auto-continue: independent of the flag catalogue

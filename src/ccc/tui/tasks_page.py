@@ -22,6 +22,7 @@ from ccc.schedule import format_when
 from ccc.storage import ArchivedConversationError, Storage
 from ccc.tui import theme
 from ccc.tui.layout import ConfirmModal, SidebarScreen
+from ccc.tui.tasks import task_preview
 
 PREVIEW_CHARS = 80
 REFRESH_SECONDS = 2.0
@@ -29,7 +30,6 @@ REFRESH_SECONDS = 2.0
 
 class TasksRoutinesScreen(SidebarScreen):
     VIEW = "tasks"
-    SUB_TITLE = _("Tasks & Routines")
 
     BINDINGS = [
         keymap.binding("screen.back", "back", _("Back"), show=False),
@@ -155,10 +155,7 @@ class TasksRoutinesScreen(SidebarScreen):
         self._items = self.storage.list_open_items()
         for item in self._items:
             queue = queues.get(item.queue_id)
-            lines = item.prompt_text.strip().splitlines() or [""]
-            preview = lines[0][:PREVIEW_CHARS] + (" …" if len(lines) > 1 or len(lines[0]) > PREVIEW_CHARS else "")
-            if item.routine_id is not None:
-                preview = "↻ " + preview  # queued by a routine
+            preview = task_preview(item, PREVIEW_CHARS)
             if item.status == ItemStatus.RUNNING:
                 state = Text(_("RUNNING"), style="bold " + theme.ACCENT)
             elif queue is not None and queue.paused:

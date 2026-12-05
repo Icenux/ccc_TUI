@@ -96,7 +96,6 @@ class QueueDetailScreen(SidebarScreen):
 
     VIEW = "dashboard"
     IS_DETAIL = True
-    SUB_TITLE = _("Queue detail")
 
     BINDINGS = [
         keymap.binding("screen.back", "back", _("Back")),

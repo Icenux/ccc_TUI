@@ -42,6 +42,9 @@ from ccc.tui.layout import (
     ERROR_STYLE,
     WORKING_FRAMES,
     WORKING_STYLE,
+    archive_question,
+    cannot_delete_notice,
+    delete_question,
     git_status_by_queue,
     name_style,
     working_frame,
@@ -108,6 +111,12 @@ class _View:
         self.key: tuple | None = None
         self.filler = None  # the worker mounting the older events
 
+    def outdated(self, events: list) -> bool:
+        """New events can't just be appended: it shows only the "No
+        conversation yet" line, or the transcript started again (fewer
+        events than drawn). It is mounted anew then."""
+        return self.queued is None or self.key[1] > len(events)
+
 
 class ConversationList(DataTable):
     """The sidebar list. One click on a group's heading folds / unfolds it
@@ -145,7 +154,6 @@ _LAST_OPEN: "weakref.WeakKeyDictionary[Storage, dict[bool, int]]" = weakref.Weak
 
 class ConversationsScreen(SidebarScreen):
     VIEW = "conversations"
-    SUB_TITLE = _("Conversations")
     # Which conversations the list shows: the active ones here, the
     # archived ones in the Archive view (tui.archive).
     ARCHIVED = False
@@ -981,7 +989,7 @@ class ConversationsScreen(SidebarScreen):
         self.query_one("#conversation-status", Static).update(self._status_for(queue, pending))
 
         view = self._views.pop(queue_id, None)
-        if view is not None and (view.queued is None or view.key[1] > len(events)):
+        if view is not None and view.outdated(events):
             await self._drop(view)  # was empty (or the cache restarted)
             view = None
         # display, not a class: a class change restyles every widget inside
@@ -1255,7 +1263,7 @@ class ConversationsScreen(SidebarScreen):
         key = self._view_key(queue_id, events, pending)
         if key == view.key:
             return
-        if view.queued is None or view.key[1] > len(events):
+        if view.outdated(events):
             await self._render_transcript(queue_id)  # was empty: now it has a transcript
             return
         await self._append_new_events(view, events[view.key[1]:], pending)
@@ -1389,14 +1397,7 @@ class ConversationsScreen(SidebarScreen):
         if queue.archived:  # restoring needs no question
             self._toggle_archived(queue.id)
             return
-        self.app.push_screen(
-            ConfirmModal(
-                _("Archive conversation"),
-                _("Archive '{name}'? Its Claude Code is stopped and no task of it runs.\n"
-                  "Restore it from the Archive (h) with x.").format(name=queue.name),
-            ),
-            lambda yes: self._toggle_archived(queue.id) if yes else None,
-        )
+        self.app.push_screen(archive_question(queue.name), lambda yes: self._toggle_archived(queue.id) if yes else None)
 
     def _toggle_archived(self, queue_id: int) -> None:
         queue = self.storage.find_queue(queue_id)
@@ -1423,11 +1424,7 @@ class ConversationsScreen(SidebarScreen):
         title = self._group_titles.get(key, key)
         running = [q.name for q in map(self.storage.get_queue, ids) if q.status == QueueStatus.RUNNING]
         if running:
-            self.app.push_screen(ConfirmModal(
-                _("Can't delete"),
-                _("Claude is working on '{name}' right now — wait or pause it first (t, p).").format(name=running[0]),
-                can_confirm=False,
-            ))
+            self.app.push_screen(cannot_delete_notice(running[0]))
             return
 
         def answered(yes: bool) -> None:
@@ -1461,13 +1458,7 @@ class ConversationsScreen(SidebarScreen):
             return
         queue = self.storage.get_queue(self._current_queue_id)
         if queue.status == QueueStatus.RUNNING:
-            self.app.push_screen(
-                ConfirmModal(
-                    _("Can't delete"),
-                    _("Claude is working on '{name}' right now — wait or pause it first (t, p).").format(name=queue.name),
-                    can_confirm=False,
-                )
-            )
+            self.app.push_screen(cannot_delete_notice(queue.name))
             return
 
         def answered(yes: bool) -> None:
@@ -1478,14 +1469,7 @@ class ConversationsScreen(SidebarScreen):
             self._select_neighbour()
             self.run_worker(self._after_delete(queue.id), exclusive=True, group="refresh")
 
-        self.app.push_screen(
-            ConfirmModal(
-                _("Delete conversation"),
-                _("Delete '{name}' with its queued tasks and run history from ccc?\n"
-                  "Claude Code's own transcript stays, so it can still be resumed later.").format(name=queue.name),
-            ),
-            answered,
-        )
+        self.app.push_screen(delete_question(queue.name), answered)
 
     def _select_neighbour(self) -> None:
         """Pick the next (else previous) visible conversation after the

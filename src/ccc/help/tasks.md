@@ -19,7 +19,7 @@ removes, `Ctrl+↑` / `Ctrl+↓` reorders — in the table that has the cursor.
 |---|---|
 | `a` | add a task |
 | `e` / `Enter` | edit the selected task |
-| `Delete` | remove it (it stays in the history as skipped) |
+| `Delete` | remove it, after asking (it stays in the history as skipped) |
 | `Ctrl+↑` / `Ctrl+↓` | move it up / down |
 | `p` | pause / resume the whole queue (a task already running finishes) |
 | `o` | turn [auto-continue](limits.md) on / off |

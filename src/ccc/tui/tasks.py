@@ -16,7 +16,7 @@ from ccc.limits import next_reset
 from ccc.models import ItemStatus, QueueItem
 from ccc.schedule import format_when, parse_when
 from ccc.storage import ArchivedConversationError, Storage
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS
 from ccc.tui.mentions import MentionArea
 
 PREVIEW_CHARS = 100
@@ -108,6 +108,13 @@ class TaskEditModal(CccModal):
         if self.query_one("#task-text", MentionArea).close_mentions():
             return
         self.dismiss(None)
+
+
+def delete_task_question(prompt: str) -> str:
+    """Asked before a waiting task is deleted (Del): it's one key away from a prompt typed with care."""
+    first = prompt.strip().splitlines()[0] if prompt.strip() else ""
+    return _("Delete this task? It won't be sent to Claude.") + "\n\n" + (
+        first if len(first) <= 120 else first[:119] + "…")
 
 
 class TasksModal(CccModal):
@@ -281,9 +288,17 @@ class TasksModal(CccModal):
         item_id = self._selected_item_id()
         # Only one that still waits: a task the daemon started meanwhile
         # must not be marked skipped under its running Claude.
-        if item_id is not None and self._pending_item(item_id) is not None:
-            self.storage.skip_item(item_id)
+        item = self._pending_item(item_id) if item_id is not None else None
+        if item is None:
+            return
+
+        def answered(yes: bool | None) -> None:
+            # Asked again: the daemon may have started it while the question was open.
+            if yes and self._pending_item(item_id) is not None:
+                self.storage.skip_item(item_id)
             self._refresh()
+
+        self.app.push_screen(ConfirmModal(_("Delete task"), delete_task_question(item.prompt_text)), answered)
 
     def action_move(self, delta: int) -> None:
         item_id = self._selected_item_id()

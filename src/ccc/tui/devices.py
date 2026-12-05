@@ -357,10 +357,18 @@ class DevicesPanel(Vertical):
         if not table.row_count:
             return
         device_id = int(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value)
-        self.storage.revoke_device(device_id, REVOKED_BY_COMPUTER)
-        self.refresh_list()
-        if table.row_count:
-            self._info(Text(_("Signed out."), style="green"))
+        name = next((d.name for d in self.storage.list_devices() if d.id == device_id), "")
+
+        def answered(yes: bool | None) -> None:
+            if not yes:
+                return
+            self.storage.revoke_device(device_id, REVOKED_BY_COMPUTER)
+            self.refresh_list()
+            if table.row_count:
+                self._info(Text(_("Signed out."), style="green"))
+
+        self.app.push_screen(ConfirmModal(
+            _("Sign out"), _("Sign out “{name}”? The phone has to be paired again.").format(name=name)), answered)
 
     def _revoke_all(self) -> None:
         """Every device signed out at once (`ccc api token --new` without a new token: pair again)."""

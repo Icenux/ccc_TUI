@@ -3,7 +3,9 @@
 `Ctrl+P` opens Settings — everything you can change, in one window.
 Change what you need, then `Ctrl+S` (*Save*). `Esc` (*Cancel*) throws the
 changes away. Buttons like *Send test message*, *Turn off* or *Back up
-now* act right away.
+now* act right away; the ones that throw something away for good (*Turn
+off* with its token or webhook, deleting a preset, a preset prompt or a
+workflow template, signing a device out, *Forget*) ask first.
 
 The tabs **Accounts**, **Presets** and **Connection and updates** save each
 change **at once** — they have just *Close* and say so at the bottom

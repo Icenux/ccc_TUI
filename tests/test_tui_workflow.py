@@ -91,4 +91,7 @@ async def test_workflow_templates_exported_imported_and_deleted_in_settings(tmp_
         assert not panel.query_one("#workflow-templates-delete", Button).disabled
         panel._delete()
         await pilot.pause()
+        assert isinstance(app.screen, ConfirmModal) and "mine" in workflows.templates(app.storage)  # it asks first
+        await pilot.press("y")
+        await pilot.pause()
         assert "mine" not in workflows.templates(app.storage)

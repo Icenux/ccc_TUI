@@ -7,6 +7,7 @@ from ccc import routines
 from ccc.models import ItemStatus
 from ccc.storage import Storage
 from ccc.tui.app import CCContinueApp
+from ccc.tui.layout import ConfirmModal
 from ccc.tui.tasks import TaskEditModal, TasksModal
 from ccc.tui.tasks_page import TasksRoutinesScreen
 
@@ -62,6 +63,10 @@ async def test_add_edit_delete_a_task(tmp_path):
         await pilot.pause()
         assert [i.prompt_text for i in storage.list_pending_items(blog.id)] == ["publish", "second"]
         await pilot.press("delete")
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmModal)  # a task's text can't be brought back: it asks first
+        assert [i.prompt_text for i in storage.list_pending_items(blog.id)] == ["publish", "second"]
+        await pilot.press("y")
         await pilot.pause()
         assert [i.prompt_text for i in storage.list_pending_items(blog.id)] == ["publish"]  # the cursor was on the new one
 

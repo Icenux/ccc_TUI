@@ -10,6 +10,7 @@ from ccc.storage import Storage
 from ccc.tui.archive import ArchiveScreen
 from ccc.tui.conversations import ConversationsScreen
 from ccc.tui.groups import GroupModal
+from ccc.tui.layout import ConfirmModal
 
 REAL_MODE = groups.mode
 
@@ -244,6 +245,9 @@ async def test_m_puts_a_conversation_into_a_new_group_and_renames_and_deletes_it
         await pilot.press("m")
         await pilot.pause()
         await pilot.click("#group-delete")
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmModal) and storage.conversation_groups() != {}  # it asks first
+        await pilot.press("y")
         await pilot.pause()
         assert storage.conversation_groups() == {}
         assert _rows(app)[0] == "▾ docs (1)"

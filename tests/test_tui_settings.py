@@ -455,6 +455,10 @@ async def test_devices_are_listed_in_the_tab_with_pairing_above_them(tmp_path, m
         assert app.storage.get_setting(pairing.CODE_KEY) is None  # closed without pairing: the code is no good any more
         settings.query_one("#devices-revoke", Button).press()
         await pilot.pause()
+        assert "Pixel" in str(app.screen.query_one("#confirm-text").render())  # it asks first, naming the device
+        assert len(app.storage.list_devices()) == 2
+        await pilot.press("y")
+        await pilot.pause()
         assert [d.name for d in app.storage.list_devices()] == ["Tablet"]
         assert phone.id not in [d.id for d in app.storage.list_devices()]
         assert table.row_count == 1
@@ -682,6 +686,9 @@ async def test_a_poll_read_before_a_sign_out_does_not_bring_the_device_back(tmp_
         panel = settings.query_one(DevicesPanel)
         stale = (panel._history, panel._shown, app.storage.list_devices())  # what a poll thread read
         panel._revoke()
+        await pilot.pause()
+        await pilot.press("y")  # the question before a sign-out
+        await pilot.pause()
         panel._polled(*stale)  # …and delivers after the sign-out
         assert panel.query_one("#devices-table", DataTable).row_count == 0
 
@@ -778,3 +785,43 @@ async def test_relative_export_or_archive_folder_is_not_saved(tmp_path):
         await pilot.pause()
         assert app.screen is modal
         assert not app.storage.get_setting(FOLDER_KEY)
+
+
+@pytest.mark.asyncio
+async def test_buttons_that_throw_something_away_ask_first(tmp_path):
+    from textual.widgets import Button, Select, TabbedContent
+
+    from ccc.notify import TELEGRAM_TOKEN_KEY
+    from ccc.presets import LaunchChoice, list_presets, save_preset
+    from ccc.prompt_presets import PromptPreset, load_prompt_presets, save_prompt_presets
+    from ccc.tui.layout import ConfirmModal
+
+    app = _app(tmp_path)
+    app.storage.set_setting(TELEGRAM_TOKEN_KEY, "123:abc")
+    save_preset(app.storage, "deep", LaunchChoice(frozenset(), True, False))
+    save_prompt_presets(app.storage, [PromptPreset("Go on", "Continue.", True)])
+    async with app.run_test(size=(140, 50)) as pilot:
+        await pilot.pause()
+        await pilot.press("ctrl+p")
+        await pilot.pause()
+        settings = app.screen
+        settings.query_one("#settings-tabs", TabbedContent).active = "settings-tab-presets"  # its table gets its rows
+        await pilot.pause()
+        await pilot.pause()
+        settings.query_one("#settings-preset", Select).value = "deep"
+        kept = (lambda: app.storage.get_setting(TELEGRAM_TOKEN_KEY) == "123:abc",
+                lambda: "deep" in list_presets(app.storage),
+                lambda: len(load_prompt_presets(app.storage)) == 1)
+        for button, still_there in zip(
+                ("settings-telegram-off", "settings-preset-delete", "settings-prompt-delete"), kept, strict=True):
+            settings.on_button_pressed(Button.Pressed(settings.query_one(f"#{button}", Button)))
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmModal), button
+            await pilot.press("n")
+            await pilot.pause()
+            assert app.screen is settings and still_there(), button
+            settings.on_button_pressed(Button.Pressed(settings.query_one(f"#{button}", Button)))
+            await pilot.pause()
+            await pilot.press("y")
+            await pilot.pause()
+            assert not still_there(), button

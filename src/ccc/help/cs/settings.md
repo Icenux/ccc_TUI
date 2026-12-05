@@ -3,7 +3,10 @@
 `Ctrl+P` otevře Nastavení — všechno, co se dá změnit, v jednom okně.
 Změň, co potřebuješ, a stiskni `Ctrl+S` (*Uložit*). `Esc` (*Zrušit*)
 změny zahodí. Tlačítka jako *Poslat testovací zprávu*, *Vypnout* nebo
-*Zálohovat hned* fungují okamžitě.
+*Zálohovat hned* fungují okamžitě; ta, která něco nevratně zahodí
+(*Vypnout* s tokenem nebo webhookem, smazání předvolby, přednastaveného
+promptu nebo šablony workflow, odhlášení zařízení, *Zapomenout*), se
+nejdřív zeptají.
 
 Záložky **Účty**, **Předvolby** a **Připojení a aktualizace** ukládají
 každou změnu **hned** — mají jen *Zavřít* a dole to píšou (*Změny na této

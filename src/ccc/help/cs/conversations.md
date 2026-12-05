@@ -37,7 +37,7 @@ ukazují i nadřazenou složku (`work/app`, `home/app`).
 | `Enter` nebo klik na nadpis | sbalí / rozbalí skupinu — sbalená pořád sčítá, co její konverzace dělají |
 | `Ctrl+↓` / `Ctrl+↑` | skok na další / předchozí nadpis (dokola) |
 | `m` na konverzaci | dá ji do **tvé vlastní skupiny** — vybereš ze seznamu nebo napíšeš nový název; *žádná vlastní* ji vrátí pod projekt |
-| `m` na nadpisu vlastní skupiny | přejmenuje ji (na název existující skupiny: sloučí se), nebo ji smaže — žádná konverzace se nesmaže, vrátí se pod své projekty |
+| `m` na nadpisu vlastní skupiny | přejmenuje ji (na název existující skupiny: sloučí se), nebo ji po dotazu smaže — žádná konverzace se nesmaže, vrátí se pod své projekty |
 
 Vlastní skupiny jsou nahoře, pod nimi projekty, obojí podle názvu.
 Sbalené nadpisy zůstanou sbalené (i po restartu ccc); otevřeš-li

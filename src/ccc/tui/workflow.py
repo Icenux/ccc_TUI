@@ -393,12 +393,23 @@ class WorkflowTemplatesPanel(Vertical):
                          "Save it?")])), answered)
 
     def _delete(self) -> None:
+        from ccc.tui.layout import ConfirmModal
+
         name = self._selected()
         if not name or name in workflows.BUILT_IN:
             return
-        self.storage.delete_workflow_template(name)
-        self.refresh_templates()
-        self._info(Text(_("Template “{name}” deleted.").format(name=name), style="green"))
+
+        def answered(yes: bool | None) -> None:
+            if not yes:
+                return
+            self.storage.delete_workflow_template(name)
+            self.refresh_templates()
+            self._info(Text(_("Template “{name}” deleted.").format(name=name), style="green"))
+
+        self.app.push_screen(ConfirmModal(
+            _("Delete template"),
+            _("Delete your workflow template “{name}”? Without an exported file it can't be brought "
+              "back.").format(name=name)), answered)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         handler = {"workflow-templates-export": self._export, "workflow-templates-import": self._import,

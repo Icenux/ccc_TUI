@@ -356,11 +356,20 @@ class TasksRoutinesScreen(SidebarScreen):
             self.app.push_screen(ConfirmModal(_("Delete routine"), _("Delete the routine “{name}”? Tasks it already "
                                                                       "queued stay.").format(name=r.name)), answered)
             return
+        from ccc.tui.tasks import delete_task_question
+
         item = self._waiting_task_at_cursor()
         if item is None:
             return
-        self.storage.skip_item(item.id)
-        self._refresh_tasks()
+
+        def deleted(yes: bool | None) -> None:
+            # Asked again: the daemon may have started it while the question was open.
+            current = self.storage.get_item(item.id) if yes else None
+            if current is not None and current.status == ItemStatus.PENDING:
+                self.storage.skip_item(item.id)
+            self._refresh_tasks()
+
+        self.app.push_screen(ConfirmModal(_("Delete task"), delete_task_question(item.prompt_text)), deleted)
 
     def action_move(self, delta: int) -> None:
         item = self._task_at_cursor()

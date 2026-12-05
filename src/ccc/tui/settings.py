@@ -33,7 +33,7 @@ from ccc.presets import delete_preset, list_presets
 from ccc.prompt_presets import MAX_PRESETS, load_prompt_presets, save_prompt_presets
 from ccc.tui.accounts import AccountsPanel
 from ccc.tui.devices import ApiAccessPanel, DevicesPanel
-from ccc.tui.layout import CccModal, MODAL_CSS
+from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS
 from ccc.tui.prompt_presets import PromptPresetModal, mode_label, preset_key
 from ccc.tui.workflow import WorkflowTemplatesPanel
 
@@ -476,24 +476,48 @@ class SettingsModal(CccModal):
             "settings-cancel": self.action_cancel,
             "settings-close": self.action_cancel,
             "settings-telegram-test": self._send_test,
-            "settings-telegram-off": self._telegram_off,
+            "settings-telegram-off": lambda: self._ask(
+                _("Turn off Telegram"),
+                _("Turn off Telegram notifications? The bot token and the chat id kept here are thrown away."),
+                self._telegram_off),
             "settings-discord-test": self._send_discord_test,
-            "settings-discord-off": self._discord_off,
+            "settings-discord-off": lambda: self._ask(
+                _("Turn off Discord"),
+                _("Turn off Discord notifications? The webhook URL kept here is thrown away."), self._discord_off),
             "settings-telegram-categories": lambda: self._choose_messages("telegram"),
             "settings-discord-categories": lambda: self._choose_messages("discord"),
-            "settings-preset-delete": self._delete_preset,
+            "settings-preset-delete": self._ask_delete_preset,
             "settings-backup": self._backup,
             "settings-keys": self._edit_keys,
             "devices-pair": self._pair_device,
             "settings-archive-now": self._archive_now,
             "settings-prompt-add": self._add_prompt_preset,
             "settings-prompt-edit": self._edit_prompt_preset,
-            "settings-prompt-delete": self._delete_prompt_preset,
+            "settings-prompt-delete": self._ask_delete_prompt_preset,
             "settings-prompt-up": lambda: self._move_prompt_preset(-1),
             "settings-prompt-down": lambda: self._move_prompt_preset(1),
         }.get(event.button.id or "")
         if handler:
             handler()
+
+    def _ask(self, title: str, question: str, action) -> None:
+        """A button that throws something away for good (they apply at once, without Save): after a yes."""
+        self.app.push_screen(ConfirmModal(title, question), lambda yes: action() if yes else None)
+
+    def _ask_delete_preset(self) -> None:
+        select = self.query_one("#settings-preset", Select)
+        if not isinstance(select.value, str):
+            self._delete_preset()  # nothing chosen: it says so
+            return
+        self._ask(_("Delete preset"),
+                  _("Delete the preset “{name}” of New conversation?").format(name=select.value), self._delete_preset)
+
+    def _ask_delete_prompt_preset(self) -> None:
+        index = self._selected_prompt_index()
+        if index is not None:
+            self._ask(_("Delete preset prompt"),
+                      _("Delete the preset prompt “{name}”?").format(name=self._prompt_presets[index].name),
+                      self._delete_prompt_preset)
 
     def _choose_messages(self, channel: str) -> None:
         from ccc.tui.notify_categories import NotifyCategoriesModal

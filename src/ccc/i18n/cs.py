@@ -901,6 +901,8 @@ CS: dict[str, str] = {
     "Cron pattern": "Vzor cronu",
     "Delete a routine": "Smazat routinu",
     "Delete routine": "Smazat routinu",
+    "Delete task": "Smazat úkol",
+    "Delete this task? It won't be sent to Claude.": "Smazat tento úkol? Claudovi se nepošle.",
     "Delete the routine “{name}”? Tasks it already queued stay.":
         "Smazat routinu „{name}“? Úkoly, které už zařadila, zůstanou.",
     "Edit routine": "Upravit routinu",
@@ -1410,6 +1412,8 @@ CS: dict[str, str] = {
     "Group '{name}'": "Skupina „{name}“",
     "group name, Enter": "název skupiny, Enter",
     "Delete group": "Smazat skupinu",
+    "Delete the group “{name}”? Its conversations stay — they go back under their project folders.":
+        "Smazat skupinu „{name}“? Její konverzace zůstanou — vrátí se pod složky svých projektů.",
     "Put '{name}' into": "Dát „{name}“ do",
     "Groups in the list": "Skupiny v seznamu",
     "By project, and your own groups": "Podle projektu a tvé vlastní skupiny",
@@ -1592,6 +1596,19 @@ CS: dict[str, str] = {
     "No device is signed in.": "Není přihlášené žádné zařízení.",
     "No such device.": "Takové zařízení neexistuje.",
     "Signed out.": "Odhlášeno.",
+    "Sign out “{name}”? The phone has to be paired again.": "Odhlásit „{name}“? Telefon bude potřeba spárovat znovu.",
+    "Delete template": "Smazat šablonu",
+    "Delete your workflow template “{name}”? Without an exported file it can't be brought back.":
+        "Smazat tvou šablonu workflow „{name}“? Bez exportovaného souboru už nepůjde vrátit.",
+    "Turn off Telegram": "Vypnout Telegram",
+    "Turn off Telegram notifications? The bot token and the chat id kept here are thrown away.":
+        "Vypnout oznámení na Telegram? Token bota a chat id, které jsou tu uložené, se zahodí.",
+    "Turn off Discord": "Vypnout Discord",
+    "Turn off Discord notifications? The webhook URL kept here is thrown away.":
+        "Vypnout oznámení na Discord? Adresa webhooku, která je tu uložená, se zahodí.",
+    "Delete the preset “{name}” of New conversation?": "Smazat předvolbu Nové konverzace „{name}“?",
+    "Delete preset prompt": "Smazat přednastavený prompt",
+    "Delete the preset prompt “{name}”?": "Smazat přednastavený prompt „{name}“?",
     "The conversation needs a name.": "Konverzace potřebuje název.",
     "address to listen on (default {host}: reach it through tailscale serve)":
         "adresa, na které poslouchat (výchozí {host}: zvenku přes tailscale serve)",

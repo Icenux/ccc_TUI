@@ -311,14 +311,16 @@ class TasksModal(CccModal):
             self._refresh(select_item_id=item_id)
 
     def action_toggle_pause(self) -> None:
-        queue = self.storage.get_queue(self.queue_id)
-        self.storage.set_queue_paused(self.queue_id, not queue.paused)
-        self._refresh()
+        queue = self.storage.find_queue(self.queue_id)
+        if queue is not None:  # deleted elsewhere: the refresh closes the window
+            self.storage.set_queue_paused(self.queue_id, not queue.paused)
+            self._refresh()
 
     def action_toggle_auto(self) -> None:
-        queue = self.storage.get_queue(self.queue_id)
-        self.storage.set_queue_auto_continue(self.queue_id, not queue.auto_continue)
-        self._refresh()
+        queue = self.storage.find_queue(self.queue_id)
+        if queue is not None:
+            self.storage.set_queue_auto_continue(self.queue_id, not queue.auto_continue)
+            self._refresh()
 
     def action_close(self) -> None:
         self.dismiss(None)

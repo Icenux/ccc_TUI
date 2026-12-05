@@ -159,7 +159,12 @@ class QueueDetailScreen(SidebarScreen):
             self._loading = False
 
     def _refresh_info(self) -> None:
-        queue = self.storage.get_queue(self.queue_id)
+        queue = self.storage.find_queue(self.queue_id)
+        if queue is None:
+            # Deleted elsewhere (the API, the phone) while its detail is open: there is nothing to show.
+            if self.app.screen is self:
+                self.action_back()
+            return
         # Only the first line is markup (fixed enum/number values); the rest
         # carries arbitrary text (errors, session ids) and stays plain.
         auto = _("auto-continue on") if queue.auto_continue else _("auto-continue off")
@@ -188,7 +193,8 @@ class QueueDetailScreen(SidebarScreen):
         self.query_one("#queue-detail-info", Static).update(Content("\n").join(lines))
 
     def default_project_path(self) -> str:
-        return self.storage.get_queue(self.queue_id).project_path
+        queue = self.storage.find_queue(self.queue_id)
+        return queue.project_path if queue is not None else ""
 
     def action_retry_queue(self) -> None:
         if self.storage.retry_queue(self.queue_id):

@@ -1352,7 +1352,10 @@ class ConversationsScreen(SidebarScreen):
         if queue_id in self.storage.boarded_queues():
             super().open_conversation(queue_id)  # its board (#264)
             return
-        if self.storage.get_queue(queue_id).archived != self.ARCHIVED:
+        queue = self.storage.find_queue(queue_id)
+        if queue is None:
+            return  # deleted meanwhile (a search result, a notification of something that is gone)
+        if queue.archived != self.ARCHIVED:
             # Its list is the other view's (Conversations / Archive).
             view = "archive" if not self.ARCHIVED else "conversations"
             self._navigate(view, self._make_view(view, select_queue_id=queue_id))
@@ -1379,10 +1382,16 @@ class ConversationsScreen(SidebarScreen):
         if self.storage.retry_queue(self._current_queue_id):
             self.run_worker(self._refresh_current(), exclusive=True, group="refresh")
 
+    def _current_queue(self) -> Queue | None:
+        """The selected conversation for a key that acts on it — None also
+        when another process (the API, the phone) deleted it since the list
+        was drawn: the next refresh moves on to its neighbour."""
+        return self.retry_target()
+
     def action_tasks(self) -> None:
         from ccc.tui.tasks import TasksModal
 
-        if self._current_queue_id is None:
+        if self._current_queue() is None:
             return
 
         def closed(_result) -> None:
@@ -1391,9 +1400,9 @@ class ConversationsScreen(SidebarScreen):
         self.app.push_screen(TasksModal(self.storage, self._current_queue_id), closed)
 
     def action_toggle_archive(self) -> None:
-        if self._current_queue_id is None:
+        queue = self._current_queue()
+        if queue is None:
             return
-        queue = self.storage.get_queue(self._current_queue_id)
         if queue.archived:  # restoring needs no question
             self._toggle_archived(queue.id)
             return
@@ -1418,11 +1427,14 @@ class ConversationsScreen(SidebarScreen):
 
     def _delete_group(self, key: str) -> None:
         """Delete every conversation under a heading (#307): a whole group or project folder."""
-        ids = [queue_id for queue_id in self._listed_ids if self._group_of.get(queue_id) == key]
+        # The ones still there: the list may be up to 2 s old.
+        found = [q for q in map(self.storage.find_queue, self._listed_ids)
+                 if q is not None and self._group_of.get(q.id) == key]
+        ids = [q.id for q in found]
         if not ids:
             return
         title = self._group_titles.get(key, key)
-        running = [q.name for q in map(self.storage.get_queue, ids) if q.status == QueueStatus.RUNNING]
+        running = [q.name for q in found if q.status == QueueStatus.RUNNING]
         if running:
             self.app.push_screen(cannot_delete_notice(running[0]))
             return
@@ -1454,9 +1466,9 @@ class ConversationsScreen(SidebarScreen):
             # The cursor is on a heading: that whole group, not the conversation shown before (#307).
             self._delete_group(heading)
             return
-        if self._current_queue_id is None:
+        queue = self._current_queue()
+        if queue is None:
             return
-        queue = self.storage.get_queue(self._current_queue_id)
         if queue.status == QueueStatus.RUNNING:
             self.app.push_screen(cannot_delete_notice(queue.name))
             return
@@ -1564,7 +1576,7 @@ class ConversationsScreen(SidebarScreen):
                               "group of your own."))
                 return
             modal = GroupModal(self.storage, group=name)
-        elif self._current_queue_id is not None:
+        elif self._current_queue() is not None:
             modal = GroupModal(self.storage, queue_id=self._current_queue_id)
         else:
             return
@@ -1580,7 +1592,7 @@ class ConversationsScreen(SidebarScreen):
         """F2: rename the selected conversation."""
         from ccc.tui.rename import RenameModal
 
-        if self._current_queue_id is None:
+        if self._current_queue() is None:
             return
         queue_id = self._current_queue_id
 

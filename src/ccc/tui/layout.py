@@ -1199,7 +1199,8 @@ class SidebarScreen(Screen):
     def _open_for_conversation(self, window) -> None:
         """A window about one conversation (Review, Goal, Workflow, Tasks): for the one this screen is about."""
         queue_id = self.selected_queue_id()
-        if queue_id is None:
+        # Also one deleted elsewhere (the phone) a moment ago, still in the list: its window couldn't be drawn.
+        if queue_id is None or self.storage.find_queue(queue_id) is None:
             self.notify(_("Select a conversation first."), severity="warning")
             return
         self.app.push_screen(window(self.storage, queue_id))

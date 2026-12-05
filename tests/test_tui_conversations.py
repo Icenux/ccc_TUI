@@ -1083,3 +1083,22 @@ async def test_working_dot_turns_without_reading_the_database(tmp_path, monkeypa
         table = screen.query_one("#conversation-queue-list", DataTable)
         assert table.get_cell_at((0, 0)).plain == following + " proj-a"
         monkeypatch.undo()
+
+
+@pytest.mark.asyncio
+async def test_keys_on_a_conversation_deleted_elsewhere_do_nothing(tmp_path, monkeypatch):
+    # The list is up to 2 s old: the phone (the API) may have deleted the conversation it still shows.
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
+    storage = Storage(tmp_path / "history.db")
+    queue = storage.create_queue("proj-a", "/tmp/proj-a", "session-aaa")
+    app = await _open(storage)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        screen = app.screen
+        storage.delete_queue(queue.id)
+        for action in (screen.action_tasks, screen.action_review, screen.action_goal, screen.action_workflow,
+                       screen.action_rename, screen.action_group, screen.action_toggle_archive,
+                       screen.action_delete_conversation, lambda: screen.open_conversation(queue.id)):
+            action()
+            await pilot.pause()
+            assert app.screen is screen  # no window for it, and no exception

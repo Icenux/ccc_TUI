@@ -251,7 +251,7 @@ async def test_alt_zero_character_switches_to_claude_only_while_it_is_open(tmp_p
         box.focus()
         await pilot.press("º")
         assert calls == [] and box.text == "º"  # closed: typed as usual
-        screen._sync_cli_pane = lambda: None  # no real Claude Code in the test
+        screen._sync_cli_pane = lambda *_args: None  # no real Claude Code in the test
         screen.add_class("-cli-open")
         await pilot.pause()
         await pilot.press("º")

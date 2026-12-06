@@ -36,7 +36,9 @@ ccc's tmux servers are kept apart from yours: their sockets are in
 never load your `~/.tmux.conf`, so changing your tmux setup doesn't
 change ccc. They run on ccc's own configuration instead (mouse wheel
 scrolling, a 50 000-line scrollback, copying to the system clipboard), so
-the same things work on a fresh system as on yours. Two environment variables move them further:
+the same things work on a fresh system as on yours. Nothing of a stock
+tmux is left in them either: no prefix key (Ctrl+B goes to Claude Code)
+and none of tmux's own commands or menus. Two environment variables move them further:
 
 - `CCC_TMUX_BIN` — the tmux program ccc uses (e.g. a build of its own,
   so upgrading the system tmux doesn't touch ccc);

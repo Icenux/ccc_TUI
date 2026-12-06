@@ -110,7 +110,7 @@ zkratky…* otevře okno se všemi akcemi a jejich klávesami (změněné jsou
   - jiná akce na stejné klávese tam, kde fungují obě zároveň (např. dva
     pohledy, nebo pohled a klávesa, která funguje všude),
   - klávesa, kterou terminál nerozliší (Ctrl+I je Tab, Ctrl+M je Enter,
-    Ctrl+H je Backspace), Ctrl+C, Ctrl+B (prefix tmuxu) nebo
+    Ctrl+H je Backspace), Ctrl+C, Ctrl+B (klávesa Claude Code) nebo
     Ctrl+Shift+C / V (kopírovat / vložit),
   - klávesa, kterou potřebují seznamy a textová pole (šipky, Enter, Tab,
     mezerník, editační klávesy jako Ctrl+A / E / K / U / W),

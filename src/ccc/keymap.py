@@ -14,7 +14,7 @@ problem is never saved or imported. A problem is:
 - another action on the same key where both work at once (a context in
   common),
 - a key the terminal can't tell apart from another one (Ctrl+I is Tab…)
-  or that ccc's tmux takes (Ctrl+B, Ctrl+Shift+C/V),
+  or that ccc's tmux takes (Ctrl+Shift+C/V) or Claude Code needs (Ctrl+B),
 - a key the lists and text fields need (arrows, Enter, Tab, editing
   keys) — unless it's the action's own default,
 - for keys bound in tmux: a key Claude Code uses, or one without Ctrl /
@@ -171,7 +171,7 @@ RESERVED: dict[str, str] = {
     "ctrl+m": N_("the terminal sends it as Enter"),
     "ctrl+left_square_bracket": N_("the terminal sends it as Esc"),
     "ctrl+h": N_("the terminal sends it as Backspace"),
-    "ctrl+b": N_("tmux's prefix key"),
+    "ctrl+b": N_("Claude Code's key (run in the background)"),
     "ctrl+shift+c": N_("copies the selection (ccc's tmux)"),
     "ctrl+shift+v": N_("pastes (ccc's tmux)"),
 }

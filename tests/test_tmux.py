@@ -140,9 +140,38 @@ def test_the_users_tmux_configuration_never_reaches_ccc_servers(tmp_path, monkey
     try:
         options = run("show-options", "-g").stdout
         assert "@from-home" not in options and "@from-xdg" not in options
-        assert run("show-options", "-gv", "prefix").stdout.strip() == "C-b"
+        assert run("show-options", "-gv", "prefix").stdout.strip() == "None"
         assert run("show-options", "-gv", "mouse").stdout.strip() == "on"
         assert run("show-options", "-gv", "base-index").stdout.strip() == "0"
         assert run("show-options", "-gv", "history-limit").stdout.strip() == "50000"
+    finally:
+        run("kill-server")
+
+
+@pytest.mark.skipif(shutil.which("tmux") is None, reason="needs tmux")
+def test_nothing_of_a_stock_tmux_is_left_in_ccc_servers(tmp_path, monkeypatch):
+    monkeypatch.setenv("CCC_TMUX_DIR", str(tmp_path / "sockets"))
+    monkeypatch.setenv("SHELL", "/usr/bin/fish")  # a login shell that can't run sh syntax
+    monkeypatch.delenv("TMUX", raising=False)
+
+    def run(*args):
+        return subprocess.run(tmux.command("t", *args), capture_output=True, text=True)
+
+    started = run("new-session", "-d", "-s", "t", "while true; do sleep 30; done")
+    assert started.returncode == 0 and started.stderr == ""  # the whole file loads without an error
+    try:
+        assert run("show-options", "-gv", "prefix").stdout.strip() == "None"
+        assert run("show-options", "-gv", "prefix2").stdout.strip() == "None"
+        assert run("list-keys", "-T", "prefix").stdout.strip() == ""
+        assert run("show-options", "-gv", "default-shell").stdout.strip() == "/bin/sh"
+        assert run("has-session", "-t", "=t").returncode == 0  # the sh loop runs whatever $SHELL is
+        tmux.load_config(run)
+        root = run("list-keys", "-T", "root").stdout
+        assert {line.split()[3] for line in root.splitlines()} == tmux.MOUSE_KEYS
+        assert "display-menu" not in root and "MouseDrag1Border" not in root and "Status" not in root
+        assert "WheelUpPane" in root and "MouseDrag1Pane" in root  # scrolling and selecting stay
+        # loading it again (ccc does, into a running server) changes nothing
+        tmux.load_config(run)
+        assert run("list-keys", "-T", "root").stdout == root
     finally:
         run("kill-server")

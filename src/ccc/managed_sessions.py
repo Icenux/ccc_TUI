@@ -80,7 +80,7 @@ def is_running(queue_id: int) -> bool:
 
 # The server is shown inside ccc's own tmux window (tui.cli_pane) through a
 # nested client, so it must be invisible: no prefix (every key goes to
-# Claude; Ctrl+B is the outer tmux's), no status bar, mouse wheel scrolls
+# Claude), no status bar, mouse wheel scrolls
 # Claude's history, and Ctrl+] (keymap's conversations.close_claude) leaves
 # (detaches) — Claude keeps running.
 # set-clipboard is pinned to "external" (only tmux itself may set the
@@ -154,7 +154,7 @@ def make_transparent(detach_key: str | None = None) -> None:
     """Server-wide options (idempotent; the server may have been started
     before ccc set them). The detach key: `detach_key`, else the one bound
     already, else Ctrl+]."""
-    _tmux("source-file", tmux.config_path())  # ccc's own tmux.conf (#335 #336)
+    tmux.load_config(_tmux)  # ccc's own tmux.conf (#335 #336), nothing of a stock tmux
     for args in TRANSPARENT_OPTIONS:
         _tmux(*args)
     set_detach_key(detach_key)

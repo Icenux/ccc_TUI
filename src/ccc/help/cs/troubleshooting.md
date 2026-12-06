@@ -36,6 +36,8 @@ v `/tmp/ccc-tmux-<uid>/` (ne vedle tvých v `/tmp/tmux-<uid>/`) a nikdy
 nenačítají tvůj `~/.tmux.conf`, takže změna tvého nastavení tmuxu ccc
 nezmění. Běží na vlastním nastavení ccc (rolování kolečkem myši, historie 50 000
 řádků, kopírování do systémové schránky), takže na čerstvém systému funguje totéž co u tebe.
+Z běžného tmuxu v nich nezůstává nic: žádný prefix (Ctrl+B jde do Claude Code)
+ani vlastní příkazy a nabídky tmuxu.
 Dvě proměnné prostředí je oddělí ještě víc:
 
 - `CCC_TMUX_BIN` — program tmux, který ccc používá (např. vlastní build,

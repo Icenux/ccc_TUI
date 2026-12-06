@@ -106,7 +106,7 @@ ones in yellow).
   - another action on the same key where both work at once (e.g. two
     views, or a view and a key that works everywhere),
   - a key the terminal can't tell apart (Ctrl+I is Tab, Ctrl+M is Enter,
-    Ctrl+H is Backspace), Ctrl+C, Ctrl+B (tmux's prefix) or
+    Ctrl+H is Backspace), Ctrl+C, Ctrl+B (Claude Code's key) or
     Ctrl+Shift+C / V (copy / paste),
   - a key the lists and text fields need (arrows, Enter, Tab, Space,
     editing keys like Ctrl+A / E / K / U / W),

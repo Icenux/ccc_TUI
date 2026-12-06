@@ -807,7 +807,7 @@ CS: dict[str, str] = {
     "the terminal sends it as Enter": "terminál ji posílá jako Enter",
     "the terminal sends it as Esc": "terminál ji posílá jako Esc",
     "the terminal sends it as Backspace": "terminál ji posílá jako Backspace",
-    "tmux's prefix key": "prefix tmuxu",
+    "Claude Code's key (run in the background)": "klávesa Claude Code (spustit na pozadí)",
     "copies the selection (ccc's tmux)": "kopíruje výběr (tmux ccc)",
     "pastes (ccc's tmux)": "vkládá (tmux ccc)",
     "Screenshot of ccc": "Snímek obrazovky ccc",

@@ -96,7 +96,7 @@ def hide_chrome() -> None:
     no pane titles; every line on screen is ccc's."""
     if not (embedded() and os.environ.get("TMUX") and _on_ccc_server()):
         return
-    _tmux("source-file", tmux.config_path())  # ccc's own tmux.conf (#335 #336)
+    tmux.load_config(_tmux)  # ccc's own tmux.conf (#335 #336), nothing of a stock tmux
     _tmux("set-option", "-g", "status", "off")
     _tmux("set-option", "-w", "pane-border-status", "off")
     _tmux("set-option", "-w", "pane-border-lines", "single")
@@ -374,7 +374,7 @@ def style_window(keys: dict[str, str] | None = None) -> None:
     would shift all of ccc down by a row when switching views."""
     if not (available() and _on_ccc_server()):
         return
-    _tmux("source-file", tmux.config_path())  # ccc's own tmux.conf (#335 #336)
+    tmux.load_config(_tmux)  # ccc's own tmux.conf (#335 #336), nothing of a stock tmux
     # No tmux status line ("[ccc] 0:bash*", #352): the server has one window, the key strip shows the keys, and
     # the row belongs to ccc. The pane title row stays: it is the top line of ccc's frame.
     _tmux("set-option", "-g", "status", "off")
@@ -389,8 +389,6 @@ def style_window(keys: dict[str, str] | None = None) -> None:
         _tmux(*command)
     bind_quit_key(keys)
     ensure_terminal_feature()
-    # No zoom (Ctrl+B z): ccc's layout stays as it is.
-    _tmux("unbind-key", "-T", "prefix", "z")
     ensure_strip()
     if find() is None and find_bar() is not None:
         # Left by a Claude Code pane that ended without ccc closing it

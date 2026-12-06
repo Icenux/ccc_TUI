@@ -278,11 +278,6 @@ def test_terminal_feature_added_once_and_copies_removed(tmux):
     assert removed == ["terminal-features[5]", "terminal-features[4]", "terminal-features[3]"]
 
 
-def test_no_zoom_key_on_the_ccc_server(tmux):
-    cli_pane.style_window()
-    assert ("unbind-key", "-T", "prefix", "z") in tmux.calls
-
-
 def test_changed_shortcuts_move_the_tmux_keys(tmux, tmp_path, monkeypatch):
     from ccc import keymap, managed_sessions
     from ccc.storage import Storage

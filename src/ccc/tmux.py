@@ -23,6 +23,7 @@ session_discovery / live_delivery) is not ccc's: that is always plain `tmux`."""
 from __future__ import annotations
 
 import os
+import re
 import socket
 import stat
 
@@ -37,6 +38,38 @@ def config_path() -> str:
     (no configuration at all) if the file is missing."""
     path = os.environ.get("CCC_TMUX_CONF") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "tmux.conf")
     return path if os.path.isfile(path) else os.devnull
+
+
+# The mouse keys ccc's servers keep (tmux.conf); every other one a tmux
+# version binds by default is unbound by load_config().
+MOUSE_KEYS = frozenset({
+    "MouseDown1Pane", "MouseDown2Pane", "MouseDown3Pane", "MouseDrag1Pane", "WheelUpPane",
+    "DoubleClick1Pane", "TripleClick1Pane",
+})
+_MOUSE_KEY = re.compile(r"(Mouse|Wheel|Click)")
+
+
+def stock_mouse_keys(list_keys: str) -> list[str]:
+    """From `list-keys -T root`: tmux's own mouse bindings ccc doesn't keep
+    (menus, border dragging, status line clicks, ...)."""
+    found = []
+    for line in list_keys.splitlines():
+        words = line.split()
+        if "root" not in words[:5]:
+            continue
+        key = words[words.index("root") + 1] if words.index("root") + 1 < len(words) else ""
+        if _MOUSE_KEY.search(key) and key not in MOUSE_KEYS:
+            found.append(key)
+    return found
+
+
+def load_config(run) -> None:
+    """ccc's tmux.conf into a running server, then tmux's leftover default
+    mouse bindings out of it. `run(*args)` runs a tmux command on that
+    server and returns its CompletedProcess."""
+    run("source-file", config_path())
+    for key in stock_mouse_keys(run("list-keys", "-T", "root").stdout or ""):
+        run("unbind-key", "-q", "-n", key)
 
 
 def socket_dir() -> str:

@@ -54,7 +54,7 @@ def test_same_key_in_separate_places_is_fine():
 
 def test_keys_the_terminal_or_tmux_take_are_refused():
     assert "Tab" in " ".join(_problems("views.analytics", "ctrl+i"))
-    assert "prefix" in " ".join(_problems("views.analytics", "ctrl+b"))
+    assert "Claude Code" in " ".join(_problems("views.analytics", "ctrl+b"))
 
 
 def test_list_and_text_keys_only_as_their_own_default():

@@ -705,29 +705,44 @@ async def test_mcp_servers_plugins_and_agents_are_those_of_the_chosen_account(tm
     (work / "agents" / "helper.md").write_text("---\nname: helper\ndescription: helps\n---\nHelp.\n")
     results = []
     app = _host(NewConversationModal(storage, browse_root=tmp_path), results)
+    async def listed(selector, attr, wanted):
+        """What the list shows once it has been rebuilt (its checkboxes are mounted asynchronously)."""
+        import asyncio
+        for _i in range(150):
+            await pilot.pause()
+            boxes = list(app.screen.query(f"{selector} Checkbox"))
+            found = sorted(getattr(c, attr) for c in boxes)
+            # One rebuild's checkboxes only: those of the one before may still be on their way out.
+            if found == sorted(wanted) and len({c.id.rsplit("-", 1)[0] for c in boxes}) <= 1:
+                break
+            await asyncio.sleep(0.02)
+        return found
+
     async with app.run_test(size=(160, 50)) as pilot:
         await _settle(app, pilot)
         app.screen.query_one("#launch-path", Input).value = str(project)
-        for option in ("mcp_select", "plugins_select", "agent_select"):
+        for option in ("mcp_select", "plugins_select", "agent_select"):  # one at a time, as clicked
             app.screen.query_one(f"#opt-{option}", Checkbox).value = True
+            await _settle(app, pilot)
+        assert await listed("#mcp-servers", "mcp_name", ["new-only"]) == ["new-only"]
+        assert await listed("#plugin-list", "plugin_id", ["new@m"]) == ["new@m"]
+        assert await listed("#agent-list", "agent_name", ["helper"]) == ["helper"]
+        app.screen.query_one("#mcp-servers Checkbox", Checkbox).value = True
         await _settle(app, pilot)
-        assert [c.mcp_name for c in app.screen.query("#mcp-servers Checkbox")] == ["new-only"]
-        assert [c.plugin_id for c in app.screen.query("#plugin-list Checkbox")] == ["new@m"]
-        assert [c.agent_name for c in app.screen.query("#agent-list Checkbox")] == ["helper"]
+        assert "mcp:new-only" in app.screen.selection
 
         app.screen.query_one("#profile-select", Select).value = ""  # the account ccc was started with
         await _settle(app, pilot)
-        assert [c.mcp_name for c in app.screen.query("#mcp-servers Checkbox")] == ["old-only"]
-        assert [c.plugin_id for c in app.screen.query("#plugin-list Checkbox")] == ["old@m"]
-        assert not list(app.screen.query("#agent-list Checkbox"))
+        # The other account's own; the ticked one of "work" is marked as not there.
+        assert await listed("#mcp-servers", "mcp_name", ["new-only", "old-only"]) == ["new-only", "old-only"]
+        assert "not found here" in str(next(c for c in app.screen.query("#mcp-servers Checkbox")
+                                            if c.mcp_name == "new-only").label)
+        assert await listed("#plugin-list", "plugin_id", ["old@m"]) == ["old@m"]
+        assert await listed("#agent-list", "agent_name", []) == []
 
         app.screen.query_one("#profile-select", Select).value = "work"
         await _settle(app, pilot)
-        boxes = {c.mcp_name: c for c in app.screen.query("#mcp-servers Checkbox")}
-        assert list(boxes) == ["new-only"]
-        boxes["new-only"].value = True
-        app.screen.query_one("#agent-list Checkbox", Checkbox).value = True
-        await _settle(app, pilot)
+        assert await listed("#mcp-servers", "mcp_name", ["new-only"]) == ["new-only"]
         await pilot.click("#launch-start")
         await _settle(app, pilot)
     queue = storage.get_queue(results[0])

@@ -254,9 +254,22 @@ def test_anthropics_limits_credits_and_the_plan_are_read(monkeypatch, tmp_path):
     creds.write_text(json.dumps({"claudeAiOauth": {"accessToken": "secret", "subscriptionType": "max",
                                                    "rateLimitTier": "default_claude_max_20x"}}))
     monkeypatch.setattr(usage_api, "CREDENTIALS_PATH", creds)
-    assert account_plan() == {"plan": "max", "tier": "default_claude_max_20x"}
+    assert account_plan() == {"plan": "max", "tier": "default_claude_max_20x", "plan_name": ""}
     monkeypatch.setattr(usage_api, "CREDENTIALS_PATH", tmp_path / "none.json")
-    assert account_plan() == {"plan": "", "tier": ""}
+    assert account_plan() == {"plan": "", "tier": "", "plan_name": ""}
+
+
+def test_plan_name_is_claude_codes_own(monkeypatch, tmp_path):
+    """The login says "max" for several plans; Claude Code's ~/.claude.json names
+    the plan ("Ultra") — that is what the account is shown as (#375)."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr(usage_api, "CREDENTIALS_PATH", None)
+    (tmp_path / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"subscriptionType": "max"}}))
+    (tmp_path / ".claude.json").write_text(json.dumps(
+        {"oauthAccount": {"planDisplayName": "Ultra", "emailAddress": "user@user.abc"}}))
+    assert usage_api.account_plan() == {"plan": "max", "tier": "", "plan_name": "Ultra"}
+    (tmp_path / ".claude.json").write_text(json.dumps({"oauthAccount": {}}))
+    assert usage_api.plan_name() == ""
 
 
 def test_the_limits_survive_the_cache(monkeypatch, tmp_path):

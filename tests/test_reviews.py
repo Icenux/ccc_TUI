@@ -378,3 +378,56 @@ def test_a_prompt_too_long_for_one_argument_loses_its_middle_not_its_end():
     assert fitted.startswith("start ") and fitted.endswith("VERDICT: PASS — what you verified")
     assert "cut here" in fitted
     assert reviews.fit_argument("short") == "short"
+
+
+@pytest.mark.asyncio
+async def test_a_review_runs_in_the_conversations_account_and_waits_for_its_limits(storage, tmp_path, monkeypatch):
+    """A conversation of another account is reviewed in that account and waits for that account's limits,
+    not those of the account ccc was started with (#375)."""
+    from ccc import profiles
+
+    profiles.add("work", str(tmp_path / "claude-work"))
+    queue = storage.create_queue("work-shop", str(tmp_path), "s7", launch_flags=["--model", "sonnet"], profile="work")
+    _task_run(storage, queue)
+    asked = []
+    resets = datetime.now(timezone.utc) + timedelta(hours=2)
+    full = ProUsage(five_hour=WindowUsage(100.0, resets), seven_day=None, per_model=[])
+    monkeypatch.setattr("ccc.orchestrator.get_pro_usage",
+                        lambda force_refresh=False, profile="": asked.append(profile) or (full if profile else None))
+    review = reviews.request(storage, queue.id)
+    calls = []
+
+    async def reviewer(project_path, prompt, model, profile=""):
+        calls.append(profile)
+        return RunResult(status=RunStatus.SUCCESS, result_text="VERDICT: PASS — ok")
+
+    await reviews.tick(storage, reviewer)
+    assert asked == ["work"] and calls == []  # the work account is at its limit: wait
+    assert storage.get_review(review.id).status == ReviewStatus.PENDING
+
+    monkeypatch.setattr("ccc.orchestrator.get_pro_usage", lambda force_refresh=False, profile="": None)
+    storage.update_review(review.id, not_before=None)
+    await reviews.tick(storage, reviewer)
+    assert calls == ["work"]
+
+
+@pytest.mark.asyncio
+async def test_the_reviewer_is_started_with_the_accounts_folder(tmp_path, monkeypatch):
+    from ccc import profiles
+
+    profiles.add("work", str(tmp_path / "claude-work"))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "would-outrank-the-login")
+    seen = {}
+
+    async def spawn(*args, **kwargs):
+        seen.update(kwargs)
+        raise OSError("not run")
+
+    monkeypatch.setattr(reviews.asyncio, "create_subprocess_exec", spawn)
+    with pytest.raises(OSError):
+        await reviews.execute(str(tmp_path), "check it", None, profile="work")
+    assert seen["env"]["CLAUDE_CONFIG_DIR"] == str(tmp_path / "claude-work")
+    assert "ANTHROPIC_API_KEY" not in seen["env"]
+    with pytest.raises(OSError):
+        await reviews.execute(str(tmp_path), "check it", None)
+    assert seen["env"] is None  # the account ccc was started with: its own environment

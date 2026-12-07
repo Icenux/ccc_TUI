@@ -1224,11 +1224,12 @@ class SidebarScreen(Screen):
         self._open_for_conversation(TasksModal)
 
     def action_agents(self) -> None:
-        """The Agents view, for the selected conversation's folder (or this screen's)."""
+        """The Agents view, for the selected conversation's folder and account (or this screen's)."""
         queue_id = self.selected_queue_id()
         queue = self.storage.find_queue(queue_id) if queue_id is not None else None
         folder = queue.project_path if queue else self.default_project_path()
-        self._navigate("agents", self._make_view("agents", project_path=folder))
+        account = {"profile": queue.profile} if queue is not None else {}
+        self._navigate("agents", self._make_view("agents", project_path=folder, **account))
 
     def action_add_prompt(self) -> None:
         from ccc.tui.queue_detail import AddPromptModal

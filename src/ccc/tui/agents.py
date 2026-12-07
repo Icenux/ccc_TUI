@@ -3,7 +3,9 @@ folder and of the user (ccc.agents). They are helpers Claude calls on its
 own, each with one job; this view shows what is there and why a broken
 file would be skipped. A view like Notes, not a window: the menu, the
 sidebar and the other views' keys stay. The folder is the selected
-conversation's when opened from one, and can be switched at the top."""
+conversation's when opened from one, and can be switched at the top; with
+accounts added (ccc.profiles) so can the account, as each has its own
+agents (its ~/.claude/agents, #375)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,7 +14,7 @@ from rich.text import Text
 from textual.containers import Container, Horizontal, VerticalScroll
 from textual.widgets import Button, DataTable, Input, Select, Static, TextArea
 
-from ccc import agent_templates, agent_wizard, agents, keymap
+from ccc import agent_templates, agent_wizard, agents, keymap, profiles
 from ccc.i18n import N_, _
 from ccc.export_paths import home_short
 from ccc.tui import theme
@@ -72,16 +74,17 @@ class AgentCreateModal(CccModal):
         keymap.binding("window.cancel", "cancel", _("Cancel"), priority=True),
     ]
 
-    def __init__(self, project_path: str = ""):
+    def __init__(self, project_path: str = "", profile: str = ""):
         super().__init__()
         self.project_path = project_path
+        self.profile = profile  # whose agents "all projects" are
         self.has_project = bool(project_path) and agents.folder_exists(project_path)
         self._outline = ""  # the prompt text while it is still the untouched outline
         self._generating = False
 
     def compose(self):
         scopes = ([(_("This project (.claude/agents)"), agents.SCOPE_PROJECT)] if self.has_project else []) + [
-            (_("All projects (~/.claude/agents)"), agents.SCOPE_USER)]
+            (_("All projects ({folder})").format(folder=home_short(agents.user_dir(self.profile))), agents.SCOPE_USER)]
         choices = [(_("Describe it myself…"), CUSTOM)] + [(_(t.title), t.key) for t in agent_templates.TEMPLATES]
         box = Container(
             Static(_("Start from"), classes="modal-label"),
@@ -243,7 +246,7 @@ class AgentCreateModal(CccModal):
         try:
             path, new_folder = agents.write_agent(
                 self.query_one("#agent-name", Input).value.strip(), description, tools, model, prompt,
-                self.query_one("#agent-scope", Select).value, self.project_path)
+                self.query_one("#agent-scope", Select).value, self.project_path, self.profile)
         except ValueError as problem:
             error.update(str(problem))
             return
@@ -378,7 +381,7 @@ class AgentsScreen(SidebarScreen):
         color: $ccc-text-muted;
         text-style: bold;
     }
-    AgentsScreen #agents-project {
+    AgentsScreen #agents-project, AgentsScreen #agents-account {
         width: 1fr;
         max-width: 90;
         margin-bottom: 1;
@@ -409,9 +412,14 @@ class AgentsScreen(SidebarScreen):
     }
     """
 
-    def __init__(self, storage, project_path: str = ""):
+    def __init__(self, storage, project_path: str = "", profile: str | None = None):
         super().__init__(storage)
         self.project_path = project_path
+        # The account whose own agents are listed: the selected conversation's (`profile`),
+        # else the one new conversations run under; one no longer listed is the inherited one.
+        accounts = self._accounts()
+        wanted = profiles.default_name() if profile is None else profile
+        self.profile = wanted if wanted in accounts else ""
         self._folders = project_folders(storage, project_path)
         if not self.project_path and self._folders:
             self.project_path = self._folders[0]
@@ -422,6 +430,11 @@ class AgentsScreen(SidebarScreen):
         options = [(home_short(Path(f)), f) for f in self._folders]
         yield Select(options, value=self.project_path if self.project_path else Select.NULL, allow_blank=not options,
                      prompt=_("no conversation folder"), id="agents-project")
+        accounts = self._accounts()
+        if accounts:  # only when accounts were added: nobody else sees a change
+            yield Select([(_("account ccc was started with"), "")] + [(name, name) for name in accounts],
+                         value=self.profile if self.profile in accounts else "", allow_blank=False,
+                         id="agents-account")
         yield DataTable(id="agents-table", cursor_type="row")
         yield VerticalScroll(Static("", id="agents-detail"), id="agents-detail-box")  # no `with`: this is not compose()
         yield Static(id="agents-foot")
@@ -436,7 +449,18 @@ class AgentsScreen(SidebarScreen):
     def default_project_path(self) -> str:
         return self.project_path
 
+    @staticmethod
+    def _accounts() -> list[str]:
+        """The added Claude accounts (each has agents of its own); not agents that aren't Claude Code."""
+        return [p.name for p in profiles.list_profiles() if not p.is_command]
+
     def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "agents-account":
+            event.stop()
+            if event.value is not Select.NULL and event.value != self.profile:
+                self.profile = str(event.value)
+                self._refresh()
+            return
         if event.select.id != "agents-project" or event.value in (Select.NULL, self.project_path):
             return
         event.stop()
@@ -446,7 +470,7 @@ class AgentsScreen(SidebarScreen):
 
     def _refresh(self, select_path: str | None = None) -> None:
         table = self.query_one("#agents-table", DataTable)
-        self._agents = agents.list_agents(self.project_path)
+        self._agents = agents.list_agents(self.project_path, self.profile)
         table.clear()
         for a in self._agents:
             name = Text(a.name, style="red" if a.problem else ("dim" if a.overridden else ""))
@@ -477,7 +501,7 @@ class AgentsScreen(SidebarScreen):
         if a is None:
             detail.update(_("An agent is a helper with one job. Claude Code calls it on its own when the task "
                             "fits its description; its files are in .claude/agents (this project) or "
-                            "~/.claude/agents (all projects)."))
+                            "{folder} (all projects).").format(folder=home_short(agents.user_dir(self.profile))))
             return
         lines = [Text(agents.display_path(a), style="bold")]
         if a.problem:
@@ -510,7 +534,7 @@ class AgentsScreen(SidebarScreen):
             if path:
                 self._refresh(select_path=path)
 
-        self.app.push_screen(AgentCreateModal(self.project_path), created)
+        self.app.push_screen(AgentCreateModal(self.project_path, self.profile), created)
 
     def action_edit(self) -> None:
         a = self.selected()

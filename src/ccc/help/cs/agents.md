@@ -69,7 +69,10 @@ Každý agent je soubor Markdown:
 - **tento projekt**: `.claude/agents/<jméno>.md` ve složce konverzace
   (nebo v nadřazené až po kořen repozitáře). Dej ho do gitu a pomocníka
   má celý tým.
-- **všechny projekty**: `~/.claude/agents/<jméno>.md`.
+- **všechny projekty**: `~/.claude/agents/<jméno>.md` — daného účtu: když
+  máš přidané [účty Claude](settings.md), má každý vlastní (ve své složce)
+  a pohled ukazuje účet vybrané konverzace; přepneš ho nahoře. Revize
+  a workflow konverzace také běží v jejím účtu a čekají na jeho limity.
 
 Mají-li oba stejné jméno, vyhrává agent projektu; druhý je ztlumený
 („nepoužije se“).

@@ -416,3 +416,13 @@ def test_claude_codes_own_meta_lines_are_no_human_message(tmp_path, monkeypatch)
     assert last_human_text("sid") == "do work"  # what the daemon compares with the prompt it sent
     [summary] = list_sessions_for_directory(str(project))
     assert (summary.first_prompt, summary.message_count) == ("do work", 1)
+
+
+def test_the_default_transcripts_are_where_claude_code_keeps_them(tmp_path, monkeypatch):
+    """Started with CLAUDE_CONFIG_DIR, the account's transcripts are in that folder, not in ~/.claude (#375)."""
+    from ccc import transcript
+
+    monkeypatch.setattr(transcript, "PROJECTS_ROOT", None)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "config"))
+    assert transcript.project_roots() == [tmp_path / "config" / "projects"]
+    assert transcript.every_project_root()[0] == tmp_path / "config" / "projects"

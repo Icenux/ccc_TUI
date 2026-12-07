@@ -83,6 +83,9 @@ tam, kde je potřeba. Výběr platí pro celou konverzaci,
 pamatuje se na příště a ukládá se do předvoleb.
 
 - Konektory z claude.ai vybírat nejde: s touto volbou jsou všechny vypnuté.
+- Když máš přidané [účty Claude](settings.md), nabízejí se servery (i pluginy,
+  agenti a dřívější konverzace) účtu zvoleného pro konverzaci: každý účet má
+  vlastní složku nastavení. Volba jiného účtu nabídne jeho vlastní.
 - Server z `.mcp.json` ve složce se nabídne až poté, co jsi ho pro tu
   složku schválil v Claude Code (zeptá se při prvním použití); repozitář
   tak nemůže spustit příkaz jen tím, že server definuje.

@@ -250,6 +250,17 @@ def env_for(name: str | None) -> dict[str, str] | None:
     return env
 
 
+def claude_env(name: str | None) -> dict[str, str] | None:
+    """The environment to run Claude Code itself under an account (a
+    read-only reviewer of the account's conversation, #375); None = ccc's
+    own — the default profile, and an agent that is not Claude Code, whose
+    conversation's reviews keep running in the account ccc was started with."""
+    profile = get(name)
+    if profile is None or profile.is_command:
+        return None
+    return env_for(name)
+
+
 def _env_file(profile: Profile) -> Path:
     """The variables of a command profile as a shell file (0600) for tmux:
     its command line is visible to every process, so the key must not be in

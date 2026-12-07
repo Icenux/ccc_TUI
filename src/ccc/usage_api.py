@@ -280,19 +280,38 @@ def _stale_cached_usage(cache_path: Path | None = None) -> ProUsage | None:
     return ProUsage(five_hour=five, seven_day=seven, per_model=per_model, limits=limits, credits=usage.credits)
 
 
+def plan_name(profile: str = "") -> str:
+    """The plan's own name as Claude Code shows it (e.g. "Ultra" — the login
+    only says "max" for several plans); "" when it doesn't know one. Read
+    from the account's ~/.claude.json, which Claude Code refreshes from
+    the account; nothing else of that file (its e-mail, …) is taken."""
+    from ccc import mcp_servers
+
+    if _credentials_path(profile) is None:
+        return ""  # an agent that is not Claude Code
+    try:
+        with open(mcp_servers.claude_json_path(profile)) as f:
+            account = json.load(f).get("oauthAccount") or {}
+        name = account.get("planDisplayName")
+    except (OSError, TypeError, ValueError, AttributeError):
+        return ""
+    return name.strip() if isinstance(name, str) else ""
+
+
 def account_plan(profile: str = "") -> dict:
     """The account's plan as its login says ("pro", "max", … and the rate
-    limit tier, e.g. "default_claude_max_20x"); empty when unknown (no file,
-    an agent that is not Claude Code, the login kept in macOS' Keychain).
-    Never the tokens."""
+    limit tier, e.g. "default_claude_max_20x") and the plan's name where
+    Claude Code knows it (plan_name); empty when unknown (no file, an agent
+    that is not Claude Code, the login kept in macOS' Keychain). Never the
+    tokens."""
     path = _credentials_path(profile)
     try:
         with open(path) as f:  # type: ignore[arg-type]
             oauth = json.load(f).get("claudeAiOauth") or {}
     except (OSError, TypeError, ValueError, AttributeError):
-        return {"plan": "", "tier": ""}
+        return {"plan": "", "tier": "", "plan_name": ""}
     text = lambda key: oauth.get(key) if isinstance(oauth.get(key), str) else ""  # noqa: E731
-    return {"plan": text("subscriptionType"), "tier": text("rateLimitTier")}
+    return {"plan": text("subscriptionType"), "tier": text("rateLimitTier"), "plan_name": plan_name(profile)}
 
 
 def get_pro_usage(force_refresh: bool = False, profile: str = "") -> ProUsage | None:

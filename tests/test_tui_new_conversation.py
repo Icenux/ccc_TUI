@@ -93,7 +93,7 @@ async def test_resume_lists_sessions_of_path(tmp_path, monkeypatch):
     from datetime import datetime
     from ccc.transcript import SessionSummary
     monkeypatch.setattr("ccc.tui.new_conversation.list_sessions_for_directory",
-                        lambda p: [SessionSummary("sid-1", datetime(2026, 10, 1, 9, 0), "fix the bug", 4)])
+                        lambda p, profile="": [SessionSummary("sid-1", datetime(2026, 10, 1, 9, 0), "fix the bug", 4)])
     # Resuming works only for a session recorded in that folder (#160).
     monkeypatch.setattr("ccc.orchestrator.list_sessions_for_directory",
                         lambda p: [SessionSummary("sid-1", datetime(2026, 10, 1, 9, 0), "fix the bug", 4)])
@@ -452,7 +452,8 @@ async def test_options_that_make_no_sense_are_off_with_a_reason(tmp_path, monkey
         from datetime import datetime
         modified = datetime(2026, 1, 1)
 
-    monkeypatch.setattr(nc, "list_sessions_for_directory", lambda path: [Found()] if path == str(repo) else [])
+    monkeypatch.setattr(nc, "list_sessions_for_directory",
+                        lambda path, profile="": [Found()] if path == str(repo) else [])
     storage = Storage(tmp_path / "h.db")
     app = _host(NewConversationModal(storage, browse_root=tmp_path), [])
     async with app.run_test(size=(160, 70)) as pilot:
@@ -626,7 +627,7 @@ async def test_folder_is_read_off_the_ui_thread_and_a_late_answer_is_dropped(tmp
     release = threading.Event()
     threads = []
 
-    def sessions(path):
+    def sessions(path, profile=""):
         threads.append(threading.current_thread())
         if path == str(slow):
             release.wait(5)
@@ -646,7 +647,7 @@ async def test_folder_is_read_off_the_ui_thread_and_a_late_answer_is_dropped(tmp
         await _settle(app, pilot)
         assert threads and threading.main_thread() not in threads
         # What is shown belongs to the folder chosen last, not to the answer that came last.
-        assert dialog._facts_for == str(fast) and not dialog.query_one("#own-worktree", Checkbox).disabled
+        assert dialog._facts_for == (str(fast), "") and not dialog.query_one("#own-worktree", Checkbox).disabled
 
 
 @pytest.mark.asyncio
@@ -658,7 +659,7 @@ async def test_start_pressed_before_the_folder_was_read_waits_for_it(tmp_path, m
     project = tmp_path / "proj"; project.mkdir()
     release = threading.Event()
 
-    def sessions(path):
+    def sessions(path, profile=""):
         if path == str(project):
             release.wait(5)
         return []
@@ -677,3 +678,57 @@ async def test_start_pressed_before_the_folder_was_read_waits_for_it(tmp_path, m
         release.set()
         await _settle(app, pilot)
     assert storage.get_queue(results[0]).project_path == str(project)
+
+
+@pytest.mark.asyncio
+async def test_mcp_servers_plugins_and_agents_are_those_of_the_chosen_account(tmp_path, monkeypatch):
+    """Each account has its own Claude Code folder: the window lists what the account the conversation
+    will run under has, not what the account ccc was started with has (#375) — and switching the account
+    lists the other one's."""
+    from textual.widgets import Select
+
+    from ccc import profiles
+
+    storage = Storage(tmp_path / "h.db")
+    project = tmp_path / "proj"; project.mkdir()
+    _claude_config(monkeypatch, tmp_path, {"old-only": {"command": "x"}})
+    started = tmp_path / "claude-config"
+    (started / "plugins").mkdir()
+    (started / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": {"old@m": [{}]}}))
+    work = tmp_path / "claude-work"
+    profiles.add("work", str(work))
+    profiles.set_default("work")
+    (work / ".claude.json").write_text(json.dumps({"mcpServers": {"new-only": {"command": "y"}}}))
+    (work / "plugins").mkdir()
+    (work / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": {"new@m": [{}]}}))
+    (work / "agents").mkdir()
+    (work / "agents" / "helper.md").write_text("---\nname: helper\ndescription: helps\n---\nHelp.\n")
+    results = []
+    app = _host(NewConversationModal(storage, browse_root=tmp_path), results)
+    async with app.run_test(size=(160, 50)) as pilot:
+        await _settle(app, pilot)
+        app.screen.query_one("#launch-path", Input).value = str(project)
+        for option in ("mcp_select", "plugins_select", "agent_select"):
+            app.screen.query_one(f"#opt-{option}", Checkbox).value = True
+        await _settle(app, pilot)
+        assert [c.mcp_name for c in app.screen.query("#mcp-servers Checkbox")] == ["new-only"]
+        assert [c.plugin_id for c in app.screen.query("#plugin-list Checkbox")] == ["new@m"]
+        assert [c.agent_name for c in app.screen.query("#agent-list Checkbox")] == ["helper"]
+
+        app.screen.query_one("#profile-select", Select).value = ""  # the account ccc was started with
+        await _settle(app, pilot)
+        assert [c.mcp_name for c in app.screen.query("#mcp-servers Checkbox")] == ["old-only"]
+        assert [c.plugin_id for c in app.screen.query("#plugin-list Checkbox")] == ["old@m"]
+        assert not list(app.screen.query("#agent-list Checkbox"))
+
+        app.screen.query_one("#profile-select", Select).value = "work"
+        await _settle(app, pilot)
+        boxes = {c.mcp_name: c for c in app.screen.query("#mcp-servers Checkbox")}
+        assert list(boxes) == ["new-only"]
+        boxes["new-only"].value = True
+        app.screen.query_one("#agent-list Checkbox", Checkbox).value = True
+        await _settle(app, pilot)
+        await pilot.click("#launch-start")
+        await _settle(app, pilot)
+    queue = storage.get_queue(results[0])
+    assert queue.profile == "work" and "--ccc-mcp=new-only" in queue.launch_flags

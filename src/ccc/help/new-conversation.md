@@ -86,6 +86,10 @@ where it is needed. The choice holds for the whole conversation, is remembered
 for next time and saved in presets.
 
 - claude.ai connectors can't be picked: with this option they are all off.
+- With [Claude accounts](settings.md) added, the servers (and the plugins,
+  agents and earlier conversations) listed are those of the account chosen
+  for the conversation: each account has its own configuration folder.
+  Choosing another account lists its own.
 - A server from the folder's `.mcp.json` appears only after you've approved
   it for that folder in Claude Code (it asks the first time); a repository
   can't get a command run just by defining a server.

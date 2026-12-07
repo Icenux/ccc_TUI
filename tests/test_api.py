@@ -259,7 +259,7 @@ def test_usage(storage, monkeypatch):
     usage = api.Api(storage).usage()
 
     # The windows stay as they were for older apps; the rest is new.
-    assert usage == {"account": "", "plan": "", "tier": "", "five_hour": {"percent": 64.0, "resets_at": resets.isoformat()},
+    assert usage == {"account": "", "plan": "", "tier": "", "plan_name": "", "five_hour": {"percent": 64.0, "resets_at": resets.isoformat()},
                      "seven_day": None, "per_model": [], "limits": [], "credits": False}
 
 
@@ -1102,11 +1102,12 @@ def test_accounts_list_the_inherited_one_and_the_added_ones_with_their_colours(s
 
     assert api.Api(storage).accounts() == {
         "accounts": [{"name": "", "label": "", "kind": "claude", "color": None, "plan": "", "tier": "",
-                      "statusline": False}], "default": ""}
+                      "plan_name": "", "statusline": False}], "default": ""}
     profiles.add("work", str(tmp_path / "claude-work"))
     (tmp_path / "claude-work").mkdir(exist_ok=True)
     (tmp_path / "claude-work" / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {
         "accessToken": "secret", "subscriptionType": "max", "rateLimitTier": "default_claude_max_20x"}}))
+    (tmp_path / "claude-work" / ".claude.json").write_text(json.dumps({"oauthAccount": {"planDisplayName": "Ultra"}}))
     profiles.set_color("work", "green")
     profiles.set_color("", "blue")
     profiles.set_default("work")
@@ -1115,9 +1116,10 @@ def test_accounts_list_the_inherited_one_and_the_added_ones_with_their_colours(s
 
     assert result["default"] == "work"
     assert result["accounts"] == [
-        {"name": "", "label": "", "kind": "claude", "color": "#5f87ff", "plan": "", "tier": "", "statusline": False},
+        {"name": "", "label": "", "kind": "claude", "color": "#5f87ff", "plan": "", "tier": "", "plan_name": "",
+         "statusline": False},
         {"name": "work", "label": "work", "kind": "claude", "color": "#5fd75f", "plan": "max",
-         "tier": "default_claude_max_20x", "statusline": False},
+         "tier": "default_claude_max_20x", "plan_name": "Ultra", "statusline": False},
     ]
 
 

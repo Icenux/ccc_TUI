@@ -92,7 +92,10 @@ def _is_git_repo(path: str) -> bool:
 @dataclass(frozen=True)
 class _FolderFacts:
     """What the window reads from the disk about a folder ("" = none chosen
-    yet): read in a worker, as a folder with long transcripts takes a while."""
+    yet) under one account: read in a worker, as a folder with long
+    transcripts takes a while. Each account has its own Claude Code folder —
+    its own MCP servers, plugins, agents and transcripts (#375) — so the
+    lists are those of the account the conversation will run under."""
 
     sessions: tuple = ()  # the earlier conversations recorded there
     mcp: tuple[str, ...] = ()  # the MCP servers configured for it
@@ -102,14 +105,14 @@ class _FolderFacts:
     git: bool = False
 
 
-def _read_folder_facts(path: str) -> _FolderFacts:
+def _read_folder_facts(path: str, profile: str = "") -> _FolderFacts:
     return _FolderFacts(
-        sessions=tuple(list_sessions_for_directory(path)) if path else (),
-        mcp=tuple(mcp_servers.names(path)),
-        agents=tuple(sorted({a.name for a in agents.list_agents(path)
+        sessions=tuple(list_sessions_for_directory(path, profile=profile)) if path else (),
+        mcp=tuple(mcp_servers.names(path, profile)),
+        agents=tuple(sorted({a.name for a in agents.list_agents(path, profile)
                              if not a.problem and not a.overridden and is_agent(AGENT_PREFIX + a.name)})),
-        plugins=tuple(plugins.installed()),
-        plugins_on=tuple(plugins.enabled_by_default()),
+        plugins=tuple(plugins.installed(profile)),
+        plugins_on=tuple(plugins.enabled_by_default(profile)),
         git=_is_git_repo(path),
     )
 
@@ -529,14 +532,14 @@ class NewConversationModal(CccModal):
         self.selection = choice.selection
         self._initial = choice
         # What the disk says about the chosen folder (_FolderFacts) comes from a
-        # worker: _facts is what the window shows now and _facts_for the folder
-        # it belongs to — not yet _folder (the chosen one) while that is read.
-        self._facts_cache: dict[str, _FolderFacts] = {}
+        # worker: _facts is what the window shows now and _facts_for the
+        # (folder, account) it belongs to — not yet the chosen ones while they are read.
+        self._facts_cache: dict[tuple[str, str], _FolderFacts] = {}
         self._facts = _FolderFacts()
-        self._facts_for: str | None = None
+        self._facts_for: tuple[str, str] | None = None
         self._folder = ""
         self._facts_seq = 0
-        self._sessions_for: str | None = None
+        self._sessions_for: tuple[str, str] | None = None
         self._session_ids: list[str] = []
         # Per list of _PICK_LISTS: the names currently listed, and a counter that keeps widget ids unique across rebuilds.
         self._picks_shown: dict[str, list[str]] = {}
@@ -701,7 +704,7 @@ class NewConversationModal(CccModal):
         self.query_one("#nc-recent-box").display = has_recent  # no empty box (#337)
         self._show_crumb()
         self._refresh_folder_widgets()
-        self._load_facts("")
+        self._load_facts()
         self.query_one("#launch-path", Input).focus()
 
     def action_start_now(self) -> None:
@@ -778,7 +781,7 @@ class NewConversationModal(CccModal):
             folder = self._existing_path()
             if folder != self._folder:
                 self._folder = folder
-                self._load_facts(folder)
+                self._load_facts()
 
     def _follow_typed_path(self, value: str) -> None:
         """A folder typed with its closing slash opens in the tree, so the disk
@@ -798,24 +801,30 @@ class NewConversationModal(CccModal):
         value = self.query_one("#launch-path", Input).value.strip()
         return self._path() if value and Path(self._path()).is_dir() else ""
 
+    def _facts_key(self) -> tuple[str, str]:
+        """The chosen folder and the account the conversation will run under."""
+        return self._folder, profiles.for_new_conversation(self._profile())
+
     @property
     def _facts_pending(self) -> bool:
-        """The chosen folder is still being read: the window shows the one before."""
-        return self._facts_for != self._folder
+        """The chosen folder (or account) is still being read: the window shows the one before."""
+        return self._facts_for != self._facts_key()
 
-    def _load_facts(self, folder: str) -> None:
-        """Read what the window shows about the folder (once per folder) — in a
-        worker, so long transcripts or a slow disk can't hold the window; an
-        answer for a folder left meanwhile is dropped."""
+    def _load_facts(self) -> None:
+        """Read what the window shows about the folder under the chosen
+        account (once per pair) — in a worker, so long transcripts or a slow
+        disk can't hold the window; an answer for a choice left meanwhile is
+        dropped."""
         self._facts_seq += 1
         seq = self._facts_seq
-        if folder in self._facts_cache:
-            self._show_facts(folder, self._facts_cache[folder], seq)
+        key = self._facts_key()
+        if key in self._facts_cache:
+            self._show_facts(key, self._facts_cache[key], seq)
             return
 
         def work() -> None:
-            facts = _read_folder_facts(folder)
-            self._post(self._show_facts, folder, facts, seq)
+            facts = _read_folder_facts(*key)
+            self._post(self._show_facts, key, facts, seq)
 
         self.run_worker(work, thread=True, group="folder")
 
@@ -825,11 +834,11 @@ class NewConversationModal(CccModal):
         except Exception:  # the window closed meanwhile
             pass
 
-    def _show_facts(self, folder: str, facts: _FolderFacts, seq: int) -> None:
-        self._facts_cache[folder] = facts
+    def _show_facts(self, key: tuple[str, str], facts: _FolderFacts, seq: int) -> None:
+        self._facts_cache[key] = facts
         if seq != self._facts_seq:
-            return  # another folder was chosen meanwhile
-        self._facts, self._facts_for = facts, folder
+            return  # another folder or account was chosen meanwhile
+        self._facts, self._facts_for = facts, key
         self._refresh_folder_widgets()
         if self._start_waits:
             self._start_waits = False
@@ -877,8 +886,12 @@ class NewConversationModal(CccModal):
                 checkbox.value = wanted
 
     def _refresh_mcp(self) -> None:
-        """The MCP servers configured for the chosen directory, under "Only selected MCP servers"."""
-        self._refresh_picks("mcp", self._facts.mcp, self._chosen_mcp())
+        """The MCP servers configured for the chosen directory under the chosen
+        account, under "Only selected MCP servers"."""
+        self._refresh_picks(
+            "mcp", self._facts.mcp, self._chosen_mcp(),
+            lambda names: (_("Only the ticked servers run; the account's claude.ai connectors are left out too.")
+                           if names else _("This account has no MCP servers configured for this folder.")))
 
     def _refresh_plugins(self) -> None:
         """The installed plugins, under "Only selected plugins"."""
@@ -914,7 +927,8 @@ class NewConversationModal(CccModal):
         if key == PLUGINS_SELECT and event.value and not self._chosen_plugins():
             # Start from what is on now, so the user only unticks.
             # (Read with the folder; ticked before even the first answer came: read now.)
-            for pid in (self._facts.plugins_on if self._facts_for is not None else plugins.enabled_by_default()):
+            for pid in (self._facts.plugins_on if self._facts_for is not None
+                        else plugins.enabled_by_default(self._facts_key()[1])):
                 self.selection = toggle(self.selection, f"{PLUGIN_PREFIX}{pid}", True)
         self._sync_checkboxes()
         self._refresh_folder_widgets()
@@ -1020,6 +1034,11 @@ class NewConversationModal(CccModal):
         select.value = shown
 
     def on_select_changed(self, event: Select.Changed) -> None:
+        if event.select.id == "profile-select":
+            # Another account: its own MCP servers, plugins, agents and earlier conversations (#375).
+            if self._facts_for is not None and self._facts_for != self._facts_key():
+                self._load_facts()
+            return
         if event.select.id != "preset-select" or event.value is Select.NULL or event.value == self._preset_name:
             return
         choice = list_presets(self.storage).get(event.value)
@@ -1093,6 +1112,7 @@ class NewConversationModal(CccModal):
             if highlighted is not None and highlighted < len(self._session_ids):
                 session_id = self._session_ids[highlighted]
         path, selection, choice, chosen_agents = self._path(), self.selection, self._current_choice(), self._chosen_agents()
+        account = self._facts_key()[1]
         options = {
             "name": self.query_one("#launch-name", Input).value,
             "session_id": session_id,
@@ -1108,7 +1128,7 @@ class NewConversationModal(CccModal):
         def work() -> None:
             try:
                 for name in chosen_agents:
-                    if agents.find(name, path) is None:
+                    if agents.find(name, path, account) is None:
                         raise ValueError(_("There is no agent “{name}” for this folder.").format(name=name))
                 queue = start_conversation(self.storage, path, selection, **options)
                 save_last(self.storage, choice)

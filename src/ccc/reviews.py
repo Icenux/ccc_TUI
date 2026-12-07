@@ -26,7 +26,7 @@ import re
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 
-from ccc import gitops, i18n
+from ccc import gitops, i18n, profiles
 from ccc.i18n import N_, _
 from ccc.limits import exhausted_until, retry_time_after_rate_limit
 from ccc.notify import CAT_RESULTS
@@ -51,8 +51,8 @@ ACTIVE = (ReviewStatus.PENDING, ReviewStatus.RUNNING)
 
 _VERDICT = re.compile(r"VERDICT\**\s*:\s*\**\s*(PASS|FAIL|PARTIAL)\b\**\s*[—–:-]*\s*(.*)", re.IGNORECASE)
 
-# (project_path, prompt, model or None) -> RunResult
-ReviewRunFn = Callable[[str, str, "str | None"], Awaitable[RunResult]]
+# (project_path, prompt, model) and, for a conversation of another account, profile= (see account()).
+ReviewRunFn = Callable[..., Awaitable[RunResult]]
 
 
 # Linux refuses a single argument over 128 KiB (MAX_ARG_STRLEN) with
@@ -88,9 +88,16 @@ def command(prompt: str, model: str | None) -> list[str]:
             *(["--model", model] if model else []), "--", fit_argument(prompt)]
 
 
-async def execute(project_path: str, prompt: str, model: str | None) -> RunResult:
+def account(queue) -> dict:
+    """What a run_fn is given so it runs in the account of the conversation
+    (#375): its limits are used, not those of the account ccc was started
+    with. Nothing for the default account (a run_fn need not know accounts)."""
+    return {"profile": queue.profile} if getattr(queue, "profile", "") else {}
+
+
+async def execute(project_path: str, prompt: str, model: str | None, profile: str = "") -> RunResult:
     proc = await asyncio.create_subprocess_exec(
-        *command(prompt, model), cwd=project_path,
+        *command(prompt, model), cwd=project_path, env=profiles.claude_env(profile),
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
     try:
@@ -294,13 +301,20 @@ def record_run(storage, queue: Queue, label: str, result: RunResult, started: da
     storage.record_model_usage(run_id, result.model_usage)
 
 
-async def limits_until(storage, usage_fn: Callable | None, now: datetime) -> datetime | None:
-    """When a used-up usage window (or your reserve) lets a read-only
-    agent run again; None when it may run now."""
-    from ccc.orchestrator import usage_reserve
-    from ccc.usage_api import get_pro_usage
+async def usage_for(queue, usage_fn: Callable | None = None):
+    """The usage limits a read-only agent of `queue` runs into: those of
+    the conversation's own account (#375). `usage_fn` stands in for them."""
+    from ccc.orchestrator import usage_of
 
-    usage = await asyncio.to_thread(usage_fn or get_pro_usage)
+    return await asyncio.to_thread(usage_fn or (lambda: usage_of(queue)))
+
+
+async def limits_until(storage, usage_fn: Callable | None, now: datetime, queue=None) -> datetime | None:
+    """When a used-up usage window (or your reserve) of the conversation's
+    account lets a read-only agent run again; None when it may run now."""
+    from ccc.orchestrator import usage_reserve
+
+    usage = await usage_for(queue, usage_fn)
     return exhausted_until(usage, now, threshold=usage_reserve(storage) or 100)
 
 
@@ -323,8 +337,6 @@ STATUS_LABELS = {
 async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=None,
               usage_fn: Callable = None, now: datetime | None = None) -> Review:
     """Run one waiting review if its conversation and the limits allow it."""
-    from ccc.usage_api import get_pro_usage
-
     now = now or datetime.now()
     queue = storage.find_queue(review.queue_id)
     if queue is None:
@@ -337,7 +349,7 @@ async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=N
         storage.update_review(review.id, status=ReviewStatus.NOTHING, finished_at=now,
                               last_run_id=review.base_run_id, scope=_("nothing new to review"))
         return storage.get_review(review.id)
-    until = await limits_until(storage, usage_fn, now)
+    until = await limits_until(storage, usage_fn, now, queue)
     if until is not None:
         storage.update_review(review.id, not_before=until)
         return storage.get_review(review.id)
@@ -347,7 +359,7 @@ async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=N
     started = datetime.now()
     try:
         result = await run_fn(queue.project_path, prompt(storage, queue, review, what),
-                              review.model or model_for(storage, queue))
+                              review.model or model_for(storage, queue), **account(queue))
     except Exception as error:  # e.g. claude isn't installed: a review left RUNNING would block the conversation
         logger.exception("review %d failed to run", review.id)
         result = RunResult(status=RunStatus.ERROR, error_text=f"{type(error).__name__}: {error}")
@@ -355,7 +367,7 @@ async def run(storage, review: Review, run_fn: ReviewRunFn = execute, notifier=N
                review_id=review.id)
 
     if result.status == RunStatus.RATE_LIMITED:
-        retry = retry_time_after_rate_limit(await asyncio.to_thread(usage_fn or get_pro_usage), datetime.now())
+        retry = retry_time_after_rate_limit(await usage_for(queue, usage_fn), datetime.now())
         storage.update_review(review.id, status=ReviewStatus.PENDING, not_before=retry or now + LIMIT_BACKOFF)
         return storage.get_review(review.id)
     if result.status != RunStatus.SUCCESS:

@@ -358,3 +358,33 @@ async def test_agents_opens_without_any_conversation(tmp_path):
         assert isinstance(view, AgentsScreen)
         assert view.project_path == ""
         assert view.query_one("#agents-project", Select).value is Select.NULL
+
+
+@pytest.mark.asyncio
+async def test_the_agents_of_the_conversations_account_are_listed_and_can_be_switched(tmp_path):
+    """Each account has its own user agents (#375): a conversation of the work account shows the work
+    account's, and the account can be switched at the top."""
+    from textual.widgets import Select
+
+    from ccc import profiles
+
+    project = tmp_path / "shop"
+    (project / ".git").mkdir(parents=True)
+    _write(tmp_path / "claude" / "agents", "mine.md", "---\nname: mine\ndescription: Of the first account\n---\nx")
+    _write(tmp_path / "claude-work" / "agents", "theirs.md", "---\nname: theirs\ndescription: Of work\n---\nx")
+    profiles.add("work", str(tmp_path / "claude-work"))
+    db_path = tmp_path / "history.db"
+    Storage(db_path).create_queue("shop", str(project), "s1", profile="work")
+    app = CCContinueApp(str(db_path))
+    async with app.run_test(size=(140, 45)) as pilot:
+        await pilot.pause()
+        await pilot.press("c")
+        await pilot.pause()
+        await pilot.press("g")
+        await pilot.pause()
+        screen = app.screen
+        assert isinstance(screen, AgentsScreen) and screen.profile == "work"
+        assert [a.name for a in screen._agents] == ["theirs"]
+        screen.query_one("#agents-account", Select).value = ""
+        await pilot.pause()
+        assert [a.name for a in screen._agents] == ["mine"]

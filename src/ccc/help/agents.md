@@ -72,7 +72,11 @@ Each agent is a Markdown file:
 - **this project**: `.claude/agents/<name>.md` in the conversation's
   folder (or a parent folder up to the repository root). Commit it and
   the whole team has the helper.
-- **all projects**: `~/.claude/agents/<name>.md`.
+- **all projects**: `~/.claude/agents/<name>.md` — of the account: with
+  [Claude accounts](settings.md) added, each has its own (in its folder),
+  and the view shows the selected conversation's account; switch it at the
+  top. Reviews and workflows of a conversation also run in its account and
+  wait for its limits.
 
 If both define the same name, the project's agent wins; the other one is
 shown dimmed ("not used").

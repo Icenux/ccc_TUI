@@ -10,25 +10,31 @@ from pathlib import Path
 from ccc import profiles
 from ccc.i18n import _
 
-# Overridable in tests via monkeypatch — real default is Claude Code's own
-# transcript root, one subdirectory per project (directory name is an
-# encoded project path we deliberately do NOT try to reconstruct — see
+# Overridable in tests via monkeypatch. None (the real default) is Claude
+# Code's own transcript root of the account ccc was started with —
+# <CLAUDE_CONFIG_DIR or ~/.claude>/projects, as Claude Code itself uses it
+# (#375) —, one subdirectory per project (directory name is an encoded
+# project path we deliberately do NOT try to reconstruct — see
 # find_transcript_path).
-PROJECTS_ROOT = Path.home() / ".claude" / "projects"
+PROJECTS_ROOT: Path | None = None
+
+
+def default_root() -> Path:
+    return PROJECTS_ROOT if PROJECTS_ROOT is not None else profiles.default_config_dir() / "projects"
 
 
 def project_roots(profile: str = "") -> list[Path]:
     """Where transcripts of a profile live. For the default profile that is
-    PROJECTS_ROOT; a named profile has its own folder. `None`-like "all" is
+    default_root(); a named profile has its own folder. `None`-like "all" is
     `every_project_root`."""
     named = profiles.get(profile)
-    return [named.config_dir / "projects"] if named else [PROJECTS_ROOT]
+    return [named.config_dir / "projects"] if named else [default_root()]
 
 
 def every_project_root() -> list[Path]:
     """The transcript folders of the default profile and of every named one
     (a session id is a UUID, so searching all of them finds the one)."""
-    roots = [PROJECTS_ROOT]
+    roots = [default_root()]
     for profile in profiles.list_profiles():
         root = profile.config_dir / "projects"
         if root not in roots:

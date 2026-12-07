@@ -207,7 +207,8 @@ class AnalyticsScreen(SidebarScreen):
         for name, usage in accounts:
             gauges = build_usage_gauges(usage)
             if named:
-                plan = (await asyncio.to_thread(account_plan, name))["plan"]
+                found = await asyncio.to_thread(account_plan, name)
+                plan = found["plan_name"] or found["plan"]  # "Ultra" rather than the login's "max" (#375)
                 title = name or _("account ccc was started with")
                 await container.mount(Static(Text(f"{title} · {plan}" if plan else title, style="bold " + (
                     profiles.color_hex(name) or "")), classes="usage-account"))

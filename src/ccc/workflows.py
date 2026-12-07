@@ -419,9 +419,9 @@ def arbiter_prompt(run: WorkflowRun, step: dict, reports: str, what: str) -> str
             "VERDICT: PARTIAL — what could not be verified" + _language_line())
 
 
-async def _limit_wait(storage, usage_fn) -> bool:
-    """True when a usage window (or your reserve) is used up: wait."""
-    return await reviews.limits_until(storage, usage_fn, datetime.now()) is not None
+async def _limit_wait(storage, usage_fn, queue: Queue) -> bool:
+    """True when a usage window (or your reserve) of the conversation's account is used up: wait."""
+    return await reviews.limits_until(storage, usage_fn, datetime.now(), queue) is not None
 
 
 async def _agent(storage, queue: Queue, run: WorkflowRun, step_index: int, kind: str, name: str, prompt: str,
@@ -430,7 +430,8 @@ async def _agent(storage, queue: Queue, run: WorkflowRun, step_index: int, kind:
     event = storage.add_workflow_event(run.id, step_index, run.round, kind, name)
     started = datetime.now()
     try:
-        result = await run_fn(queue.project_path, prompt, model or reviews.model_for(storage, queue))
+        result = await run_fn(queue.project_path, prompt, model or reviews.model_for(storage, queue),
+                              **reviews.account(queue))
     except Exception as error:  # e.g. claude isn't installed: this agent failed, the others' answers still count
         logger.exception("workflow run %d: the agent %s failed to run", run.id, name)
         result = RunResult(status=RunStatus.ERROR, error_text=f"{type(error).__name__}: {error}")
@@ -524,7 +525,7 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
         return True
 
     # plan / review / arbiter: read-only agents — mind the usage limits.
-    if await _limit_wait(storage, usage_fn):
+    if await _limit_wait(storage, usage_fn, queue):
         return False
 
     if kind == "plan":

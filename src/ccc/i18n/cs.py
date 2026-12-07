@@ -961,6 +961,10 @@ CS: dict[str, str] = {
     "No agents here. Press A for Agents; they are files in .claude/agents.":
         "Žádní agenti. Klávesa A otevře Agenty; jsou to soubory v .claude/agents.",
     "What it is for": "K čemu je",
+    "Only the ticked servers run; the account's claude.ai connectors are left out too.":
+        "Poběží jen zaškrtnuté servery; konektory claude.ai daného účtu se také vynechají.",
+    "This account has no MCP servers configured for this folder.":
+        "Tento účet nemá pro tuto složku nastavené žádné MCP servery.",
     "no agents yet — Add one": "zatím žádní agenti — přidej prvního",
     "Code reviewer": "Revizor kódu",
     "Reviews code changes for bugs, security problems and unclear code. Use proactively after code is written or changed.": "Zkontroluje změny kódu: chyby, bezpečnostní problémy a nejasný kód. Použij proaktivně po napsání nebo změně kódu.",
@@ -1020,7 +1024,7 @@ CS: dict[str, str] = {
     "The file": "Soubor",
     "Tools: {tools} · model: {model}": "Nástroje: {tools} · model: {model}",
     "Claude Code only watches agent folders that existed when it started: restart it where it is already running to load this agent.": "Claude Code sleduje jen složky agentů, které existovaly při jeho startu: kde už běží, restartuj ho, aby agenta načetl.",
-    "All projects (~/.claude/agents)": "Všechny projekty (~/.claude/agents)",
+    "All projects ({folder})": "Všechny projekty ({folder})",
     "{save} create  ·  {cancel} cancel": "{save} vytvoří  ·  {cancel} zruší",
     "the session's": "podle relace",
     "Only read and search (safe)": "Jen číst a hledat (bezpečné)",
@@ -1047,8 +1051,8 @@ CS: dict[str, str] = {
     "This project (.claude/agents)": "Tento projekt (.claude/agents)",
     "Agents (g)": "Agenti (g)",
     "Add an agent: own description or a template (name, where it is kept, preview of the file)": "Přidat agenta: vlastní popis nebo šablona (jméno, kam se uloží, náhled souboru)",
-    "An agent is a helper with one job. Claude Code calls it on its own when the task fits its description; its files are in .claude/agents (this project) or ~/.claude/agents (all projects).":
-        "Agent je pomocník s jedním úkolem. Claude Code ho zavolá sám, když úkol odpovídá jeho popisu; soubory agentů jsou v .claude/agents (tento projekt) nebo ~/.claude/agents (všechny projekty).",
+    "An agent is a helper with one job. Claude Code calls it on its own when the task fits its description; its files are in .claude/agents (this project) or {folder} (all projects).":
+        "Agent je pomocník s jedním úkolem. Claude Code ho zavolá sám, když úkol odpovídá jeho popisu; soubory agentů jsou v .claude/agents (tento projekt) nebo {folder} (všechny projekty).",
     "An agent of the same name closer to the project wins; this one is not used.":
         "Agent stejného jména blíž projektu má přednost; tento se nepoužije.",
     "Tools: {tools}": "Nástroje: {tools}",

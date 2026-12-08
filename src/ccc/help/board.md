@@ -3,7 +3,7 @@
 A board shows several conversations — and shells — side by side, each in
 its own tile. Every tile is the real thing: the conversation's Claude Code
 or a shell, exactly as in the pane beside [Conversations](conversations.md).
-Press `B` in Conversations (or the **● Board (B)** button); `B` or `Esc`
+Press `B` in Conversations (or the **Board (B)** button); `B` or `Esc`
 goes back.
 
 A board needs ccc running in its own tmux (as usual: `ccc`, the ccc-tui

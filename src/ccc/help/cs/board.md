@@ -3,7 +3,7 @@
 Board ukazuje víc konverzací — a shellů — vedle sebe, každou ve vlastní
 dlaždici. Každá dlaždice je to skutečné: Claude Code konverzace nebo shell,
 přesně jako panel vedle [Konverzací](conversations.md). V Konverzacích
-stiskni `B` (nebo tlačítko **● Board (B)**); `B` nebo `Esc` jde zpět.
+stiskni `B` (nebo tlačítko **Board (B)**); `B` nebo `Esc` jde zpět.
 
 Board potřebuje ccc spuštěné ve vlastním tmuxu (jako obvykle: `ccc`, služba
 ccc-tui). Jinde boardy jde jen vytvářet a upravovat.

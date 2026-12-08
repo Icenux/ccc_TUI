@@ -1,0 +1,217 @@
+"""`ccc workflow …` — workflows (#222, ccc.pipelines) from the shell:
+import / export / delete them, turn their schedule on and off, start a
+run (the daemon runs it; --now runs it here), follow runs and what each
+node did, and keep the secrets they use."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import getpass
+import sys
+import time
+
+from ccc import loops_cli, pipeline_secrets, pipelines
+from ccc.i18n import _
+from ccc.models import PipelineStatus
+
+WAIT_POLL_SECONDS = 2.0
+
+
+def add_parser(subparsers) -> None:
+    parser = subparsers.add_parser("workflow", help=_("Workflows: your automations — AI, shell, HTTP, conditions"))
+    sub = parser.add_subparsers(dest="workflow_command", required=True)
+    sub.add_parser("list", help=_("Your workflows: on or off, triggers, next run, last run"))
+    show = sub.add_parser("show", help=_("Everything a workflow does, node by node"))
+    show.add_argument("name")
+    imp = sub.add_parser("import", help=_("Show a workflow from a JSON file; save it with --yes"))
+    imp.add_argument("path")
+    imp.add_argument("--yes", action="store_true",
+                     help=_("save it — after reading what it runs, where it connects and what it tells AI"))
+    imp.add_argument("--replace", action="store_true", help=_("replace your workflow of the same name"))
+    exp = sub.add_parser("export", help=_("Write a workflow to FOLDER/<name>.ccc-workflow.json"))
+    exp.add_argument("name")
+    exp.add_argument("folder")
+    delete = sub.add_parser("delete", help=_("Delete a workflow (its runs stay in the history)"))
+    delete.add_argument("name")
+    for name, text in (("enable", _("Turn a workflow's schedule on")), ("disable", _("Turn a workflow's schedule off"))):
+        sub.add_parser(name, help=text).add_argument("name")
+    start = sub.add_parser("run", help=_("Start a workflow (the daemon runs it)"))
+    start.add_argument("name")
+    start.add_argument("--input", "-i", action="append", default=[], metavar="NAME=VALUE",
+                       help=_("a value for one of its inputs (repeat for more)"))
+    start.add_argument("--wait", action="store_true", help=_("wait until it ends; exit code 0 when it succeeded"))
+    start.add_argument("--now", action="store_true",
+                       help=_("run it here and now instead of in the daemon (shows each node as it ends)"))
+    runs = sub.add_parser("runs", help=_("Runs, newest first"))
+    runs.add_argument("name", nargs="?", default=None)
+    runs.add_argument("--limit", type=int, default=20)
+    log = sub.add_parser("log", help=_("A run's nodes: what each was given, gave back, or why it failed"))
+    log.add_argument("run", type=int)
+    stop = sub.add_parser("stop", help=_("Stop a run"))
+    stop.add_argument("run", type=int)
+    secrets = sub.add_parser("secrets", help=_("Secrets workflows use as {{secrets.NAME}} (names only are shown)"))
+    secrets_sub = secrets.add_subparsers(dest="secrets_command", required=True)
+    secrets_sub.add_parser("list", help=_("The secrets' names"))
+    put = secrets_sub.add_parser("set", help=_("Save a secret (the value is asked for, or read from standard input)"))
+    put.add_argument("secret")
+    remove = secrets_sub.add_parser("remove", help=_("Remove a secret"))
+    remove.add_argument("secret")
+
+
+def _triggers(definition: dict) -> str:
+    parts = [_("manually") if t["type"] == "manual" else t["cron"] for t in definition["triggers"]]
+    return ", ".join(parts) or _("none")
+
+
+def _run_line(run) -> str:
+    return (f"{run.id:>5}  {run.created_at:%Y-%m-%d %H:%M}  {run.pipeline:<24}  "
+            f"{_(pipelines.TRIGGER_LABELS.get(run.trigger, run.trigger)):<12}  "
+            f"{_(pipelines.STATUS_LABELS[run.status]):<10}  {run.error.splitlines()[0][:60] if run.error else ''}")
+
+
+def _inputs(pairs: list[str]) -> dict[str, str]:
+    values = {}
+    for pair in pairs:
+        name, sep, value = pair.partition("=")
+        if not sep or not name:
+            raise ValueError(_("An input is NAME=VALUE: {pair}").format(pair=pair))
+        values[name] = value
+    return values
+
+
+def wait(storage, run_id: int, sleep=time.sleep) -> int:
+    def ended() -> int | None:
+        run = storage.find_pipeline_run(run_id)
+        if run is None or run.status not in pipelines.FINISHED:
+            return None
+        print(_run_line(run))
+        if run.error:
+            print(run.error)
+        return 0 if run.status == PipelineStatus.SUCCEEDED else 1
+
+    return loops_cli.wait_for(ended, sleep, WAIT_POLL_SECONDS)
+
+
+def _log(storage, run_id: int) -> None:
+    run = storage.find_pipeline_run(run_id)
+    if run is None:
+        raise ValueError(_("No workflow run {id}.").format(id=run_id))
+    print(_run_line(run))
+    if run.input:
+        print(_("Input: {values}").format(values=", ".join(f"{k}={v}" for k, v in run.input.items())))
+    for node in storage.node_runs(run.id):
+        retry = f" ({_('attempt {n}').format(n=node.attempt)})" if node.attempt > 1 else ""
+        print(f"\n## {node.node} · {_(pipelines.KIND_LABELS.get(node.kind, node.kind))}{retry} — "
+              f"{_(pipelines.NODE_STATUS_LABELS.get(node.status, node.status))}")
+        if node.input:
+            print(_("Given:"))
+            print(node.input)
+        if node.output:
+            print(_("Gave back:"))
+            print(node.output)
+        if node.error:
+            print(_("Error: {error}").format(error=node.error))
+    if run.error:
+        print(f"\n{run.error}")
+
+
+def _run_here(storage, run) -> int:
+    from ccc.notify import Notifier
+
+    finished = asyncio.run(pipelines.execute(storage, run, pipelines.Executors(Notifier(storage))))
+    _log(storage, finished.id)
+    return 0 if finished.status == PipelineStatus.SUCCEEDED else 1
+
+
+def _secrets(args) -> int:
+    command = args.secrets_command
+    if command == "list":
+        names = pipeline_secrets.names()
+        print("\n".join(names) if names else _("No secrets yet."))
+        return 0
+    if command == "set":
+        pipeline_secrets.validate_name(args.secret)
+        if sys.stdin.isatty():
+            value = getpass.getpass(_("Value of {name}: ").format(name=args.secret))
+        else:
+            value = sys.stdin.read().rstrip("\n")
+        pipeline_secrets.set_secret(args.secret, value)
+        print(_("Secret {name} saved.").format(name=args.secret))
+        return 0
+    if command == "remove":
+        if not pipeline_secrets.remove(args.secret):
+            raise ValueError(_("No secret {name}.").format(name=args.secret))
+        print(_("Secret {name} removed.").format(name=args.secret))
+        return 0
+    return 2
+
+
+@loops_cli.command_runner
+def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
+    command = args.workflow_command
+    if command == "list":
+        found = storage.list_pipelines()
+        if not found:
+            print(_("No workflows yet — import one: ccc workflow import FILE"))
+        for pipeline in found:
+            last = storage.list_pipeline_runs(pipeline.name, limit=1)
+            state = _("on") if pipeline.enabled else _("off")
+            when = f"{pipeline.next_run_at:%Y-%m-%d %H:%M}" if pipeline.next_run_at else "—"
+            print(f"{pipeline.name:<24} {state:<8} {_triggers(pipeline.definition):<24} {_('next')} {when}  "
+                  f"{_('last')} {_(pipelines.STATUS_LABELS[last[0].status]) if last else '—'}")
+            print(f"    {pipelines.describe(pipeline.definition)}")
+        return 0
+    if command == "show":
+        pipeline = storage.find_pipeline(args.name)
+        if pipeline is None:
+            raise ValueError(_("No workflow “{name}”.").format(name=args.name))
+        print(pipelines.details(pipeline.definition))
+        return 0
+    if command == "import":
+        definition = pipelines.read_definition(args.path)
+        print(pipelines.describe(definition))
+        print(pipelines.details(definition))
+        if not args.yes:
+            print(_("Not saved. A workflow runs commands on this machine, connects to the addresses above and tells "
+                    "AI what to do, with full permissions — read the above; save it with --yes."))
+            return 1
+        if storage.find_pipeline(definition["name"]) is not None and not args.replace:
+            raise ValueError(_("You have a workflow “{name}” already: --replace to overwrite it.").format(
+                name=definition["name"]))
+        pipelines.save(storage, definition)
+        print(_("Workflow “{name}” saved.").format(name=definition["name"]))
+        return 0
+    if command == "export":
+        print(_("Exported to {path}").format(path=pipelines.export(storage, args.name, args.folder)))
+        return 0
+    if command == "delete":
+        if not storage.delete_pipeline(args.name):
+            raise ValueError(_("No workflow “{name}”.").format(name=args.name))
+        print(_("Workflow “{name}” deleted.").format(name=args.name))
+        return 0
+    if command in ("enable", "disable"):
+        if not pipelines.set_enabled(storage, args.name, command == "enable"):
+            raise ValueError(_("No workflow “{name}”.").format(name=args.name))
+        print(_("Its schedule is on.") if command == "enable" else _("Its schedule is off."))
+        return 0
+    if command == "run":
+        started = pipelines.start(storage, args.name, _inputs(args.input), here=args.now)
+        if args.now:
+            return _run_here(storage, started)
+        print(_("Run {id} queued — the daemon starts it.").format(id=started.id))
+        return wait(storage, started.id, sleep) if args.wait else 0
+    if command == "runs":
+        found = storage.list_pipeline_runs(args.name, limit=args.limit)
+        print("\n".join(_run_line(r) for r in found) if found else _("No runs yet."))
+        return 0
+    if command == "log":
+        _log(storage, args.run)
+        return 0
+    if command == "stop":
+        if not pipelines.stop(storage, args.run):
+            raise ValueError(_("Run {id} isn't running.").format(id=args.run))
+        print(_("Run {id} stops.").format(id=args.run))
+        return 0
+    if command == "secrets":
+        return _secrets(args)
+    return None

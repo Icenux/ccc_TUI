@@ -113,6 +113,10 @@ phone via Remote Control.
 - **Hooks** (`w`) — a chain of agents on one task: planner, your
   approval, the build, a check, reviewers in parallel and an arbiter, with
   bounded rounds back to the build; your own templates as JSON.
+- **Workflow** (`ccc workflow`) — your own automations: a graph of nodes
+  (Claude or another agent, shell, HTTP, if / merge, notify) that the
+  daemon runs on demand or on a schedule, in parallel where it can, with
+  retries, timeouts and secrets kept apart.
 - **Board** (`B` in Conversations) — several conversations and shells side
   by side, each the real Claude Code / shell in its own tile; named boards
   as tabs that keep running in the background, five layouts and a layout
@@ -221,6 +225,7 @@ Language):
 - [Reviews](src/ccc/help/review.md)
 - [Goal loop](src/ccc/help/goal.md)
 - [Hooks](src/ccc/help/hooks.md)
+- [Workflow](src/ccc/help/workflow.md)
 - [Archive](src/ccc/help/archive.md)
 - [Usage limits & blocked queues](src/ccc/help/limits.md)
 - [Approving tool calls](src/ccc/help/approvals.md)

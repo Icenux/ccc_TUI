@@ -47,6 +47,12 @@ ccc-tui`); changed in Settings they work right away.
 | `ccc hooks approve CONVERSATION` / `reject CONVERSATION` | answer the step a run waits at (`--note "…"` for the next step) |
 | `ccc hooks stop CONVERSATION` | stop its hook |
 | `ccc hooks import FILE` / `export TEMPLATE FOLDER` / `delete TEMPLATE` | your own templates as JSON |
+| `ccc workflow import FILE [--yes] [--replace]` / `export NAME FOLDER` / `delete NAME` | your [workflows](workflow.md) as JSON; the import shows everything one does and saves it only with `--yes` |
+| `ccc workflow list` / `show NAME` | workflows (on/off, triggers, next and last run) / everything one does, node by node |
+| `ccc workflow run NAME [-i NAME=VALUE]…` | start one; `--wait` = wait until it ends (exit code 0 when it succeeded), `--now` = run it here instead of in the daemon |
+| `ccc workflow runs [NAME]` / `log RUN` / `stop RUN` | runs, newest first / what each node got and gave back / stop a run |
+| `ccc workflow enable NAME` / `disable NAME` | turn its schedule on / off |
+| `ccc workflow secrets list` / `set NAME` / `remove NAME` | secrets for `{{secrets.NAME}}` (the value is asked for or read from standard input; never shown) |
 | `ccc api serve [--port N]` | run the [API for the Android app](android-api.md) (normally run by `ccc-api.service`) |
 | `ccc api token [--new]` | make the token the app signs in with (shown only then); `--new` = a new one, every device is signed out |
 | `ccc api pair [--server URL] [--image [FILE]]` | show a QR code the app scans to sign in (good for 5 minutes, once); `--image` saves it as a picture instead, for when the terminal's drawing won't scan |

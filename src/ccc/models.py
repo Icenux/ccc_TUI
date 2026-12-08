@@ -364,3 +364,55 @@ class BoardTile:
     @property
     def is_shell(self) -> bool:
         return self.queue_id is None
+
+
+class PipelineStatus(str, Enum):
+    """A workflow run (ccc.pipelines; "Workflow" in the UI, #222)."""
+    QUEUED = "queued"  # waits for the daemon (or for a run of the same workflow to end)
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    STOPPING = "stopping"  # you asked it to stop; the daemon ends what runs
+    STOPPED = "stopped"
+
+
+@dataclass
+class Pipeline:
+    """A workflow: its definition (ccc.pipelines.validate) and when its schedule runs it next."""
+    name: str
+    definition: dict
+    enabled: bool = True
+    next_run_at: datetime | None = None
+    created_at: datetime = field(default_factory=datetime.now)
+    updated_at: datetime = field(default_factory=datetime.now)
+
+
+@dataclass
+class PipelineRun:
+    """One run of a workflow, with a snapshot of its definition: later edits don't change it."""
+    id: int
+    pipeline: str
+    definition: dict
+    trigger: str  # "manual" | "schedule"
+    input: dict = field(default_factory=dict)
+    status: PipelineStatus = PipelineStatus.QUEUED
+    error: str = ""
+    created_at: datetime = field(default_factory=datetime.now)
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+@dataclass
+class NodeRun:
+    """One attempt of one node of a run: what it was given and what it gave back."""
+    id: int
+    run_id: int
+    node: str
+    kind: str
+    attempt: int
+    status: str  # "running" | "done" | "skipped" | "error"
+    input: str = ""
+    output: str = ""
+    error: str = ""
+    started_at: datetime = field(default_factory=datetime.now)
+    finished_at: datetime | None = None

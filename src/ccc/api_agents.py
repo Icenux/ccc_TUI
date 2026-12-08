@@ -211,7 +211,7 @@ class AgentEndpoints:
         self._queue(queue_id)
         name = text_of(body, "template")
         if name not in workflows.templates(self.storage):
-            raise ApiError(HTTPStatus.BAD_REQUEST, _("No such workflow template."))
+            raise ApiError(HTTPStatus.BAD_REQUEST, _("No such hook template."))
         _started(workflows.start, self.storage, queue_id, name, text_of(body, "task"), text_of(body, "check"),
                  _rounds(body, None))
         return self.workflows(queue_id)
@@ -220,7 +220,7 @@ class AgentEndpoints:
         """{"approve": bool, "note"}: your answer at the step the run waits at."""
         self._queue(queue_id)
         if not workflows.answer_gate(self.storage, queue_id, flag_of(body, "approve", False), text_of(body, "note")):
-            raise ApiError(HTTPStatus.CONFLICT, _("No workflow waits for your answer."))
+            raise ApiError(HTTPStatus.CONFLICT, _("No hook waits for your answer."))
         return self.workflows(queue_id)
 
     def stop_workflow(self, queue_id: int) -> dict:

@@ -5,7 +5,7 @@ Změň, co potřebuješ, a stiskni `Ctrl+S` (*Uložit*). `Esc` (*Zrušit*)
 změny zahodí. Tlačítka jako *Poslat testovací zprávu*, *Vypnout* nebo
 *Zálohovat hned* fungují okamžitě; ta, která něco nevratně zahodí
 (*Vypnout* s tokenem nebo webhookem, smazání předvolby, přednastaveného
-promptu nebo šablony workflow, odhlášení zařízení, *Zapomenout*), se
+promptu nebo šablony hooku, odhlášení zařízení, *Zapomenout*), se
 nejdřív zeptají.
 
 Záložky **Účty**, **Předvolby** a **Připojení a aktualizace** ukládají
@@ -26,7 +26,7 @@ klikem); *Uložit* použije všechny záložky, které neukládají hned:
 | Účty | Účty Claude |
 | Fronty | Fronty |
 | Notifikace | Telegram, Discord |
-| Předvolby | Přednastavené prompty, Předvolby nové konverzace, Šablony workflow |
+| Předvolby | Přednastavené prompty, Předvolby nové konverzace, Šablony hooků |
 | Data | Exporty, Měsíční archiv analytiky, Data |
 | Připojení a aktualizace | Spárovat nové zařízení, Zařízení, Co smí telefon, Aktualizace |
 
@@ -45,7 +45,7 @@ zařízeními).
 | Předvolby nové konverzace | smaže předvolby uložené v okně [Nová konverzace](new-conversation.md) |
 | Klávesové zkratky | změna libovolné klávesy, export / import — viz níže |
 | Účty Claude | účty, pod kterými konverzace běží: přidání (složka `~/.claude-NAZEV` nalezená na počítači, nebo nová), *Přihlásit* (přihlášení Claude Code; ccc mezitím ustoupí stranou), výchozí účet pro nové konverzace, barva, *Zapomenout* (nejdřív se zeptá: složka účtu s přihlášením a historií zůstane, agent / API přijde o svůj příkaz, nastavení i uložený API klíč); *Napojit stavový řádek* nastaví [`ccc statusline`](command-line.md#stavový-řádek) v `settings.json` účtu (tvůj vlastní stavový řádek zůstane, předá se přes `--then`); *Přidat agenta / API…* přidá jiného agenta spouštěného příkazovou řádkou — vše hned, bez Uložit |
-| Šablony workflow | šablony [workflow](workflows.md): *Exportovat* do složky, *Importovat…* ze souboru (nejdřív ukáže všechno, co by dělala, uloží se až po potvrzení), *Smazat* vlastní |
+| Šablony hooků | šablony [hooků](hooks.md): *Exportovat* do složky, *Importovat…* ze souboru (nejdřív ukáže všechno, co by dělala, uloží se až po potvrzení), *Smazat* vlastní |
 | Exporty | složka pro exportované konverzace (`e`) a snímky obrazovky (`Alt+S`); volitelně posílat každý export na Telegram / Discord |
 | Měsíční archiv analytiky | viz [Analytika](analytics.md) |
 | Aktualizace | hledání nových verzí ccc, zapnuto / vypnuto — viz níže |
@@ -83,7 +83,7 @@ v každé konverzaci přes `Alt+1` … `Alt+9`.
 
 Dlouhé zadání se líp píše ve skutečném editoru. `Ctrl+E` v libovolném
 textovém poli — v poli pro zprávu v Konverzacích, v oknech úkolu,
-routiny, cíle, recenze, workflow a dotazu — otevře jeho text v editoru
+routiny, cíle, recenze, hooků a dotazu — otevře jeho text v editoru
 vybraném tady. ccc ustoupí, dokud editor nezavřeš (i v tmuxu a přes
 SSH); co uložíš, se vrátí do pole — neodešle se, můžeš ho ještě upravit.
 Zavření bez uložení nic nezmění.
@@ -170,8 +170,8 @@ tlačítkem *Uložit*, v terminálu hned (`Ctrl+S`).
 |---|---|---|
 | Fronta | fronta doběhla nebo se zastavila kvůli chybě | zapnuto |
 | Limity využití | čekání na obnovu limitu a pokračování | zapnuto |
-| Potřebuje tebe | nástroj ke schválení, brána workflow, odpověď na otázku | zapnuto |
-| Výsledky | workflow, cíl nebo review skončilo | zapnuto |
+| Potřebuje tebe | nástroj ke schválení, brána hooku, odpověď na otázku | zapnuto |
+| Výsledky | hook, cíl nebo review skončilo | zapnuto |
 | Aktualizace | je dostupná nová verze ccc; instalace aktualizace selhala | zapnuto |
 | Konverzace začala | konverzace začne pracovat po 10 a více minutách klidu | vypnuto |
 | Rutiny | rutina se spustila nebo se přeskočila | vypnuto |

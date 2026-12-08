@@ -73,7 +73,7 @@ async def test_conversation_keys_show_with_a_conversation_and_archive_hides_what
         await pilot.pause()
         shown = {item[1] for item in footer_items(app)}
         assert {"Restore", "Delete", "Search"} <= shown
-        assert not shown & {"Routines", "Goal", "Review", "Workflow", "Tasks", "Approve"}
+        assert not shown & {"Routines", "Goal", "Review", "Hooks", "Tasks", "Approve"}
 
 
 @pytest.mark.asyncio

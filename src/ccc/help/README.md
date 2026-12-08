@@ -16,7 +16,7 @@ the screen you're on.
 9. [Agents](agents.md)
 10. [Reviews](review.md)
 11. [Goal loop](goal.md)
-12. [Workflows](workflows.md)
+12. [Hooks](hooks.md)
 13. [Archive](archive.md)
 14. [Usage limits & blocked queues](limits.md)
 15. [Approving tool calls](approvals.md)

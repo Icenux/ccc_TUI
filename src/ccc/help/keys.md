@@ -72,7 +72,7 @@ name the default keys.
 | `b` | Subagents of the conversation: tree and timeline, prompt, steps, result (b or Esc back) |
 | `v` | Review its changes with a fresh reviewer (once or until it passes) |
 | `G` | Goal loop: rounds of work, check and review until the goal is met |
-| `w` | Workflow: plan, approve, build, check, parallel reviews, arbiter |
+| `w` | Hooks: plan, approve, build, check, parallel reviews, arbiter |
 | `Ctrl+J` | New line in the message box (Shift+Enter where supported) |
 | `Alt+Enter` | Send the message right away, past the queue (Ctrl+Enter where supported) |
 | `Alt+1` | Preset prompt 1–9 (⏎ sends it, ✎ puts it into the message box; set in Settings) |
@@ -180,11 +180,11 @@ name the default keys.
 | `Ctrl+S` | Start the goal loop |
 | `Esc` | Close |
 
-## Workflow (w)
+## Hooks (w)
 
 | Key | |
 |---|---|
-| `Ctrl+S` | Start the workflow |
+| `Ctrl+S` | Start the hook |
 | `Esc` | Close |
 
 ## Approval window (p)
@@ -217,7 +217,7 @@ name the default keys.
 | `+` | Add a prompt (this queue's path prefilled) |
 | `v` | Review its changes with a fresh reviewer (once or until it passes) |
 | `G` | Goal loop: rounds of work, check and review until the goal is met |
-| `w` | Workflow: plan, approve, build, check, parallel reviews, arbiter |
+| `w` | Hooks: plan, approve, build, check, parallel reviews, arbiter |
 | `r` | Blocked: run the failed task again / resume one paused at a limit |
 
 ## Preset prompt editor (Settings → Add / Edit)

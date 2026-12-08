@@ -64,7 +64,7 @@ port).
 ## V aplikaci
 
 Všechno, co umí okno ccc, upravené pro telefon: konverzace, fronta
-úkolů, recenze, cíle, workflow, rutiny, živé
+úkolů, recenze, cíle, hooky, rutiny, živé
 relace, analytika, nastavení — a Claude Code interaktivní konverzace
 živě, s klávesami pro jeho nabídky.
 
@@ -192,8 +192,8 @@ jen to, co platí pro obě strany.
 | `GET /conversations/{id}/overview` | konverzace na první pohled: `now` (`state`, `state_label`, `pending`, `last_event`, `context`), `changes` (větev, `added`, `removed`, `ahead`, `behind`, `files` se `status` a řádky; `null`, kde ccc nesmí spouštět git), `usage` (`today`, `total`, 14 `days`, `models`) a `errors` (`current`, `count`, `recent` běhy) |
 | `GET /conversations/{id}/reviews` | její [recenze](review.md), nejnovější první; `POST` o jednu požádá `{"instructions", "until_pass", "rounds"}`; `POST …/reviews/stop`; `POST /reviews/{id}/apply` pošle nálezy recenze FAIL / PARTIAL zpět jako úkol |
 | `GET /conversations/{id}/goals` | její [smyčky k cíli](goal.md); `POST` jednu spustí `{"goal", "check", "rounds"}`; `POST …/goals/stop` |
-| `GET /workflow-templates` | šablony [workflow](workflows.md) s jejich kroky |
-| `GET /conversations/{id}/workflows` | její běhy workflow, každý s kroky a tím, co řekl každý agent; `POST` jeden spustí `{"template", "task", "check", "rounds"}`; `POST …/workflows/answer` `{"approve", "note"}` u schvalovacího kroku; `POST …/workflows/stop` |
+| `GET /workflow-templates` | šablony [hooků](hooks.md) s jejich kroky |
+| `GET /conversations/{id}/workflows` | její běhy hooků, každý s kroky a tím, co řekl každý agent; `POST` jeden spustí `{"template", "task", "check", "rounds"}`; `POST …/workflows/answer` `{"approve", "note"}` u schvalovacího kroku; `POST …/workflows/stop` |
 | `GET /routines` | všechny [rutiny](routines.md) a druhy plánu; `POST` přidá `{"conversation_id", "name", "prompt", "kind", "value", "fresh"}`; `POST /routines/{id}` ji změní, `DELETE` smaže; `POST …/enabled` `{"enabled"}`, `POST …/run` |
 | `GET /live-sessions` | [relace Claude Code](live-sessions.md) běžící na počítači (`kind`, `status`, `state` tak, jak je pojmenoval Claude Code, a `kind_label`, `status_label`, `state_label` v jazyce požadavku); `POST /live-sessions/{id}/prompt` `{"prompt"}` |
 | `GET /analytics?year=&month=` | tokeny měsíce po dnech, modelech a konverzacích, měsíce s daty ([Analytika](analytics.md)); `POST /analytics/archive` archivuje skončené měsíce hned |

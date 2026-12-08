@@ -94,7 +94,7 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("screen.review", "v", N_("Review the conversation's changes"), (*_CONVERSATIONS, "queue_detail")),
     KeyAction("screen.goal", "G", N_("Goal loop: work in rounds until a reviewer says it's met"),
               (*_CONVERSATIONS, "queue_detail")),
-    KeyAction("screen.workflow", "w", N_("Workflow: a chain of agents (plan, build, reviews, arbiter)"),
+    KeyAction("screen.workflow", "w", N_("Hooks: a chain of agents (plan, build, reviews, arbiter)"),
               (*_CONVERSATIONS, "queue_detail")),
     # The id is older than the key's reach: it opens one conversation's tasks window from any view.
     KeyAction("conversations.tasks", "T", N_("Tasks editor of the selected conversation"), VIEWS),

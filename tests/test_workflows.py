@@ -188,14 +188,14 @@ def test_one_at_a_time_and_stop(storage, queue):
 def _cli(*argv):
     parser = argparse.ArgumentParser()
     workflows_cli.add_parser(parser.add_subparsers(dest="command"))
-    return parser.parse_args(["workflow", *argv])
+    return parser.parse_args(["hooks", *argv])
 
 
 def test_cli(storage, queue, tmp_path, capsys):
     assert workflows_cli.run(storage, _cli("templates")) == 0
     assert "build-reviews-arbiter" in capsys.readouterr().out
     assert workflows_cli.run(storage, _cli("export", "full", str(tmp_path))) == 0
-    assert workflows_cli.run(storage, _cli("import", str(tmp_path / "full.ccc-workflow.json"), "--name", "mine",
+    assert workflows_cli.run(storage, _cli("import", str(tmp_path / "full.ccc-hook.json"), "--name", "mine",
                                            "--yes")) == 0
     assert workflows_cli.run(storage, _cli("start", "shop", "mine", "Add export", "--rounds", "2")) == 0
     [run] = storage.list_workflow_runs(queue.id)
@@ -225,7 +225,7 @@ async def test_your_check_command_wins_and_a_template_brief_is_marked_as_the_tem
     run = workflows.start(storage, queue.id, "t", "task", "pytest -q")
     run = await _advance(storage, run, Agents())
     prompt = storage.get_item(run.item_id).prompt_text
-    assert "Notes from the workflow template “t”" in prompt and "> Prefer small functions." in prompt
+    assert "Notes from the hook template “t”" in prompt and "> Prefer small functions." in prompt
     _build_done(storage, run)
     ran = []
     await _advance(storage, run, Agents(), check=lambda command, cwd: ran.append(command) or (True, ""))
@@ -289,6 +289,12 @@ async def test_a_reviewer_that_raises_fails_the_run_once_the_others_finished(sto
     events = {e.name: e for e in storage.workflow_events(run.id) if e.kind == "review"}
     assert events["a"].status == "error" and "command not found" in events["a"].output
     assert events["b"].status == "done"
+
+
+@pytest.mark.parametrize("file", ["mine.ccc-hook.json", "mine.ccc-workflow.json", "mine.json"])
+def test_a_template_file_is_named_after_its_file_without_the_suffix(tmp_path, file):
+    # .ccc-workflow.json: exported before workflows were renamed to hooks.
+    assert workflows.import_name(tmp_path / file, None, {}) == "mine"
 
 
 @pytest.mark.parametrize("name", ["../../x", "a/b", "..", ".hidden", "x" * 65, "a\\b", "", 5, ["x"]])

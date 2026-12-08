@@ -16,7 +16,7 @@ na obrazovce, kde právě jsi.
 9. [Agenti](agents.md)
 10. [Recenze](review.md)
 11. [Smyčka k cíli](goal.md)
-12. [Workflow](workflows.md)
+12. [Hooks](hooks.md)
 13. [Archiv](archive.md)
 14. [Limity využití a zablokované fronty](limits.md)
 15. [Schvalování nástrojů](approvals.md)

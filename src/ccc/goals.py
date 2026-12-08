@@ -112,7 +112,7 @@ def _no_workflow(storage, queue_id: int) -> None:
     from ccc import workflows  # it imports this module
 
     if workflows.active(storage, queue_id) is not None:
-        raise ValueError(_("A workflow is already running in this conversation."))
+        raise ValueError(_("A hook is already running in this conversation."))
 
 
 def stop(storage, queue_id: int) -> bool:

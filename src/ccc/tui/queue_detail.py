@@ -103,7 +103,7 @@ class QueueDetailScreen(SidebarScreen):
         keymap.binding("screen.add_prompt", "add_prompt", _("Add prompt"), show=False),
         keymap.binding("screen.review", "review", _("Review")),
         keymap.binding("screen.goal", "goal", _("Goal")),
-        keymap.binding("screen.workflow", "workflow", _("Workflow")),
+        keymap.binding("screen.workflow", "workflow", _("Hooks")),
     ]
 
     def __init__(self, storage: Storage, queue_id: int):

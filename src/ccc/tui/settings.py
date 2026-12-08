@@ -1,7 +1,7 @@
 """Settings window (Ctrl+P on any screen): look of the app, Telegram and Discord
 notifications, how queues continue, launch presets and the database backup —
 everything `ccc config` can change, without leaving the TUI — and what
-`ccc profile`, `ccc api` and `ccc workflow` set up: accounts (sign-in,
+`ccc profile`, `ccc api` and `ccc hooks` set up: accounts (sign-in,
 status line, agents / APIs), what the phone may do, workflow templates."""
 from __future__ import annotations
 
@@ -373,7 +373,7 @@ class SettingsModal(CccModal):
                      "Changes here apply at once."), classes="settings-hint"),
             ApiAccessPanel(self.storage),
         )
-        workflow_box = _section(_("Workflow templates"), WorkflowTemplatesPanel(self.storage))
+        workflow_box = _section(_("Hook templates"), WorkflowTemplatesPanel(self.storage))
         accounts_box = _section(
             _("Claude accounts"),
             Static(_("Each account is a folder of Claude Code with its own login; a conversation runs under the "

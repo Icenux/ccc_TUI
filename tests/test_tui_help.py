@@ -88,4 +88,4 @@ async def test_guide_switches_topics_and_follows_links(tmp_path):
         help_screen.query_one(OptionList).highlighted = len(help_screen.query_one(OptionList).options) - 1
         await pilot.pause()
         assert help_screen.topic == "keys"
-        assert "Ctrl+J" in markdown.source and "Ctrl+]" in markdown.source
+        assert "Ctrl+J" in markdown.source and "Ctrl+X" in markdown.source

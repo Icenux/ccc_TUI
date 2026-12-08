@@ -20,9 +20,6 @@ class Host(App):
     def on_terminal_pane_exited(self, message):
         self.events.append(("exited", message.returncode))
 
-    def on_terminal_pane_released(self, message):
-        self.events.append(("released",))
-
 
 async def wait_for(pane, text, seconds=5):
     for _ in range(int(seconds * 50)):
@@ -70,15 +67,12 @@ async def test_keys_and_paste_reach_the_command_and_it_is_resized():
 
 
 @pytest.mark.asyncio
-async def test_release_key_and_exit_are_reported():
+async def test_exit_is_reported():
     app = Host(["sh", "-c", "sleep 0.5"])
     async with app.run_test(size=(40, 6)) as pilot:
         pane = app.query_one(TerminalPane)
         pane.focus()
         await pilot.pause(0.2)
-        await pilot.press("ctrl+right_square_bracket")
-        await pilot.pause(0.2)
-        assert ("released",) in app.events
         for _ in range(100):
             if any(e[0] == "exited" for e in app.events):
                 break

@@ -30,14 +30,14 @@ def test_start_makes_the_server_transparent(monkeypatch):
     calls = []
     def fake(*args, input_text=None):
         calls.append(args)
-        return subprocess.CompletedProcess(args, 1, "", "")  # no detach key bound yet
+        return subprocess.CompletedProcess(args, 1, "", "")  # no detach key from an earlier ccc
 
     monkeypatch.setattr(ms, "_tmux", fake)
     ms.start(_queue(delivery_mode=DeliveryMode.INTERACTIVE), ["claude"])
     assert calls[0][:4] == ("new-session", "-d", "-s", "q7")
     assert ("set-option", "-g", "prefix", "None") in calls
     assert ("set-option", "-g", "status", "off") in calls
-    assert ("bind-key", "-n", "C-]", "detach-client") in calls
+    assert not any(c[:2] == ("bind-key", "-n") and "detach-client" in c for c in calls)  # no key leaves (#400)
     # Programs in the session must not be able to set the clipboard (OSC 52),
     # also on a server that was started with another value.
     assert [c for c in calls if "set-clipboard" in c] == [("set-option", "-g", "set-clipboard", "external")]
@@ -52,7 +52,8 @@ def test_start_makes_the_server_transparent(monkeypatch):
     assert not any("terminal-features" in c and "clipboard" in str(c) for c in calls)
 
 
-def test_a_changed_detach_key_replaces_the_old_one(monkeypatch):
+def test_the_detach_key_of_an_earlier_ccc_is_unbound(monkeypatch):
+    """#400: a sessions' server that outlived the upgrade loses the key that closed Claude Code."""
     calls = []
 
     def fake(*args, input_text=None):
@@ -60,10 +61,10 @@ def test_a_changed_detach_key_replaces_the_old_one(monkeypatch):
         return subprocess.CompletedProcess(args, 0, "C-]\n", "")
 
     monkeypatch.setattr(ms, "_tmux", fake)
-    ms.set_detach_key("F5")
+    ms.make_transparent()
     assert ("unbind-key", "-n", "C-]") in calls
-    assert ("bind-key", "-n", "F5", "detach-client") in calls
-    assert ("set-option", "-g", ms.DETACH_OPTION, "F5") in calls
+    assert ("set-option", "-gu", ms.DETACH_OPTION) in calls
+    assert not any("detach-client" in c for c in calls)
 
 
 def test_command_existing_session_resumes():

@@ -81,15 +81,14 @@ def is_running(queue_id: int) -> bool:
 # The server is shown inside ccc's own tmux window (tui.cli_pane) through a
 # nested client, so it must be invisible: no prefix (every key goes to
 # Claude), no status bar, mouse wheel scrolls
-# Claude's history, and Ctrl+] (keymap's conversations.close_claude) leaves
-# (detaches) — Claude keeps running.
+# Claude's history. No key leaves it (#400): Claude Code stays on screen
+# while its conversation is open; it goes when Claude ends.
 # set-clipboard is pinned to "external" (only tmux itself may set the
 # clipboard): "on" would let any text shown in the session (tool output,
 # file contents) write the user's clipboard through an OSC 52 escape. Set
 # explicitly, not left to the default, so a server started with another
 # value is put back on every start.
-DETACH_KEY = "C-]"
-# The detach key bound now (server option), so a changed one replaces it.
+# The detach key an earlier ccc bound (server option): unbound now (#400).
 DETACH_OPTION = "@ccc-detach-key"
 # tmux user-keys (see TRANSPARENT_OPTIONS): copy mode's copy and leave.
 COPY_SEQUENCE = "\x1b[19991~"
@@ -150,26 +149,25 @@ def start(queue: Queue, command: list[str]) -> None:
     make_transparent()
 
 
-def make_transparent(detach_key: str | None = None) -> None:
+def make_transparent() -> None:
     """Server-wide options (idempotent; the server may have been started
-    before ccc set them). The detach key: `detach_key`, else the one bound
-    already, else Ctrl+]."""
+    before ccc set them)."""
     tmux.load_config(_tmux)  # ccc's own tmux.conf (#335 #336), nothing of a stock tmux
     for args in TRANSPARENT_OPTIONS:
         _tmux(*args)
-    set_detach_key(detach_key)
+    unbind_detach_key()
 
 
-def set_detach_key(key: str | None = None) -> None:
-    """Bind `key` (tmux name) to leave the session; the previous one is
-    unbound. None keeps the current one (Ctrl+] when there's none)."""
+def unbind_detach_key() -> None:
+    """The key an earlier ccc bound to leave a session (Ctrl+], or the one
+    set in Settings) goes (#400): on a server that outlived the upgrade it
+    would still close Claude Code."""
     result = _tmux("show-options", "-gv", DETACH_OPTION)
     old = result.stdout.strip() if result.returncode == 0 else ""
-    key = key or old or DETACH_KEY
-    if old and old != key:
-        _tmux("unbind-key", "-n", old)
-    _tmux("bind-key", "-n", key, "detach-client")
-    _tmux("set-option", "-g", DETACH_OPTION, key)
+    if not old:
+        return
+    _tmux("unbind-key", "-n", old)
+    _tmux("set-option", "-gu", DETACH_OPTION)
 
 
 def _pid_alive(pid: int) -> bool:

@@ -85,13 +85,13 @@ the right of its menu:
 |---|---|
 | `Enter` on a conversation | open its Claude Code and put the keyboard there |
 | `Alt+0` | switch the keyboard between ccc and Claude (or click where you want to type) |
-| `Ctrl+]` | close Claude's pane — Claude keeps running, `Enter` opens it again |
 | `Alt+N` | open the next conversation that needs you, here in the pane (also from Claude Code) |
 | select with the mouse | copies to your clipboard (also over SSH and in Termux); the selection stays shown until you type or click |
 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | copy the selection / paste the last copy |
 
 Under Claude a bar shows your [preset prompts](settings.md) — click one
-to use it. `Alt+0` and `Ctrl+]` are also in ccc's bar at the bottom.
+to use it. `Alt+0` is also in ccc's bar at the bottom. Claude's pane stays
+while its conversation is open; `Ctrl+X` ends Claude Code.
 
 **What needs you** shows in Claude's title bar, so you see it while you
 type there — or when Claude takes the whole window on a phone, where the

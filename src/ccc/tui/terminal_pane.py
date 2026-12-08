@@ -162,8 +162,7 @@ def encode_key(key: str, character: str | None, application_cursor: bool = False
 
 class TerminalPane(Widget, can_focus=True):
     """Runs `command` in a pty and shows it. While focused every key goes
-    to the command, except `release_key`, which posts `Released` (the way
-    back to ccc)."""
+    to the command, except the `passthrough` ones (ccc's own, such as Alt+0)."""
 
     DEFAULT_CSS = """
     TerminalPane {
@@ -172,9 +171,6 @@ class TerminalPane(Widget, can_focus=True):
     }
     """
 
-    class Released(Message):
-        """The release key was pressed."""
-
     class Exited(Message):
         """The command ended."""
 
@@ -182,13 +178,12 @@ class TerminalPane(Widget, can_focus=True):
             super().__init__()
             self.returncode = returncode
 
-    def __init__(self, command: list[str], *, release_key: str = "ctrl+right_square_bracket",
+    def __init__(self, command: list[str], *,
                  passthrough: frozenset[str] | set[str] = frozenset(),
                  env: dict[str, str] | None = None,
                  copy_sequence: str = "", cancel_sequence: str = "", **kwargs) -> None:
         super().__init__(**kwargs)
         self.command = command
-        self.release_key = release_key
         # Keys that are ccc's, not the command's: they go on to the screen's bindings.
         self.passthrough = frozenset(passthrough)
         self.modes: set[int] = set()  # DEC private modes the command has switched on
@@ -391,11 +386,6 @@ class TerminalPane(Widget, can_focus=True):
     # -- input --------------------------------------------------------
 
     async def _on_key(self, event: events.Key) -> None:
-        if event.key == self.release_key:
-            event.stop()
-            event.prevent_default()
-            self.post_message(self.Released())
-            return
         if event.key == "ctrl+shift+c":
             # Copies the selection; without one it does nothing (never
             # Ctrl+C = interrupt to the command).

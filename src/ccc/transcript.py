@@ -71,6 +71,30 @@ TOOL_PREVIEW_MAX_CHARS = 80
 TOOL_RESULT_MAX_CHARS = 4000
 
 
+# The input field that says what a call does, by tool (a command, a file, a pattern…): the line shows
+# it as written, not the input's JSON with its quotes and escaped newlines (#401).
+_TOOL_MAIN_FIELDS = ("command", "file_path", "notebook_path", "pattern", "url", "query", "description", "prompt",
+                     "skill", "path")
+
+
+def tool_preview(tool_input) -> str:
+    """One line about a tool call: its main input (Bash's command, Read's file, Grep's pattern), its first
+    line only, at most TOOL_PREVIEW_MAX_CHARS; an input without one as compact JSON."""
+    if isinstance(tool_input, dict):
+        main = next((tool_input[f] for f in _TOOL_MAIN_FIELDS
+                     if isinstance(tool_input.get(f), str) and tool_input[f].strip()), None)
+    else:
+        main = None
+    if main is None:
+        text = json.dumps(tool_input, ensure_ascii=False)
+    else:
+        lines = main.strip().splitlines()
+        text = lines[0] + (" …" if len(lines) > 1 else "")
+    if len(text) > TOOL_PREVIEW_MAX_CHARS:
+        text = text[:TOOL_PREVIEW_MAX_CHARS] + "…"
+    return text
+
+
 def _tool_result_text(content) -> str:
     if isinstance(content, str):
         text = content
@@ -141,9 +165,7 @@ def _events_from_line(data: dict) -> list[TranscriptEvent]:
                     events.append(TranscriptEvent(kind="assistant_text", text=text, timestamp=timestamp))
             elif block_type == "tool_use":
                 name = block.get("name", "?")
-                input_preview = json.dumps(block.get("input", {}), ensure_ascii=False)
-                if len(input_preview) > TOOL_PREVIEW_MAX_CHARS:
-                    input_preview = input_preview[:TOOL_PREVIEW_MAX_CHARS] + "…"
+                input_preview = tool_preview(block.get("input", {}))
                 events.append(
                     TranscriptEvent(
                         kind="tool_call",

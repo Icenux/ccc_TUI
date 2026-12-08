@@ -426,3 +426,13 @@ def test_the_default_transcripts_are_where_claude_code_keeps_them(tmp_path, monk
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "config"))
     assert transcript.project_roots() == [tmp_path / "config" / "projects"]
     assert transcript.every_project_root()[0] == tmp_path / "config" / "projects"
+
+
+def test_tool_preview_shows_the_main_input_as_written():
+    from ccc.transcript import tool_preview
+
+    assert tool_preview({"command": "sed -n 1,5p a.py", "description": "Show lines"}) == "sed -n 1,5p a.py"
+    assert tool_preview({"command": "python3 - <<'EOF'\nprint(1)\nEOF"}) == "python3 - <<'EOF' …"
+    assert tool_preview({"file_path": "src/a.py", "old_string": "x"}) == "src/a.py"
+    assert tool_preview({"pattern": "def main", "path": "src"}) == "def main"
+    assert tool_preview({"todos": []}) == '{"todos": []}'

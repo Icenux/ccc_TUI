@@ -288,7 +288,7 @@ class ConversationsScreen(SidebarScreen):
     ConversationsScreen .message-box {
         border: round $ccc-human;
         padding: 0 1;
-        margin-bottom: 1;
+        margin: 1 0;
     }
     ConversationsScreen .message-box-human {
         border: round $ccc-human;
@@ -313,10 +313,14 @@ class ConversationsScreen(SidebarScreen):
         margin: 0;
         padding: 0;
     }
+    /* No empty line at the bottom of every reply (#401). */
+    ConversationsScreen .message-box Markdown > *:last-child {
+        margin-bottom: 0;
+    }
     ConversationsScreen Collapsible.tool-call {
         border: none;
         padding: 0;
-        margin: 0 0 1 0;
+        margin: 0;
         background: transparent;
     }
     ConversationsScreen Collapsible.tool-call CollapsibleTitle {
@@ -801,12 +805,14 @@ class ConversationsScreen(SidebarScreen):
             stale._ccc_removing = True  # may not be in the DOM yet: the query missed it
             stale.remove()
         if want and keep is None:
-            self.add_class("-cli-open")
             self._embedded_pane = ClaudePane(queue.id, queue.name, self.storage)
             self.query_one("#main").parent.mount(self._embedded_pane)
         elif not want:
-            self.remove_class("-cli-open")
             self._embedded_pane = None
+        # Every time, not only when a pane is mounted or removed: the
+        # transcript must never show beside Claude Code, nor in its place
+        # while it is open (#401).
+        self.set_class(want, "-cli-open")
         self._cli_open_for = queue.id if want else None
 
     def on_claude_pane_closed(self, message: ClaudePane.Closed) -> None:
@@ -952,8 +958,14 @@ class ConversationsScreen(SidebarScreen):
         to Conversations, Archive is unmounted after Conversations opened
         its pane — closing it then looked like Ctrl+], and it stayed shut."""
         if cli_pane.embedded():
-            if (pane := self.claude_pane()) is not None:
-                pane.remove()
+            for pane in self.query(ClaudePane):
+                if not getattr(pane, "_ccc_removing", False):
+                    pane._ccc_removing = True
+                    pane.remove()
+            # Forgotten too: kept, it looked to _sync_embedded_pane like the
+            # open pane when this screen came back, and Claude Code didn't
+            # (the transcript showed instead, #401).
+            self._embedded_pane = None
         elif self._cli_open_for is not None and cli_pane.available():
             cli_pane.close()
         self._cli_open_for = None

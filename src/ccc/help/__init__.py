@@ -23,6 +23,7 @@ TOPICS: list[tuple[str, str]] = [
     ("review", N_("Reviews")),
     ("goal", N_("Goal loop")),
     ("hooks", N_("Hooks")),
+    ("workflow", N_("Workflow")),
     ("archive", N_("Archive")),
     ("limits", N_("Usage limits & blocked queues")),
     ("approvals", N_("Approving tool calls")),

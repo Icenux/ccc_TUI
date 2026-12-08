@@ -202,6 +202,23 @@ async def workflows_loop(storage: Storage, notifier: Notifier, interval: float =
         await asyncio.sleep(interval)
 
 
+PIPELINE_CHECK_SECONDS = 2.0
+
+
+async def pipelines_loop(storage: Storage, notifier: Notifier, interval: float = PIPELINE_CHECK_SECONDS) -> None:
+    """Start the workflows (ccc.pipelines, #222) that are due or queued, each run in its own task."""
+    from ccc import pipelines
+
+    pipelines.recover_interrupted(storage)  # this daemon is the only one that runs them: none is running yet
+    while True:
+        try:
+            for run in await pipelines.tick(storage, notifier):
+                logger.info("workflow run %d (%s, %s) started", run.id, run.pipeline, run.trigger)
+        except Exception:
+            logger.exception("running workflows failed")
+        await asyncio.sleep(interval)
+
+
 WATCH_CHECK_SECONDS = 30.0
 HEALTH_CHECK_SECONDS = 6 * 3600.0
 
@@ -306,6 +323,7 @@ async def _run(db_path: str, run_fn: RunFn = execute) -> bool:
         _watched(reviews_loop(storage, notifier), "reviews"),
         _watched(goals_loop(storage, notifier), "goals"),
         _watched(workflows_loop(storage, notifier), "workflows"),
+        _watched(pipelines_loop(storage, notifier), "pipelines"),
         _watched(update_loop(storage, notifier), "updates"),
         _watched(watch_loop(storage, notifier, db_path), "watch"),
         _watched(api_loop(), "api"),

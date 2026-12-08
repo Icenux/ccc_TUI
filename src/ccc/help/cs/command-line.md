@@ -47,6 +47,12 @@ ccc-tui`); změněné v Nastavení platí hned.
 | `ccc hooks approve KONVERZACE` / `reject KONVERZACE` | odpoví na krok, na kterém běh čeká (`--note "…"` pro další krok) |
 | `ccc hooks stop KONVERZACE` | zastaví její hook |
 | `ccc hooks import SOUBOR` / `export ŠABLONA SLOŽKA` / `delete ŠABLONA` | vlastní šablony jako JSON |
+| `ccc workflow import SOUBOR [--yes] [--replace]` / `export NÁZEV SLOŽKA` / `delete NÁZEV` | tvá [workflow](workflow.md) jako JSON; import ukáže všechno, co dělá, a uloží ho až s `--yes` |
+| `ccc workflow list` / `show NÁZEV` | workflow (zapnuto/vypnuto, spouštěče, další a poslední běh) / všechno, co jedno dělá, uzel po uzlu |
+| `ccc workflow run NÁZEV [-i NÁZEV=HODNOTA]…` | spustí ho; `--wait` = počkat do konce (návratový kód 0, když prošlo), `--now` = spustit tady místo v daemonu |
+| `ccc workflow runs [NÁZEV]` / `log BĚH` / `stop BĚH` | běhy od nejnovějšího / co který uzel dostal a vrátil / zastavit běh |
+| `ccc workflow enable NÁZEV` / `disable NÁZEV` | zapne / vypne jeho plán |
+| `ccc workflow secrets list` / `set NÁZEV` / `remove NÁZEV` | tajemství pro `{{secrets.NAZEV}}` (na hodnotu se zeptá nebo ji přečte ze standardního vstupu; nikdy se neukáže) |
 | `ccc api serve [--port N]` | spustí [API pro aplikaci pro Android](android-api.md) (normálně ho spouští `ccc-api.service`) |
 | `ccc api token [--new]` | vytvoří token, kterým se aplikace přihlásí (ukáže se jen tehdy); `--new` = nový, všechna zařízení se odhlásí |
 | `ccc api pair [--server URL] [--image [SOUBOR]]` | ukáže QR kód, kterým se aplikace přihlásí (platí 5 minut, jednou); `--image` ho uloží jako obrázek, když se kód z terminálu nečte |

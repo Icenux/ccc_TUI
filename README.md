@@ -80,6 +80,8 @@ phone via Remote Control.
   mobile app / claude.ai.
 - **Approvals** — restricted conversations (*Accept edits*, *Plan
   only*) ask you in the TUI instead of silently failing.
+- **Notifications** (`I`) — ccc keeps every one and shows it in its window, on the
+  desktop with its own sound, and in the terminal you are logged in from over SSH.
 - **Telegram / Discord** — notifications when a queue finishes, needs you, fails or
   hits a limit, a device is paired or signed out…; you choose which kinds each service gets.
 - **Git** — each successful task is committed (in *Skip all permission
@@ -237,6 +239,7 @@ Language):
 - [Live sessions](src/ccc/help/live-sessions.md)
 - [Analytics](src/ccc/help/analytics.md)
 - [Settings & notifications](src/ccc/help/settings.md)
+- [Notifications in ccc, on the desktop and over SSH](src/ccc/help/notifications.md)
 - [Git: auto-commit](src/ccc/help/git.md)
 - [Command line](src/ccc/help/command-line.md)
 - [Troubleshooting & how it works](src/ccc/help/troubleshooting.md)

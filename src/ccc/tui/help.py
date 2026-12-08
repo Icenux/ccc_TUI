@@ -99,6 +99,7 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("views.tasks", N_("Tasks & Routines: every waiting task, every routine")),
         ("views.notes", N_("Notes: Markdown files, shared with the Android app")),
         ("views.workflows", N_("Workflow: your automations — AI, shell, HTTP, conditions")),
+        ("views.notifications", N_("Notifications: what ccc told you — in ccc, on the desktop, over SSH")),
         ("conversations.tasks", N_("Tasks editor of the selected conversation (queue, schedule, pause, auto-continue)")),
         ("views.update", N_("Update ccc — only when a new version is there")),
         ("app.settings", N_("Settings (language, Telegram, queues, presets, shortcuts, backup)")),
@@ -200,6 +201,12 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("notes.rename", N_("Rename the note, or move it to another folder")),
         ("notes.delete", N_("Delete the note (it moves to ccc's own folder)")),
         ("notes.search", N_("Search the notes' names and text (Esc clears)")),
+    ]),
+    (N_("Notifications (I)"), [
+        ("notifications.delete", N_("Delete the selected notification")),
+        ("notifications.clear", N_("Delete every notification (asks first)")),
+        ("notifications.settings", N_("What ccc keeps, and where it shows it: its window, the desktop, the sound, "
+                                      "a terminal over SSH")),
     ]),
     (N_("Workflow (W)"), [
         ("workflows.add", N_("New workflow (opens the editor)")),

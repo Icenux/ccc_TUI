@@ -45,6 +45,8 @@ def test_each_service_has_its_own_choice(storage, both):
     assert notifier.send_now("done", CAT_QUEUE) is True
     assert (telegram, discord) == ([], ["done"])
     set_category_states(storage, "discord", {CAT_QUEUE: False})
+    assert notifier.send_now("again", CAT_QUEUE) is True  # ccc itself still keeps it (#268)
+    set_category_states(storage, "ccc", {CAT_QUEUE: False})
     assert notifier.send_now("again", CAT_QUEUE) is False
     assert notifier.configured(CAT_QUEUE) is False and notifier.configured() is True
 

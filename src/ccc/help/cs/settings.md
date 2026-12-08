@@ -25,7 +25,7 @@ klikem); *Uložit* použije všechny záložky, které neukládají hned:
 | Obecné | Vzhled, Externí editor, Přehled, Klávesové zkratky |
 | Účty | Účty Claude |
 | Fronty | Fronty |
-| Notifikace | Telegram, Discord |
+| Notifikace | V ccc, na ploše a přes SSH ([Notifikace](notifications.md)), Telegram, Discord |
 | Předvolby | Přednastavené prompty, Předvolby nové konverzace, Šablony hooků |
 | Data | Exporty, Měsíční archiv analytiky, Data |
 | Připojení a aktualizace | Spárovat nové zařízení, Zařízení, Co smí telefon, Aktualizace |

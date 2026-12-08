@@ -107,6 +107,19 @@ async def backup_loop(db_path: str, out_dir, interval: float = BACKUP_CHECK_SECO
         await asyncio.sleep(interval)
 
 
+async def desktop_loop(storage: Storage, interval: float | None = None) -> None:
+    """ccc's notifications onto the desktop of this machine, with its sound (#268, ccc.local_notify)."""
+    from ccc import local_notify
+
+    delivery = local_notify.DesktopDelivery(storage)
+    while True:
+        try:
+            await asyncio.to_thread(delivery.tick)
+        except Exception:
+            logger.exception("showing notifications on the desktop failed")
+        await asyncio.sleep(interval or local_notify.POLL_SECONDS)
+
+
 async def usage_loop(storage: Storage, interval: float = USAGE_POLL_SECONDS) -> None:
     """Token usage of remote-control conversations, from their transcripts."""
     collector = UsageCollector()
@@ -318,6 +331,7 @@ async def _run(db_path: str, run_fn: RunFn = execute) -> bool:
         _watched(heartbeat_loop(storage), "heartbeat"),
         _watched(backup_loop(db_path, default_backup_dir(db_path), notifier=notifier), "backups"),
         _watched(usage_loop(storage), "usage"),
+        _watched(desktop_loop(storage), "desktop notifications"),
         _watched(archive_loop(storage), "archives"),
         _watched(routines_loop(storage, notifier=notifier), "routines"),
         _watched(reviews_loop(storage, notifier), "reviews"),

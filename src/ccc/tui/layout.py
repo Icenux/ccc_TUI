@@ -88,7 +88,10 @@ NAV: list[NavItem] = [
 
 
 # The views that open on a topic of the guide (ccc.help.VIEW_TOPICS): Agents has its own.
-VIEWS: list[tuple[str, str]] = [(item.key, item.label) for item in NAV if item.key != "agents"]
+VIEWS: list[tuple[str, str]] = [(item.key, item.label) for item in NAV if item.key != "agents"] + [
+    # Notifications (I, #268) has no button: one more would push the conversation list out of a short window (#352).
+    ("notifications", _("Notifications")),
+]
 
 
 # The 3D buttons of the menu and the sidebar (#250): (face, light top edge, dark bottom edge),
@@ -1137,6 +1140,10 @@ class SidebarScreen(Screen):
             from ccc.tui.workflows_page import WorkflowsScreen
 
             return WorkflowsScreen(self.storage, **kwargs)
+        if view == "notifications":
+            from ccc.tui.notifications_page import NotificationsScreen
+
+            return NotificationsScreen(self.storage)
         if view == "board":
             from ccc.tui.board import BoardScreen
 

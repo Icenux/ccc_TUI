@@ -206,6 +206,16 @@ class SettingsModal(CccModal):
                    if editors else _("No editor installed here — install one (e.g. nano) to use Ctrl+E."),
                    classes="settings-hint"),
         )
+        local = _section(
+            _("In ccc, on the desktop and over SSH"),
+            Static(_("ccc keeps every notification (Notifications view, I) — also without Telegram or Discord — "
+                     "and shows it in its window, on the desktop of this computer with its own sound, and in the "
+                     "terminal you are logged in from over SSH."), classes="settings-hint"),
+            Horizontal(
+                Button(_("What and where…"), id="settings-local-categories"),
+                classes="settings-actions",
+            ),
+        )
         telegram = _section(
             _("Telegram notifications"),
             Static(id="telegram-state", classes="settings-hint"),
@@ -402,7 +412,7 @@ class SettingsModal(CccModal):
                     ("general", N_("General"), (appearance, editor_box, dashboard, shortcuts)),
                     ("accounts", N_("Accounts"), (accounts_box,)),
                     ("queues", N_("Queues"), (queues,)),
-                    ("notifications", N_("Notifications"), (telegram, discord)),
+                    ("notifications", N_("Notifications"), (local, telegram, discord)),
                     ("presets", N_("Presets"), (prompt_box, preset_box, workflow_box, secrets_box)),
                     ("data", N_("Data"), (exports, archive_box, data)),
                     ("connection", N_("Connection and updates"), (pair_box, devices_box, api_access_box, update_box)),
@@ -495,6 +505,7 @@ class SettingsModal(CccModal):
                 _("Turn off Discord notifications? The webhook URL kept here is thrown away."), self._discord_off),
             "settings-telegram-categories": lambda: self._choose_messages("telegram"),
             "settings-discord-categories": lambda: self._choose_messages("discord"),
+            "settings-local-categories": lambda: self._choose_messages("ccc"),
             "settings-preset-delete": self._ask_delete_preset,
             "settings-backup": self._backup,
             "settings-keys": self._edit_keys,

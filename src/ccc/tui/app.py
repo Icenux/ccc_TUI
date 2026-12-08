@@ -10,7 +10,7 @@ from textual.app import App
 from textual.screen import ModalScreen
 from textual.widgets import Input, TextArea
 
-from ccc import keymap
+from ccc import keymap, local_notify
 from ccc.export_paths import SCREENSHOTS, export_dir
 from ccc.i18n import _
 from ccc.storage import Storage
@@ -132,6 +132,10 @@ class CCContinueApp(App):
             self.set_interval(0.3, self.publish_footer)
         if cli_pane.available() and cli_pane.on_ccc_server():
             self.set_interval(WAITING_SECONDS, self.publish_waiting)
+        self._notified_up_to = self.storage.last_notification_id()
+        self.set_interval(local_notify.POLL_SECONDS, self.check_notifications)
+        if cli_pane.available():
+            cli_pane.allow_passthrough()
         from ccc import instance
 
         if instance.inside_ccc_tmux():  # its loop starts the TUI again (instance.tui_loop); elsewhere quitting is yours
@@ -213,6 +217,53 @@ class CCContinueApp(App):
             self._published_footer = value
             # cli_pane._tmux: with a timeout, and a tmux that hangs is not an exception here.
             cli_pane._tmux("set-option", "-w", "-t", os.environ["TMUX_PANE"], FOOTER_OPTION, value)
+
+    # --- ccc's own notifications (#268, ccc.local_notify) ---------------------------------------------------------
+
+    _notified_up_to = 0
+
+    def check_notifications(self) -> None:
+        self.run_worker(self._fetch_notifications, thread=True, exclusive=True, group="notifications")
+
+    def _fetch_notifications(self) -> None:
+        new = self.storage.list_notifications(after=self._notified_up_to)
+        if not new:
+            return
+        self._notified_up_to = new[-1]["id"]
+        toast = local_notify.switch(self.storage, local_notify.TOAST_KEY)
+        terminal = local_notify.switch(self.storage, local_notify.TERMINAL_KEY) and self._terminal_is_remote()
+        self.call_from_thread(self.show_notifications, new, toast, terminal)
+
+    @staticmethod
+    def _terminal_is_remote() -> bool:
+        """The terminal ccc is shown in is on another computer (SSH): that one gets a desktop notification of
+        its own. A local one doesn't — the daemon puts it on this desktop already."""
+        from ccc.tui import cli_pane
+
+        if cli_pane.available():
+            return local_notify.remote_client_attached(cli_pane.client_pids())
+        return local_notify.over_ssh(os.environ)
+
+    def show_notifications(self, rows: list[dict], toast: bool, terminal: bool) -> None:
+        for row in rows:
+            heading = local_notify.title(row["category"])
+            if toast:
+                self.notify(row["text"], title=heading, timeout=8,
+                            severity="warning" if local_notify.urgent(row["category"]) else "information")
+            if terminal:
+                self.terminal_notification(heading, row["text"])
+        refresh = getattr(self.screen, "notifications_changed", None)
+        if refresh is not None:
+            refresh()
+
+    def terminal_notification(self, heading: str, text: str) -> None:
+        """An OSC 777 desktop notification for the terminal ccc is shown in; through tmux wrapped for its
+        passthrough (allowed on ccc's own pane, cli_pane.allow_passthrough)."""
+        sequence = local_notify.osc_notification(heading, text)
+        if os.environ.get("TMUX"):
+            sequence = local_notify.tmux_passthrough(sequence)
+        if self._driver is not None:
+            self._driver.write(sequence)
 
     def copy_to_clipboard(self, text: str) -> None:
         """Textual's copy is an OSC 52 that ccc's tmux drops (set-clipboard

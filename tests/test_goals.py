@@ -254,7 +254,7 @@ def test_no_goal_or_review_beside_a_workflow(storage, queue):
     from ccc import workflows
 
     workflows.start(storage, queue.id, "build-reviews-arbiter", "task")
-    with pytest.raises(ValueError, match="workflow is already running"):
+    with pytest.raises(ValueError, match="hook is already running"):
         goals.start(storage, queue.id, "a goal")
-    with pytest.raises(ValueError, match="workflow is already running"):
+    with pytest.raises(ValueError, match="hook is already running"):
         reviews.request(storage, queue.id)

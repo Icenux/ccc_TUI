@@ -51,6 +51,8 @@ ccc-tui`); změněné v Nastavení platí hned.
 | `ccc workflow list` / `show NÁZEV` | workflow (zapnuto/vypnuto, spouštěče, další a poslední běh) / všechno, co jedno dělá, uzel po uzlu |
 | `ccc workflow run NÁZEV [-i NÁZEV=HODNOTA]…` | spustí ho; `--wait` = počkat do konce (návratový kód 0, když prošlo), `--now` = spustit tady místo v daemonu |
 | `ccc workflow runs [NÁZEV]` / `log BĚH` / `stop BĚH` | běhy od nejnovějšího / co který uzel dostal a vrátil / zastavit běh |
+| `ccc workflow new "CO DĚLÁ" [--yes]` / `change NÁZEV "CO ZMĚNIT" [--yes]` | Claude napíše workflow / změní ho podle tvých slov; nejdřív ho ukáže, s `--yes` uloží |
+| `ccc workflow explain BĚH [--node UZEL] [--apply]` | Claude vysvětlí, proč běh selhal; `--apply` uloží opravu, kterou navrhne |
 | `ccc workflow enable NÁZEV` / `disable NÁZEV` | zapne / vypne jeho plán |
 | `ccc workflow secrets list` / `set NÁZEV` / `remove NÁZEV` | tajemství pro `{{secrets.NAZEV}}` (na hodnotu se zeptá nebo ji přečte ze standardního vstupu; nikdy se neukáže) |
 | `ccc api serve [--port N]` | spustí [API pro aplikaci pro Android](android-api.md) (normálně ho spouští `ccc-api.service`) |

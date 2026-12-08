@@ -39,7 +39,7 @@ VIEWS = ("dashboard", "conversations", "archive", "sessions", "analytics", "task
 WINDOWS = ("help", "confirm", "approval", "tasks", "task_edit", "preset_edit", "settings", "keys",
            "new_conversation", "preset_name", "add_prompt", "search", "attach", "routine_edit", "agent_new", "agent_edit",
            "review", "goal", "workflow", "group", "rename", "note_name", "update", "board_edit", "workflow_edit",
-           "workflow_run", "workflow_inputs", "workflow_import")
+           "workflow_run", "workflow_inputs", "workflow_import", "workflow_ai")
 CLAUDE = "claude"
 EVERYWHERE = (*VIEWS, *WINDOWS, CLAUDE)
 _CONVERSATIONS = ("conversations", "archive")
@@ -165,6 +165,10 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("workflows.delete", "delete", N_("Delete the workflow"), ("workflows",)),
     KeyAction("workflows.import", "i", N_("Import a workflow from a file"), ("workflows",)),
     KeyAction("workflows.export", "o", N_("Export the workflow to a folder"), ("workflows",)),
+    KeyAction("workflows.ai", "A", N_("Claude writes a workflow from your words, or changes the selected one"),
+              ("workflows",)),
+    KeyAction("workflow_run.explain", "a", N_("Claude explains why the run failed and proposes a fix"),
+              ("workflow_run",)),
     KeyAction("workflow_run.rerun", "r", N_("Start the run again from the selected node"), ("workflow_run",)),
     KeyAction("workflow_run.stop", "x", N_("Stop the run"), ("workflow_run",)),
     KeyAction("agents.add", "plus", N_("Add an agent (own description or a template)"), ("agents",)),

@@ -49,6 +49,20 @@ def add_parser(subparsers) -> None:
     log.add_argument("run", type=int)
     stop = sub.add_parser("stop", help=_("Stop a run"))
     stop.add_argument("run", type=int)
+    new = sub.add_parser("new", help=_("Claude writes a workflow from your words; save it with --yes"))
+    new.add_argument("description")
+    new.add_argument("--yes", action="store_true", help=_("save it — after reading what it does"))
+    new.add_argument("--model", default="", help=_("the model that writes it (default: Claude Code's)"))
+    change = sub.add_parser("change", help=_("Claude changes a workflow as you say; save it with --yes"))
+    change.add_argument("name")
+    change.add_argument("description")
+    change.add_argument("--yes", action="store_true", help=_("save it — after reading what changes"))
+    change.add_argument("--model", default="")
+    explain = sub.add_parser("explain", help=_("Claude explains why a run failed (and fixes the workflow with --apply)"))
+    explain.add_argument("run", type=int)
+    explain.add_argument("--node", default=None, help=_("the node to look at (default: the one that failed)"))
+    explain.add_argument("--apply", action="store_true", help=_("save the fix Claude proposes"))
+    explain.add_argument("--model", default="")
     secrets = sub.add_parser("secrets", help=_("Secrets workflows use as {{secrets.NAME}} (names only are shown)"))
     secrets_sub = secrets.add_subparsers(dest="secrets_command", required=True)
     secrets_sub.add_parser("list", help=_("The secrets' names"))
@@ -214,4 +228,54 @@ def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
         return 0
     if command == "secrets":
         return _secrets(args)
+    if command in ("new", "change"):
+        return _build(storage, args)
+    if command == "explain":
+        return _explain(storage, args)
     return None
+
+
+def _build(storage, args) -> int:
+    from ccc import pipeline_builder
+
+    existing = None
+    if args.workflow_command == "change":
+        pipeline = storage.find_pipeline(args.name)
+        if pipeline is None:
+            raise ValueError(_("No workflow “{name}”.").format(name=args.name))
+        existing = pipeline.definition
+    print(_("Claude is writing the workflow…"), flush=True)
+    proposed = asyncio.run(pipeline_builder.propose(args.description, existing, args.model))
+    if existing is not None:
+        proposed["name"] = existing["name"]
+    print(pipeline_builder.diff(existing, proposed) if existing else pipelines.details(proposed))
+    if not args.yes:
+        print(_("Not saved — read the above; run it again with --yes to save it (Claude may write it differently "
+                "the next time: `ccc workflow import` a file to keep exactly this one)."))
+        return 1
+    if existing is None and storage.find_pipeline(proposed["name"]) is not None:
+        raise ValueError(_("You have a workflow “{name}” already.").format(name=proposed["name"]))
+    pipelines.save(storage, proposed)
+    print(_("Workflow “{name}” saved.").format(name=proposed["name"]))
+    return 0
+
+
+def _explain(storage, args) -> int:
+    from ccc import pipeline_builder
+
+    print(_("Claude is looking at the run…"), flush=True)
+    explanation, fixed = asyncio.run(pipeline_builder.explain(storage, args.run, args.node, args.model))
+    print(explanation)
+    if fixed is None:
+        return 0
+    run = storage.find_pipeline_run(args.run)
+    current = storage.find_pipeline(run.pipeline)
+    print("\n" + _("The fix:"))
+    print(pipeline_builder.diff(current.definition if current else run.definition, fixed))
+    if not args.apply:
+        print(_("Not saved — --apply saves the fix."))
+        return 0
+    fixed["name"] = run.pipeline
+    pipelines.save(storage, fixed)
+    print(_("Workflow “{name}” saved.").format(name=run.pipeline))
+    return 0

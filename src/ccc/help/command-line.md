@@ -51,6 +51,8 @@ ccc-tui`); changed in Settings they work right away.
 | `ccc workflow list` / `show NAME` | workflows (on/off, triggers, next and last run) / everything one does, node by node |
 | `ccc workflow run NAME [-i NAME=VALUE]…` | start one; `--wait` = wait until it ends (exit code 0 when it succeeded), `--now` = run it here instead of in the daemon |
 | `ccc workflow runs [NAME]` / `log RUN` / `stop RUN` | runs, newest first / what each node got and gave back / stop a run |
+| `ccc workflow new "WHAT IT DOES" [--yes]` / `change NAME "WHAT TO CHANGE" [--yes]` | Claude writes a workflow / changes one from your words; shown first, saved with `--yes` |
+| `ccc workflow explain RUN [--node NODE] [--apply]` | Claude explains why a run failed; `--apply` saves the fix it proposes |
 | `ccc workflow enable NAME` / `disable NAME` | turn its schedule on / off |
 | `ccc workflow secrets list` / `set NAME` / `remove NAME` | secrets for `{{secrets.NAME}}` (the value is asked for or read from standard input; never shown) |
 | `ccc api serve [--port N]` | run the [API for the Android app](android-api.md) (normally run by `ccc-api.service`) |

@@ -95,6 +95,26 @@ HTTP 60), `retries` (0–5) s `retry_delay` (sekundy, výchozí 10) a
 běh pokračuje. Jinak uzel, který selže, ukončí běh jako **neprošlý** a
 dostaneš upozornění.
 
+## S Claudem
+
+`A` v kartě Workflow (nebo `ccc workflow new "…"`) požádá Clauda, aby
+**napsal workflow podle tvých slov**: co ho spouští, co volá, co ti
+řekne. Když je vybrané workflow, může ho místo toho **změnit**, jak
+řekneš (`ccc workflow change NÁZEV "…"`). Claude zná formát, názvy tvých
+tajemství (nikdy hodnoty) a tvé agenty; co napíše, se zkontroluje jako
+každé workflow — špatné se jednou vrátí Claudovi s chybou — a ukáže se
+ti, změna jako řádky, které přidává a ubírá. Nic se neuloží, dokud
+nestiskneš Uložit (nebo nezadáš `--yes`).
+
+Když běh **selže**, `a` v běhu (nebo `ccc workflow explain BĚH`) se
+Clauda zeptá proč: dostane uzel, co dostal, jeho chybu a co vrátily uzly
+před ním. Když workflow jde opravit jeho změnou, Claude navrhne i
+opravené workflow; **Použít opravu** (`--apply`) ho uloží — pak spusť
+běh znovu od toho uzlu.
+
+Claude tady jen čte: když píše nebo vysvětluje, nic nespouští ani
+nemění.
+
 ## Tajemství
 
 API klíče a tokeny do souboru workflow nepatří. Ulož je přes

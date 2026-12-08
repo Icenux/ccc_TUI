@@ -37,6 +37,7 @@ RUN_STYLES = {PipelineStatus.QUEUED: "grey62", PipelineStatus.RUNNING: "bold yel
 NEW_BUTTON = SidebarButton("sidebar-workflow-new", _("New workflow ({key})"), "green", "add", "workflows.add")
 RUN_BUTTON = SidebarButton("sidebar-workflow-run", _("Run ({key})"), "blue", "run", "workflows.run")
 EDIT_BUTTON = SidebarButton("sidebar-workflow-edit", _("Edit ({key})"), "teal", "edit", "workflows.edit")
+AI_BUTTON = SidebarButton("sidebar-workflow-ai", _("With Claude ({key})"), "warning", "ai", "workflows.ai")
 IMPORT_BUTTON = SidebarButton("sidebar-workflow-import", _("Import ({key})"), "teal", "import_workflow",
                               "workflows.import")
 
@@ -106,6 +107,7 @@ class WorkflowsScreen(SidebarScreen):
     BINDINGS = [
         keymap.binding("screen.back", "back", _("Back"), show=False),
         keymap.binding("workflows.add", "add", _("New")),
+        keymap.binding("workflows.ai", "ai", _("With Claude")),
         keymap.binding("workflows.edit", "edit", _("Edit")),
         keymap.binding("workflows.edit_json", "edit_json", _("JSON"), show=False),
         keymap.binding("workflows.run", "run", _("Run")),
@@ -159,7 +161,7 @@ class WorkflowsScreen(SidebarScreen):
         self._select = select
 
     def sidebar_buttons(self) -> list[SidebarButton]:
-        return [NEW_BUTTON, RUN_BUTTON, EDIT_BUTTON, IMPORT_BUTTON]
+        return [NEW_BUTTON, AI_BUTTON, RUN_BUTTON, EDIT_BUTTON, IMPORT_BUTTON]
 
     def compose_main(self):
         yield Static(id="workflows-head", classes="workflows-head")
@@ -328,6 +330,12 @@ class WorkflowsScreen(SidebarScreen):
         from ccc.tui.workflow_edit import WorkflowEditModal
 
         self.app.push_screen(WorkflowEditModal(self.storage, None), self._saved)
+
+    def action_ai(self) -> None:
+        from ccc.tui.workflow_ai import BuilderModal
+
+        pipeline = self._pipeline()
+        self.app.push_screen(BuilderModal(self.storage, pipeline.definition if pipeline else None), self._saved)
 
     def action_edit(self) -> None:
         from ccc.tui.workflow_edit import WorkflowEditModal
@@ -571,6 +579,7 @@ class RunModal(CccModal):
     BINDINGS = [
         keymap.binding("window.cancel", "cancel", _("Close")),
         keymap.binding("workflow_run.rerun", "rerun", _("Again from here")),
+        keymap.binding("workflow_run.explain", "explain", _("Why it failed")),
         keymap.binding("workflow_run.stop", "stop", _("Stop")),
     ]
 
@@ -587,6 +596,7 @@ class RunModal(CccModal):
             VerticalScroll(Static(id="run-detail"), id="run-detail-box"),
             Horizontal(Button(_("Close"), id="run-close", classes="modal-cancel"),
                        Button(_("Stop"), id="run-stop", classes="modal-cancel"),
+                       Button(_("Why it failed (Claude)"), id="run-explain", classes="modal-cancel"),
                        Button(_("Again from this node"), id="run-rerun", classes="modal-submit"),
                        classes="modal-buttons"),
         )
@@ -634,6 +644,7 @@ class RunModal(CccModal):
         finished = run.status in pipelines.FINISHED
         self.query_one("#run-stop", Button).disabled = finished
         self.query_one("#run-rerun", Button).disabled = not finished or not rows
+        self.query_one("#run-explain", Button).disabled = run.status != PipelineStatus.FAILED
 
     def _selected(self):
         table = self.query_one("#run-nodes", DataTable)
@@ -656,8 +667,19 @@ class RunModal(CccModal):
         self._detail()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        {"run-close": self.action_cancel, "run-stop": self.action_stop, "run-rerun": self.action_rerun}.get(
+        {"run-close": self.action_cancel, "run-stop": self.action_stop, "run-rerun": self.action_rerun,
+         "run-explain": self.action_explain}.get(
             event.button.id or "", lambda: None)()
+
+    def action_explain(self) -> None:
+        from ccc.tui.workflow_ai import ExplainModal
+
+        run = self._run()
+        if run is None or run.status != PipelineStatus.FAILED:
+            return
+        node = self._selected()
+        self.app.push_screen(ExplainModal(self.storage, self.run_id,
+                                          node.node if node is not None and node.status == "error" else None))
 
     def action_stop(self) -> None:
         if pipelines.stop(self.storage, self.run_id):

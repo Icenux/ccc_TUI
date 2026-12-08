@@ -218,6 +218,9 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("workflow_run.rerun", N_("In a run: start it again from the selected node")),
         ("workflow_run.stop", N_("In a run: stop it")),
         ("workflow_run.explain", N_("In a failed run: Claude explains why and proposes a fix")),
+        ("workflow_run.approve", N_("In a run waiting at an approval: approve")),
+        ("workflow_run.reject", N_("In a run waiting at an approval: reject (the node fails)")),
+        ("workflows.webhook", N_("Webhook: a new token and the address to call")),
     ]),
     (N_("Agents (g)"), [
         ("agents.add", N_("Add an agent: own description or a template (name, where it is kept, preview of the file)")),

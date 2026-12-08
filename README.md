@@ -114,9 +114,12 @@ phone via Remote Control.
   approval, the build, a check, reviewers in parallel and an arbiter, with
   bounded rounds back to the build; your own templates as JSON.
 - **Workflow** (`ccc workflow`) — your own automations: a graph of nodes
-  (Claude or another agent, shell, HTTP, if / merge, notify) that the
-  daemon runs on demand or on a schedule, in parallel where it can, with
-  retries, timeouts and secrets kept apart.
+  (Claude or another agent, shell, HTTP, if / merge, notify, approval,
+  a conversation's task, another workflow, wait) that the daemon runs on
+  demand, on a schedule or on an event (webhook, new issue or PR, a changed
+  file, an ended task or run), in parallel where it can, with retries,
+  timeouts and secrets kept apart; a graph and editor in the Workflow tab
+  (`W`), and Claude writes, changes and fixes workflows from your words.
 - **Board** (`B` in Conversations) — several conversations and shells side
   by side, each the real Claude Code / shell in its own tile; named boards
   as tabs that keep running in the background, five layouts and a layout

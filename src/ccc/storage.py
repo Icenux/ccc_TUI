@@ -196,11 +196,20 @@ CREATE TABLE IF NOT EXISTS pipeline_runs (
     status TEXT NOT NULL DEFAULT 'queued',
     error TEXT NOT NULL DEFAULT '',
     resume TEXT NOT NULL DEFAULT '{}',
+    event TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL,
     started_at TEXT,
     finished_at TEXT
 );
 CREATE INDEX IF NOT EXISTS pipeline_runs_by_pipeline ON pipeline_runs (pipeline, id);
+
+-- What each event trigger of a workflow saw last (ccc.pipeline_events; trigger -1: its webhook token's hash).
+CREATE TABLE IF NOT EXISTS pipeline_trigger_state (
+    pipeline TEXT NOT NULL,
+    trigger INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (pipeline, trigger)
+);
 
 CREATE TABLE IF NOT EXISTS pipeline_node_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -404,6 +413,8 @@ class Storage:
             self._migrate_live_session_flags(conn)
             # Workflow runs started again from a node (#394) carry what they take over.
             self._add_column(conn, "pipeline_runs", "resume", "TEXT NOT NULL DEFAULT '{}'")
+            # What started a run (#396): the webhook's body, the new issue, the file that changed…
+            self._add_column(conn, "pipeline_runs", "event", "TEXT NOT NULL DEFAULT '{}'")
         make_private(self.db_path)
 
 
@@ -1240,6 +1251,25 @@ class Storage:
             ).fetchall()
             return [self._row_to_run(r) for r in rows]
 
+    def last_task_run_id(self) -> int:
+        """The newest task run of any conversation (not reviews, not hooks)."""
+        with closing(self._connect()) as conn:
+            return conn.execute("SELECT COALESCE(MAX(id), 0) FROM prompt_runs WHERE review_id IS NULL "
+                                "AND workflow_run_id IS NULL").fetchone()[0]
+
+    def task_runs_after_all(self, run_id: int) -> list[PromptRun]:
+        """Task runs of every conversation newer than run_id, oldest first."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute("SELECT * FROM prompt_runs WHERE id > ? AND review_id IS NULL "
+                                "AND workflow_run_id IS NULL ORDER BY id", (run_id,)).fetchall()
+            return [self._row_to_run(r) for r in rows]
+
+    def runs_of_item(self, item_id: int) -> list[PromptRun]:
+        """The runs of one task, oldest first."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute("SELECT * FROM prompt_runs WHERE queue_item_id = ? ORDER BY id", (item_id,)).fetchall()
+            return [self._row_to_run(r) for r in rows]
+
     def last_run_id(self, queue_id: int) -> int:
         with closing(self._connect()) as conn:
             return conn.execute(
@@ -1460,14 +1490,16 @@ class Storage:
         )
 
     def add_pipeline_run(self, pipeline: str, definition: dict, trigger: str, input: dict,
-                         status: PipelineStatus = PipelineStatus.QUEUED, resume: dict | None = None) -> PipelineRun:
+                         status: PipelineStatus = PipelineStatus.QUEUED, resume: dict | None = None,
+                         event: dict | None = None) -> PipelineRun:
         now = datetime.now().isoformat()
         with closing(self._connect()) as conn:
             cur = conn.execute(
-                "INSERT INTO pipeline_runs (pipeline, definition, trigger, input, status, resume, created_at, "
-                "started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO pipeline_runs (pipeline, definition, trigger, input, status, resume, event, created_at, "
+                "started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (pipeline, json.dumps(definition, ensure_ascii=False), trigger, json.dumps(input, ensure_ascii=False),
-                 status.value, json.dumps(resume or {}, ensure_ascii=False), now,
+                 status.value, json.dumps(resume or {}, ensure_ascii=False), json.dumps(event or {}, ensure_ascii=False),
+                 now,
                  None if status == PipelineStatus.QUEUED else now),
             )
             conn.commit()
@@ -1508,6 +1540,7 @@ class Storage:
             id=row["id"], pipeline=row["pipeline"], definition=json.loads(row["definition"]), trigger=row["trigger"],
             input=json.loads(row["input"]), status=PipelineStatus(row["status"]), error=row["error"],
             resume=json.loads(row["resume"]) if "resume" in row.keys() else {},
+            event=json.loads(row["event"]) if "event" in row.keys() else {},
             created_at=datetime.fromisoformat(row["created_at"]),
             started_at=datetime.fromisoformat(row["started_at"]) if row["started_at"] else None,
             finished_at=datetime.fromisoformat(row["finished_at"]) if row["finished_at"] else None,
@@ -1531,9 +1564,34 @@ class Storage:
                          (status, output, error, datetime.now().isoformat(), node_run_id))
             conn.commit()
 
-    def node_runs(self, run_id: int) -> list[NodeRun]:
+    def get_trigger_state(self, pipeline: str, trigger: int) -> dict:
         with closing(self._connect()) as conn:
-            rows = conn.execute("SELECT * FROM pipeline_node_runs WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()
+            row = conn.execute("SELECT state FROM pipeline_trigger_state WHERE pipeline = ? AND trigger = ?",
+                               (pipeline, trigger)).fetchone()
+            return json.loads(row["state"]) if row else {}
+
+    def set_trigger_state(self, pipeline: str, trigger: int, state: dict) -> None:
+        with closing(self._connect()) as conn:
+            conn.execute("INSERT INTO pipeline_trigger_state (pipeline, trigger, state) VALUES (?, ?, ?) "
+                         "ON CONFLICT(pipeline, trigger) DO UPDATE SET state = excluded.state",
+                         (pipeline, trigger, json.dumps(state, ensure_ascii=False)))
+            conn.commit()
+
+    def find_node_run(self, node_run_id: int) -> NodeRun | None:
+        return next((n for n in self._node_runs_where("id = ?", (node_run_id,))), None)
+
+    def set_node_run_status(self, node_run_id: int, status: str, output: str = "") -> None:
+        with closing(self._connect()) as conn:
+            conn.execute("UPDATE pipeline_node_runs SET status = ?, output = ? WHERE id = ?",
+                         (status, output, node_run_id))
+            conn.commit()
+
+    def node_runs(self, run_id: int) -> list[NodeRun]:
+        return self._node_runs_where("run_id = ?", (run_id,))
+
+    def _node_runs_where(self, where: str, args: tuple) -> list[NodeRun]:
+        with closing(self._connect()) as conn:
+            rows = conn.execute(f"SELECT * FROM pipeline_node_runs WHERE {where} ORDER BY id", args).fetchall()
             return [NodeRun(id=r["id"], run_id=r["run_id"], node=r["node"], kind=r["kind"], attempt=r["attempt"],
                             status=r["status"], input=r["input"], output=r["output"], error=r["error"],
                             started_at=datetime.fromisoformat(r["started_at"]),

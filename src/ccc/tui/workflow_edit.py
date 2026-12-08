@@ -38,6 +38,15 @@ FIELDS: dict[str, list[tuple[str, str, str]]] = {
            ("arg", "line", N_("With"))],
     "merge": [],
     "notify": [("text", "area", N_("Text (to Telegram / Discord)"))],
+    "approval": [("text", "area", N_("What to approve (sent to Telegram / Discord; answer in the run or ccc workflow "
+                                     "approve)"))],
+    "conversation": [("conversation", "line", N_("Conversation (its name or id)")),
+                     ("prompt", "area", N_("Task for it (it goes into the conversation's queue; the node waits for "
+                                           "its answer)"))],
+    "workflow": [("workflow", "line", N_("Workflow to run (its name)")),
+                 ("inputs", "lines", N_("Its inputs (name=value, one per line)"))],
+    "wait": [("seconds", "int", N_("Seconds (0: use the time below)")),
+             ("until", "line", N_("Or until (HH:MM)"))],
 }
 COMMON: list[tuple[str, str, str]] = [
     ("timeout", "int", N_("Timeout (seconds)")),
@@ -46,7 +55,9 @@ COMMON: list[tuple[str, str, str]] = [
     ("continue_on_error", "check", N_("Go on when it fails (its error becomes its output)")),
 ]
 NEW_NODE = {"ai": {"prompt": ""}, "shell": {"command": "echo hello"}, "http": {"url": "https://"},
-            "if": {"value": "", "op": "true"}, "merge": {}, "notify": {"text": ""}}
+            "if": {"value": "", "op": "true"}, "merge": {}, "notify": {"text": ""}, "approval": {"text": ""},
+            "conversation": {"conversation": "", "prompt": ""}, "workflow": {"workflow": "", "inputs": {}},
+            "wait": {"seconds": 60, "until": ""}}
 
 
 def _pairs_text(mapping: dict[str, str], sep: str) -> str:
@@ -84,8 +95,11 @@ class WorkflowEditModal(CccModal):
         height: auto;
         margin-right: 1;
     }
-    WorkflowEditModal #edit-inputs {
+    WorkflowEditModal #edit-inputs, WorkflowEditModal #edit-events {
         height: 4;
+    }
+    WorkflowEditModal #edit-manual {
+        width: 30;
     }
     WorkflowEditModal #edit-body {
         height: 1fr;
@@ -144,6 +158,8 @@ class WorkflowEditModal(CccModal):
         manual = any(t["type"] == "manual" for t in wf.get("triggers", []))
         inputs = "\n".join(f"{k}={v.get('default', '') if isinstance(v, dict) else v}"
                            for k, v in wf.get("inputs", {}).items())
+        events = "\n".join(json.dumps(t, ensure_ascii=False) for t in wf.get("triggers", [])
+                           if t["type"] not in ("manual", "schedule"))
         box = Container(
             Horizontal(
                 Vertical(Static(_("Name (letters, digits, . _ -)"), classes="modal-label"),
@@ -158,7 +174,12 @@ class WorkflowEditModal(CccModal):
                 Vertical(Static(_("Inputs (name=default, one per line)"), classes="modal-label"),
                          TextArea(inputs, id="edit-inputs")),
                 classes="edit-row"),
-            Checkbox(_("Can be started by hand"), manual, id="edit-manual"),
+            Horizontal(
+                Checkbox(_("Can be started by hand"), manual, id="edit-manual"),
+                Vertical(Static(_("Events (one JSON trigger per line, e.g. {\"type\": \"github\", \"repo\": "
+                                  "\"owner/name\", \"what\": \"issues\"} — see help)"), classes="modal-label"),
+                         TextArea(events, id="edit-events")),
+                classes="edit-row"),
             Horizontal(
                 Vertical(
                     Static(_("NODES"), classes="modal-label"),
@@ -226,7 +247,7 @@ class WorkflowEditModal(CccModal):
                                   allow_blank=False, id=fid))
         elif kind == "int":
             default = pipelines.DEFAULT_TIMEOUTS.get(node.get("type"), 60) if key == "timeout" else (
-                10 if key == "retry_delay" else 0)
+                10 if key == "retry_delay" else 60 if key == "seconds" else 0)
             widgets.append(Input(str(value if value is not None else default), id=fid, type="integer"))
         else:
             widgets.append(Input(value or "", id=fid))
@@ -377,6 +398,16 @@ class WorkflowEditModal(CccModal):
         for cron in self.query_one("#edit-cron", Input).value.split(","):
             if cron.strip():
                 triggers.append({"type": "schedule", "cron": cron.strip()})
+        for n, line in enumerate(self.query_one("#edit-events", TextArea).text.splitlines(), start=1):
+            if not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                raise ValueError(_("Events, line {n}: not JSON — {{\"type\": …}} per line.").format(n=n)) from None
+            if not isinstance(event, dict):
+                raise ValueError(_("Events, line {n}: not JSON — {{\"type\": …}} per line.").format(n=n))
+            triggers.append(event)
         old_inputs = self.workflow.get("inputs", {})
         inputs = {}
         for name, default in _pairs(self.query_one("#edit-inputs", TextArea).text, "=", _("Inputs")).items():
@@ -399,6 +430,11 @@ class WorkflowEditModal(CccModal):
             return
         try:
             name = save_replacing(self.storage, self.definition(), self.original)
+            if any(t["type"] == "webhook" for t in self.storage.find_pipeline(name).definition["triggers"]):
+                from ccc import pipeline_events
+
+                if not pipeline_events.has_webhook_token(self.storage, name):
+                    self.notify(_("It has a webhook: u in the Workflow tab gives its token and address."))
         except ValueError as exc:
             self._error(str(exc))
             return

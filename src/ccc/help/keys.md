@@ -176,6 +176,9 @@ name the default keys.
 | `r` | In a run: start it again from the selected node |
 | `x` | In a run: stop it |
 | `a` | In a failed run: Claude explains why and proposes a fix |
+| `p` | In a run waiting at an approval: approve |
+| `d` | In a run waiting at an approval: reject (the node fails) |
+| `u` | Webhook: a new token and the address to call |
 
 ## Agents (g)
 

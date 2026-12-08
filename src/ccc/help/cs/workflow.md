@@ -28,12 +28,12 @@ Klávesa `W` otevře kartu **Workflow**; všechno z ní jde i z
   zastaví.
 
 `+` vytvoří workflow a `e` ho upraví ve formuláři: název, titulek, plán
-(cron), jestli jde spustit ručně, kolik běhů smí jet najednou a vstupy
+(cron), události, jestli jde spustit ručně, kolik běhů smí jet najednou a vstupy
 (`název=výchozí` na řádek); vlevo uzly (`+` přidá uzel typu vybraného
 pod tlačítky, `↑` `↓` posouvají, `✕` maže), vpravo vybraný uzel — id,
 typ, na co čeká a pole jeho typu. Uložení zkontroluje celé workflow a
 řekne, co je špatně. `E` ho místo toho upraví jako JSON v editoru. `r`
-ho spustí (zeptá se na vstupy), mezerník vypne a zapne plán, `i`
+ho spustí (zeptá se na vstupy), mezerník vypne a zapne plán a události, `i`
 importuje soubor (nejdřív ukáže všechno, co dělá), `o` ho exportuje,
 Del ho smaže.
 
@@ -67,10 +67,10 @@ Workflow je soubor JSON:
   `| quote` hodnotu ošetří pro shell (`{{shrnuti.text | quote}}`),
   `| json` ji zapíše jako JSON. Uzel smí použít jen uzly, na které
   (i nepřímo) čeká — jinak to import řekne.
-- **triggers** (spouštěče): `manual` (`ccc workflow run`) a `schedule`
+- **triggers** (spouštěče): `manual` (`ccc workflow run`), `schedule`
   se vzorem cronu (minuta hodina den měsíc den-v-týdnu, jako u
-  [rutin](routines.md)). Zmeškaný čas se spustí jednou, až daemon zase
-  běží.
+  [rutin](routines.md); zmeškaný čas se spustí jednou, až daemon zase
+  běží) a události — viz *Události* níže.
 - **concurrency** (1–10, výchozí 1): kolik běhů workflow smí jet
   najednou; ostatní čekají ve frontě.
 
@@ -84,6 +84,10 @@ Workflow je soubor JSON:
 | `if` | porovná `value` operací `op` s `arg`: `equals`, `not_equals`, `contains`, `not_contains`, `matches` (regex), `gt`, `lt`, `gte`, `lte`, `empty`, `not_empty`, `true` | `result`, `value` |
 | `merge` | počká na své uzly a pokračuje s těmi, které proběhly | `inputs` |
 | `notify` | pošle `text` na Telegram / Discord ([Nastavení](settings.md)) | `sent` |
+| `approval` | zeptá se tě (`text`, pošle ho i na Telegram / Discord) a čeká: **Schválit** (`p`) nebo **Zamítnout** (`d`) v běhu, nebo `ccc workflow approve / reject BĚH [--note …]`. Zamítnutý uzel selže | `approved`, `note` |
+| `conversation` | vloží `prompt` do [fronty úkolů](tasks.md) konverzace `conversation` (název nebo id) a počká na odpověď | `status`, `text`, `conversation` |
+| `workflow` | spustí jiné workflow `workflow` se vstupy `inputs` (`{"nazev": "hodnota"}`) a počká na něj; nejvýš 5 do hloubky | `run`, `status`, `outputs` |
+| `wait` | počká `seconds` sekund, nebo `until` do času (`HH:MM`) | `waited` |
 
 Za uzlem `if` dá `"after": ["kontrola.true"]` (nebo `kontrola.false`)
 uzel na jednu větev: nezvolená větev se **přeskočí**, a s ní všechno, co
@@ -114,6 +118,26 @@ běh znovu od toho uzlu.
 
 Claude tady jen čte: když píše nebo vysvětluje, nic nespouští ani
 nemění.
+
+## Události
+
+Kromě ručně a podle plánu se workflow může spustit samo, když se něco
+stane — jen když je **zapnuté** (mezerník, `ccc workflow enable`). Co
+běh spustilo, je v jeho uzlech `{{event.…}}`. V editoru se události
+píšou jako jeden spouštěč JSON na řádek:
+
+| spouštěč | spustí běh | `{{event.…}}` |
+|---|---|---|
+| `{"type": "webhook"}` | při POST na [API](android-api.md) ccc `/api/v1/hooks/NÁZEV` s vlastním tokenem workflow (hlavička `X-CCC-Token` nebo `?token=`). `u` v kartě (`ccc workflow webhook NÁZEV --new`) vytvoří token a ukáže adresu; pole JSON pojmenovaná jako vstupy je vyplní | `body`, `headers`, `query` |
+| `{"type": "github", "repo": "owner/name", "what": "issues"}` | za každou novou issue (nebo `"pulls"`) repozitáře na GitHubu; `"token_secret": "NAZEV"` pro soukromý; kontroluje se každých `every` minut (5) | `item` |
+| `{"type": "forgejo", "server": "https://…", "repo": "owner/name", "what": "pulls"}` | totéž na serveru Forgejo / Gitea | `item` |
+| `{"type": "poll", "url": "https://…", "items": "data", "key": "id"}` | za každou novou položku seznamu JSON na adrese (`items`: kde je seznam v odpovědi; `key`: čím se položky liší; `headers` s `{{secrets.NAZEV}}`) | `item` |
+| `{"type": "file", "path": "~/slozka"}` | když se změní soubor nebo cokoli ve složce; kontroluje se každých `every` sekund (60) | `path`, `changed` |
+| `{"type": "conversation", "conversation": "shop", "on": "done"}` | když skončí úkol konverzace (prázdné: jakékoli) — `done`, `error` nebo `any` | `conversation`, `status`, `prompt`, `text` |
+| `{"type": "workflow", "workflow": "build", "on": "failed"}` | když skončí běh jiného workflow — `succeeded`, `failed` nebo `any` | `workflow`, `run`, `status`, `error` |
+
+První pohled na zdroj si jen zapamatuje, co tam je: issues, soubory
+nebo úkoly z dřívějška běhy nespustí.
 
 ## Tajemství
 

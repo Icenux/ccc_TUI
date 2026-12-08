@@ -176,6 +176,9 @@ uvádějí výchozí klávesy.
 | `r` | V běhu: spustit znovu od vybraného uzlu |
 | `x` | V běhu: zastavit ho |
 | `a` | V neprošlém běhu: Claude vysvětlí proč a navrhne opravu |
+| `p` | V běhu, který čeká na schválení: schválit |
+| `d` | V běhu, který čeká na schválení: zamítnout (uzel selže) |
+| `u` | Webhook: nový token a adresa k volání |
 
 ## Agenti (g)
 

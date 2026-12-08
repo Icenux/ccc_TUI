@@ -47,7 +47,7 @@ import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from ccc import pipeline_secrets
@@ -59,9 +59,10 @@ from ccc.redact import redact
 
 logger = logging.getLogger(__name__)
 
-KINDS = ("ai", "shell", "http", "if", "merge", "notify")
+KINDS = ("ai", "shell", "http", "if", "merge", "notify", "approval", "conversation", "workflow", "wait")
 KIND_LABELS = {"ai": N_("AI"), "shell": N_("shell"), "http": N_("HTTP"), "if": N_("if"), "merge": N_("merge"),
-               "notify": N_("notify")}
+               "notify": N_("notify"), "approval": N_("approval"), "conversation": N_("conversation"),
+               "workflow": N_("workflow"), "wait": N_("wait")}
 OUTPUTS = {
     "ai": ("text", "json"),
     "shell": ("stdout", "stderr", "exit_code"),
@@ -69,16 +70,25 @@ OUTPUTS = {
     "if": ("result", "value"),
     "merge": ("inputs",),
     "notify": ("sent",),
+    "approval": ("approved", "note"),
+    "conversation": ("status", "text", "conversation"),
+    "workflow": ("run", "status", "outputs"),
+    "wait": ("waited",),
 }
-TRIGGER_TYPES = ("manual", "schedule")
-TRIGGER_LABELS = {"manual": N_("manually"), "schedule": N_("on schedule")}
+TRIGGER_TYPES = ("manual", "schedule", "webhook", "poll", "github", "forgejo", "file", "conversation", "workflow")
+TRIGGER_LABELS = {"manual": N_("manually"), "schedule": N_("on schedule"), "webhook": N_("webhook"),
+                  "poll": N_("new item"), "github": N_("GitHub"), "forgejo": N_("Forgejo"), "file": N_("file changed"),
+                  "conversation": N_("conversation"), "workflow": N_("after a workflow")}
 NODE_STATUS_LABELS = {"running": N_("running…"), "done": N_("done"), "skipped": N_("skipped"), "error": N_("error"),
-                      "reused": N_("taken over")}
+                      "reused": N_("taken over"), "waiting": N_("waits for you"), "approved": N_("approved"),
+                      "rejected": N_("rejected")}
 OPS = ("equals", "not_equals", "contains", "not_contains", "matches", "gt", "lt", "gte", "lte", "empty", "not_empty",
        "true")
 HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
-DEFAULT_TIMEOUTS = {"ai": 3600, "shell": 600, "http": 60, "if": 10, "merge": 10, "notify": 60}
-MAX_TIMEOUT = 24 * 3600
+DEFAULT_TIMEOUTS = {"ai": 3600, "shell": 600, "http": 60, "if": 10, "merge": 10, "notify": 60, "approval": 86400,
+                    "conversation": 6 * 3600, "workflow": 6 * 3600, "wait": 86400}
+MAX_TIMEOUT = 7 * 24 * 3600
+MAX_DEPTH = 5  # a workflow node runs another workflow: at most this deep
 MAX_RETRIES = 5
 MAX_NODES = 100
 MAX_CONCURRENCY = 10
@@ -96,7 +106,8 @@ STATUS_LABELS = {
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _NODE_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,39}$")
-_RESERVED_IDS = {"input", "secrets", "run"}
+_RESERVED_IDS = {"input", "secrets", "run", "event"}
+_CLOCK = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
 _MODEL = re.compile(r"^[A-Za-z0-9._\[\]-]{1,60}$")
 _TEMPLATE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*)\s*(?:\|\s*(quote|json)\s*)?\}\}")
 
@@ -213,8 +224,21 @@ def _node(raw, index: int) -> dict:
             except re.error as exc:
                 raise ValueError(_("{where}: “arg” isn't a regular expression ({error}).").format(
                     where=where, error=exc)) from None
-    elif kind == "notify":
+    elif kind in ("notify", "approval"):
         node["text"] = _str(raw, "text", where, required=True)
+    elif kind == "conversation":
+        node["conversation"] = _str(raw, "conversation", where, required=True)
+        node["prompt"] = _str(raw, "prompt", where, required=True)
+    elif kind == "workflow":
+        node["workflow"] = valid_name(raw.get("workflow"))
+        node["inputs"] = _str_map(raw, "inputs", where)
+    elif kind == "wait":
+        node["seconds"] = _int(raw, "seconds", where, 0, MAX_TIMEOUT, 0)
+        node["until"] = _str(raw, "until", where)
+        if node["until"] and not _CLOCK.match(node["until"]):
+            raise ValueError(_("{where}: “until” is a time, HH:MM.").format(where=where))
+        if not node["seconds"] and not node["until"]:
+            raise ValueError(_("{where}: give “seconds” or “until”.").format(where=where))
     return node
 
 
@@ -278,7 +302,7 @@ def _references(definition: dict) -> None:
         for text in _strings(node):
             for match in _TEMPLATE.finditer(text):
                 head = match.group(1).split(".")[0]
-                if head in ("input", "secrets", "run"):
+                if head in ("input", "secrets", "run", "event"):
                     continue
                 if head not in nodes:
                     raise ValueError(_("node “{id}” uses {{{{{ref}}}}}: there's no node “{head}”.").format(
@@ -333,8 +357,12 @@ def validate(definition) -> dict:
                 raise ValueError(_("A schedule trigger needs “cron”, e.g. \"0 7 * * 1-5\"."))
             Cron.parse(cron)  # ValueError with what's wrong
             clean["triggers"].append({"type": "schedule", "cron": cron.strip()})
+        elif kind in ("manual", "webhook"):
+            clean["triggers"].append({"type": kind})
         else:
-            clean["triggers"].append({"type": "manual"})
+            from ccc import pipeline_events
+
+            clean["triggers"].append(pipeline_events.validate_trigger(trigger, clean["name"]))
     clean["concurrency"] = _int(definition, "concurrency", _("the workflow"), 1, MAX_CONCURRENCY, 1)
     raw_nodes = definition.get("nodes")
     if not isinstance(raw_nodes, list) or not raw_nodes:
@@ -350,6 +378,21 @@ def validate(definition) -> dict:
     clean["nodes"] = nodes
     _references(clean)
     return clean
+
+
+def trigger_text(trigger: dict) -> str:
+    if trigger["type"] == "manual":
+        return _("manually")
+    if trigger["type"] == "schedule":
+        return _("schedule {cron}").format(cron=trigger["cron"])
+    from ccc import pipeline_events
+
+    return pipeline_events.describe(trigger)
+
+
+def watches(definition: dict) -> bool:
+    """Something starts it on its own: a schedule or an event (what Space switches on and off)."""
+    return any(t["type"] != "manual" for t in definition["triggers"])
 
 
 def title(definition: dict) -> str:
@@ -379,8 +422,7 @@ def details(definition: dict) -> str:
     lines = [f"{title(definition)} ({definition['name']})"]
     if definition.get("description"):
         lines.append(definition["description"])
-    triggers = [_("manually") if t["type"] == "manual" else _("schedule {cron}").format(cron=t["cron"])
-                for t in definition["triggers"]]
+    triggers = [trigger_text(t) for t in definition["triggers"]]
     lines.append(_("Triggers: {triggers}").format(triggers=", ".join(triggers) or _("none")))
     for name, spec in definition["inputs"].items():
         lines.append(_("Input {name} (default “{default}”)").format(name=name, default=spec["default"]))
@@ -389,11 +431,12 @@ def details(definition: dict) -> str:
         if node["after"]:
             head += " " + _("after {nodes}").format(nodes=", ".join(node["after"]))
         lines.append(head)
-        for key in ("agent", "model", "folder", "command", "method", "url", "value", "op", "arg", "text", "prompt"):
+        for key in ("agent", "model", "folder", "command", "method", "url", "value", "op", "arg", "text", "prompt",
+                    "conversation", "workflow", "seconds", "until"):
             value = node.get(key)
             if value:
                 lines.append(f"    {key}: {value}")
-        for key in ("headers", "env"):
+        for key in ("headers", "env", "inputs"):
             for k, v in node.get(key, {}).items():
                 lines.append(f"    {key}.{k}: {v}")
         if "body" in node:
@@ -443,7 +486,7 @@ def export(storage, name: str, folder: str | Path) -> Path:
 
 
 def start(storage, name: str, values: dict[str, str] | None = None, trigger: str = "manual",
-          here: bool = False) -> PipelineRun:
+          here: bool = False, event: dict | None = None) -> PipelineRun:
     """Queue a run for the daemon — or, here=True, one the caller runs itself (execute()), which the daemon then
     leaves alone. Inputs not given take their defaults."""
     pipeline = storage.find_pipeline(name)
@@ -455,7 +498,7 @@ def start(storage, name: str, values: dict[str, str] | None = None, trigger: str
         raise ValueError(_("The workflow has no input {names}.").format(names=", ".join(unknown)))
     inputs = {k: values.get(k, spec["default"]) for k, spec in pipeline.definition["inputs"].items()}
     return storage.add_pipeline_run(name, pipeline.definition, trigger, inputs,
-                                    PipelineStatus.RUNNING if here else PipelineStatus.QUEUED)
+                                    PipelineStatus.RUNNING if here else PipelineStatus.QUEUED, event=event)
 
 
 def downstream(definition: dict, node_id: str) -> set[str]:
@@ -508,7 +551,7 @@ def rerun_from(storage, run_id: int, node_id: str) -> PipelineRun:
         else:
             raise ValueError(_("“{id}” didn't end in run {run} (or what it gave back was too long to keep): start "
                                "the whole workflow again.").format(id=node["id"], run=run_id))
-    return storage.add_pipeline_run(old.pipeline, old.definition, old.trigger, old.input,
+    return storage.add_pipeline_run(old.pipeline, old.definition, old.trigger, old.input, event=old.event,
                                     resume={"from": node_id, "run": run_id, "outputs": outputs, "skipped": skipped})
 
 
@@ -523,6 +566,20 @@ def stop(storage, run_id: int) -> bool:
     else:
         storage.update_pipeline_run(run_id, status=PipelineStatus.STOPPING)
     return True
+
+
+def answer(storage, run_id: int, approve: bool, note: str = "", node: str | None = None) -> str | None:
+    """Approve or reject the approval node a run waits at; the node's id, or None when nothing waits."""
+    waiting = [n for n in storage.node_runs(run_id) if n.status == "waiting" and (node is None or n.node == node)]
+    if not waiting:
+        return None
+    storage.set_node_run_status(waiting[-1].id, "approved" if approve else "rejected", note)
+    return waiting[-1].node
+
+
+def waiting_node(storage, run_id: int) -> str | None:
+    found = [n.node for n in storage.node_runs(run_id) if n.status == "waiting"]
+    return found[-1] if found else None
 
 
 def _secret_values(secrets: dict[str, str], storage=None) -> list[str]:
@@ -542,7 +599,7 @@ class _Context:
     """What {{…}} can refer to during one run."""
 
     def __init__(self, run: PipelineRun, secrets: dict[str, str]):
-        self.values: dict = {"input": dict(run.input), "secrets": dict(secrets),
+        self.values: dict = {"input": dict(run.input), "secrets": dict(secrets), "event": dict(run.event),
                              "run": {"id": run.id, "trigger": run.trigger, "workflow": run.pipeline}}
 
     def lookup(self, ref: str):
@@ -744,14 +801,34 @@ async def run_if(node: dict, ctx: _Context) -> dict:
     return {"result": decide(node["op"], value, ctx.render(node["arg"])), "value": value}
 
 
+def _seconds_until(clock: str, now: datetime) -> float:
+    hour, minute = (int(x) for x in clock.split(":"))
+    target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if target <= now:
+        target += timedelta(days=1)
+    return (target - now).total_seconds()
+
+
+async def run_wait(node: dict, ctx: _Context) -> dict:
+    seconds = node["seconds"] or _seconds_until(node["until"], datetime.now())
+    if seconds > node["timeout"]:
+        raise NodeError(_("It would wait {n} s, longer than its timeout.").format(n=int(seconds)))
+    await asyncio.sleep(seconds)
+    return {"waited": int(seconds)}
+
+
 class Executors:
     """What runs each kind of node; tests put their own in."""
 
-    def __init__(self, notifier=None, **overrides: Callable[[dict, _Context], Awaitable[dict]]):
+    def __init__(self, notifier=None, storage=None, poll: float = 1.0,
+                 **overrides: Callable[[dict, _Context], Awaitable[dict]]):
         self.notifier = notifier
-        self.by_kind = {"ai": run_ai, "shell": run_shell, "http": run_http, "if": run_if, **overrides}
+        self.storage = storage
+        self.poll = poll
+        self.by_kind = {"ai": run_ai, "shell": run_shell, "http": run_http, "if": run_if, "wait": run_wait,
+                        **overrides}
 
-    async def run(self, node: dict, ctx: _Context, outputs: dict, active: list[str]) -> dict:
+    async def run(self, node: dict, ctx: _Context, outputs: dict, active: list[str], record: int | None = None) -> dict:
         kind = node["type"]
         if kind == "merge":
             return {"inputs": {node_id: outputs[node_id] for node_id in active}}
@@ -759,12 +836,81 @@ class Executors:
             text = ctx.render(node["text"])
             sent = bool(self.notifier and await asyncio.to_thread(self.notifier.send_now, text, CAT_RESULTS))
             return {"sent": sent}
-        return await asyncio.wait_for(self.by_kind[kind](node, ctx), node["timeout"] + 30)
+        if kind in self.by_kind:
+            return await asyncio.wait_for(self.by_kind[kind](node, ctx), node["timeout"] + 30)
+        if kind == "approval":
+            return await asyncio.wait_for(self._approval(node, ctx, record), node["timeout"])
+        if kind == "conversation":
+            return await asyncio.wait_for(self._conversation(node, ctx), node["timeout"])
+        return await asyncio.wait_for(self._workflow(node, ctx), node["timeout"])
+
+    async def _approval(self, node: dict, ctx: _Context, record: int | None) -> dict:
+        text = ctx.render(node["text"])
+        run_id = ctx.values["run"]["id"]
+        self.storage.set_node_run_status(record, "waiting")
+        if self.notifier is not None:
+            from ccc.notify import CAT_ATTENTION
+
+            self.notifier.notify(_("⏸ Workflow “{name}” (run {id}) waits for your approval: {text}\n"
+                                   "ccc workflow approve {id} · reject {id} — or in the Workflow tab (W).").format(
+                name=ctx.values["run"]["workflow"], id=run_id, text=text), CAT_ATTENTION)
+        while True:
+            await asyncio.sleep(self.poll)
+            current = self.storage.find_node_run(record)
+            if current is None or current.status == "waiting":
+                continue
+            if current.status == "approved":
+                return {"approved": True, "note": current.output}
+            raise NodeError(_("Rejected{note}").format(note=f": {current.output}" if current.output else "."))
+
+    async def _conversation(self, node: dict, ctx: _Context) -> dict:
+        from ccc.models import ItemStatus
+        from ccc.routines_cli import conversation_id
+
+        try:
+            queue_id = conversation_id(self.storage, ctx.render(node["conversation"]))
+        except ValueError as exc:
+            raise NodeError(str(exc)) from None
+        item = self.storage.add_queue_item(queue_id, ctx.render(node["prompt"]))
+        while True:
+            await asyncio.sleep(max(self.poll, 2.0) if self.poll >= 1 else self.poll)
+            current = self.storage.get_item(item.id)
+            if current is None:
+                raise NodeError(_("The task was removed from the conversation."))
+            if current.status in (ItemStatus.PENDING, ItemStatus.RUNNING):
+                continue
+            runs = self.storage.runs_of_item(item.id)
+            last = runs[-1] if runs else None
+            text = (last.result_text or last.error_text or "") if last else ""
+            queue = self.storage.find_queue(queue_id)
+            if current.status != ItemStatus.DONE:
+                raise NodeError(_("The task ended as {status}: {text}").format(status=current.status.value,
+                                                                              text=text[:2000]))
+            return {"status": current.status.value, "text": text, "conversation": queue.name if queue else ""}
+
+    async def _workflow(self, node: dict, ctx: _Context) -> dict:
+        depth = int(ctx.values["event"].get("depth", 0)) + 1
+        if depth > MAX_DEPTH:
+            raise NodeError(_("Workflows run each other deeper than {n}.").format(n=MAX_DEPTH))
+        values = {k: ctx.render(v) for k, v in node["inputs"].items()}
+        try:
+            child = start(self.storage, node["workflow"], values, trigger="workflow", here=True,
+                          event={"parent_run": ctx.values["run"]["id"], "depth": depth})
+        except ValueError as exc:
+            raise NodeError(str(exc)) from None
+        finished = await execute(self.storage, child, Executors(self.notifier, self.storage, self.poll,
+                                                                **{k: v for k, v in self.by_kind.items()}))
+        outputs = {n: out for n, (status, out) in final_states(self.storage, child.id).items() if out is not None}
+        if finished.status != PipelineStatus.SUCCEEDED:
+            raise NodeError(_("Run {id} of “{name}” {status}: {error}").format(
+                id=child.id, name=node["workflow"], status=_(STATUS_LABELS[finished.status]), error=finished.error))
+        return {"run": child.id, "status": finished.status.value, "outputs": outputs}
 
 
 def _shown_input(node: dict, ctx: _Context) -> str:
     """What the history shows a node was given: its prompt / command / URL with the values filled in."""
-    key = {"ai": "prompt", "shell": "command", "http": "url", "if": "value", "notify": "text"}.get(node["type"])
+    key = {"ai": "prompt", "shell": "command", "http": "url", "if": "value", "notify": "text", "approval": "text",
+           "conversation": "prompt", "workflow": "workflow", "wait": "until"}.get(node["type"])
     if key is None:
         return ""
     try:
@@ -777,6 +923,8 @@ async def execute(storage, run: PipelineRun, executors: Executors | None = None,
                   secrets: dict[str, str] | None = None, poll: float = 1.0) -> PipelineRun:
     """Run every node of a run (in parallel where the graph lets them) and record what each did."""
     executors = executors or Executors()
+    if executors.storage is None:
+        executors.storage = storage
     secrets = pipeline_secrets.load() if secrets is None else secrets
     masked = _secret_values(secrets, storage)
 
@@ -818,7 +966,7 @@ async def execute(storage, run: PipelineRun, executors: Executors | None = None,
         for n in range(1, tries + 1):
             record = storage.add_node_run(run.id, node["id"], node["type"], n, input=clean(_shown_input(node, ctx)))
             try:
-                output = await executors.run(node, ctx, outputs, active)
+                output = await executors.run(node, ctx, outputs, active, record)
             except asyncio.CancelledError:
                 storage.finish_node_run(record, "error", error=_("Stopped."))
                 raise
@@ -938,6 +1086,9 @@ async def tick(storage, notifier=None, executors_factory: Callable[[], Executors
                                         error=_("ccc failed while running it: {error}").format(
                                             error=type(task.exception()).__name__))
     fire_schedules(storage, now)
+    from ccc import pipeline_events
+
+    await pipeline_events.fire(storage, now)
     started = []
     queued = sorted(storage.list_pipeline_runs(statuses=(PipelineStatus.QUEUED,)), key=lambda r: r.id)
     running: dict[str, int] = {}

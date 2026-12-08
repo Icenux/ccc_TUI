@@ -400,6 +400,8 @@ class PipelineRun:
     # Started again from a node (ccc.pipelines.rerun_from): {"from": node, "outputs": {node: output},
     # "skipped": [node, …]} — what it takes over from the run before.
     resume: dict = field(default_factory=dict)
+    # What started it, when an event did (ccc.pipeline_events): {{event.…}} in its nodes.
+    event: dict = field(default_factory=dict)
     created_at: datetime = field(default_factory=datetime.now)
     started_at: datetime | None = None
     finished_at: datetime | None = None

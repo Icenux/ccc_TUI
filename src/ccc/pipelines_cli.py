@@ -63,6 +63,14 @@ def add_parser(subparsers) -> None:
     explain.add_argument("--node", default=None, help=_("the node to look at (default: the one that failed)"))
     explain.add_argument("--apply", action="store_true", help=_("save the fix Claude proposes"))
     explain.add_argument("--model", default="")
+    hook = sub.add_parser("webhook", help=_("A workflow's webhook: its address, and a new token with --new"))
+    hook.add_argument("name")
+    hook.add_argument("--new", action="store_true", help=_("make a new token (the old one stops working)"))
+    for name, text in (("approve", _("Approve the step a run waits at")), ("reject", _("Reject it: the node fails"))):
+        answer = sub.add_parser(name, help=text)
+        answer.add_argument("run", type=int)
+        answer.add_argument("--node", default=None, help=_("the approval node (default: the one that waits)"))
+        answer.add_argument("--note", default="", help=_("a note (the node gives it back as .note)"))
     secrets = sub.add_parser("secrets", help=_("Secrets workflows use as {{secrets.NAME}} (names only are shown)"))
     secrets_sub = secrets.add_subparsers(dest="secrets_command", required=True)
     secrets_sub.add_parser("list", help=_("The secrets' names"))
@@ -73,7 +81,7 @@ def add_parser(subparsers) -> None:
 
 
 def _triggers(definition: dict) -> str:
-    parts = [_("manually") if t["type"] == "manual" else t["cron"] for t in definition["triggers"]]
+    parts = [t["cron"] if t["type"] == "schedule" else pipelines.trigger_text(t) for t in definition["triggers"]]
     return ", ".join(parts) or _("none")
 
 
@@ -230,9 +238,38 @@ def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
         return _secrets(args)
     if command in ("new", "change"):
         return _build(storage, args)
+    if command == "webhook":
+        return _webhook(storage, args)
+    if command in ("approve", "reject"):
+        node = pipelines.answer(storage, args.run, command == "approve", args.note, args.node)
+        if node is None:
+            raise ValueError(_("Nothing waits for an answer in run {id}.").format(id=args.run))
+        print(_("Approved — the run goes on.") if command == "approve" else _("Rejected — the node fails."))
+        return 0
     if command == "explain":
         return _explain(storage, args)
     return None
+
+
+def _webhook(storage, args) -> int:
+    from ccc import api, pipeline_events
+
+    path = f"/api/v1/hooks/{args.name}"
+    if args.new or not pipeline_events.has_webhook_token(storage, args.name):
+        token = pipeline_events.new_webhook_token(storage, args.name)
+        print(_("Token (shown only now): {token}").format(token=token))
+    else:
+        if storage.find_pipeline(args.name) is None:
+            raise ValueError(_("No workflow “{name}”.").format(name=args.name))
+        token = None
+        print(_("It has a token already (only its hash is kept) — --new makes a new one."))
+    print(_("Address: POST http://127.0.0.1:{port}{path} (ccc's API; on the tailnet through tailscale serve)").format(
+        port=api.DEFAULT_PORT, path=path))
+    print(_("Send the token as the X-CCC-Token header or ?token=…; the body (JSON) is {{event.body}}."))
+    if token:
+        print(f"curl -X POST -H 'X-CCC-Token: {token}' -H 'Content-Type: application/json' "
+              f"-d '{{}}' http://127.0.0.1:{api.DEFAULT_PORT}{path}")
+    return 0
 
 
 def _build(storage, args) -> int:

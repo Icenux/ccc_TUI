@@ -1068,6 +1068,11 @@ class _Handler(BaseHTTPRequestHandler):
                 self._audit(method, url.path, HTTPStatus.CREATED, device=self.api.storage.device_by_id(paired["device_id"]))
                 self._send(HTTPStatus.CREATED, paired)
                 return
+            if method == "POST" and url.path.startswith(PREFIX + "/hooks/"):
+                status, result = self._webhook(url.path.removeprefix(PREFIX + "/hooks/"), query)
+                self._audit(method, url.path, status)
+                self._send(status, result)
+                return
             if not self._authorized():
                 raise ApiError(HTTPStatus.UNAUTHORIZED, _("Missing or wrong API token."))
             if method == "GET" and url.path == PREFIX + "/events":
@@ -1135,6 +1140,26 @@ class _Handler(BaseHTTPRequestHandler):
         unknown length, one sent with GET / DELETE): the next request on a kept-alive connection would be
         parsed out of it, so the connection has to close with this answer."""
         return not self._body_read and self._declared_length() != 0
+
+    def _webhook(self, name: str, query: dict[str, str]) -> tuple[HTTPStatus, dict]:
+        """POST /api/v1/hooks/NAME — a workflow's webhook (#396): no device token, the workflow's own
+        (X-CCC-Token or ?token=), checked in ccc.pipeline_events."""
+        from ccc import pipeline_events
+
+        length = self._declared_length()
+        if length is None or length > pipeline_events.WEBHOOK_BODY_MAX:
+            raise ApiError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE if length else HTTPStatus.BAD_REQUEST,
+                           _("Bad request body."))
+        raw = self.rfile.read(length) if length else b""
+        self._body_read = True
+        token = self.headers.get("X-CCC-Token", "") or query.get("token", "")
+        try:
+            run = pipeline_events.webhook_run(self.api.storage, name, token, raw, dict(self.headers.items()), query)
+        except pipeline_events.WebhookRefused as exc:
+            return HTTPStatus(exc.status), {"error": exc.message}
+        except ValueError as exc:
+            return HTTPStatus.BAD_REQUEST, {"error": str(exc)}
+        return HTTPStatus.ACCEPTED, {"run": run.id}
 
     def _body(self) -> dict:
         length = self._declared_length()

@@ -35,7 +35,7 @@ FORMAT = "ccc-keys"
 # window's keys work only while it's open); "claude": the Claude Code
 # pane beside ccc (only the keys ccc binds in tmux reach ccc from there).
 VIEWS = ("dashboard", "conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "agents", "queue_detail", "board",
-         "workflows")
+         "workflows", "notifications")
 WINDOWS = ("help", "confirm", "approval", "tasks", "task_edit", "preset_edit", "settings", "keys",
            "new_conversation", "preset_name", "add_prompt", "search", "attach", "routine_edit", "agent_new", "agent_edit",
            "review", "goal", "workflow", "group", "rename", "note_name", "update", "board_edit", "workflow_edit",
@@ -44,7 +44,7 @@ CLAUDE = "claude"
 EVERYWHERE = (*VIEWS, *WINDOWS, CLAUDE)
 _CONVERSATIONS = ("conversations", "archive")
 _BACK = ("conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "agents", "queue_detail", "board",
-         "workflows")
+         "workflows", "notifications")
 _EDITORS = ("task_edit", "preset_edit", "settings", "keys", "routine_edit", "review", "goal", "workflow", "agent_new", "agent_edit",
             "new_conversation", "board_edit", "workflow_edit")
 # The Claude Code pane beside Conversations and a board's tiles: ccc's keys bound in tmux work in both.
@@ -72,6 +72,7 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("views.tasks", "t", N_("Tasks & Routines (every task waiting, every routine)"), VIEWS),
     KeyAction("views.notes", "n", N_("Notes (Markdown files shared with the Android app)"), VIEWS),
     KeyAction("views.workflows", "W", N_("Workflow (your automations: AI, shell, HTTP, conditions)"), VIEWS),
+    KeyAction("views.notifications", "I", N_("Notifications (what ccc told you, also without Telegram / Discord)"), VIEWS),
     KeyAction("views.update", "U", N_("Update ccc (when there is a new version)"), VIEWS),
     KeyAction("app.settings", "ctrl+p", N_("Settings"), EVERYWHERE, tmux=True),
     KeyAction("app.screenshot", "alt+s", N_("Screenshot of ccc"), EVERYWHERE, tmux=True),
@@ -153,6 +154,10 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("notes.rename", "r", N_("Rename or move the note"), ("notes",)),
     KeyAction("notes.delete", "delete", N_("Delete the note"), ("notes",)),
     KeyAction("notes.search", "slash", N_("Search the notes"), ("notes",)),
+    KeyAction("notifications.delete", "delete", N_("Delete the notification"), ("notifications",)),
+    KeyAction("notifications.clear", "x", N_("Delete every notification (asks first)"), ("notifications",)),
+    KeyAction("notifications.settings", "e", N_("Which notifications ccc keeps and where it shows them"),
+              ("notifications",)),
     # Workflow (#222, ccc.pipelines).
     KeyAction("workflows.add", "plus", N_("New workflow"), ("workflows",)),
     KeyAction("workflows.edit", "e", N_("Edit the workflow"), ("workflows",)),

@@ -1,7 +1,8 @@
 """Notifications from the daemon (queue finished, needs you, error, usage
 limit / reset) to Telegram and/or Discord. Telegram: `ccc config
 telegram-token` + `telegram-chat`; Discord: `ccc config discord-webhook`.
-Without any of them nothing is sent.
+Every one is also kept in ccc itself (channel "ccc", #268): ccc.local_notify
+shows it in the TUI, on the desktop and in a terminal logged in over SSH.
 
 Every text and caption goes through `ccc.redact` first, so an API key or a
 password quoted in a conversation never reaches the chat.
@@ -197,10 +198,28 @@ class Notifier:
     def discord_configured(self) -> bool:
         return self._discord_webhook() is not None
 
+    def local_wants(self, category: str | None) -> bool:
+        """ccc itself keeps messages of the category (#268); a test message (None) is never kept."""
+        from ccc.local_notify import CHANNEL
+
+        return category is not None and category_enabled(self.storage, CHANNEL, category)
+
     def configured(self, category: str | None = None) -> bool:
-        """At least one set-up service wants messages of the category (any, when None)."""
-        return ((self.telegram_configured() and category_enabled(self.storage, "telegram", category))
+        """ccc itself or at least one set-up service wants messages of the category (any, when None)."""
+        return (self.local_wants(category)
+                or (self.telegram_configured() and category_enabled(self.storage, "telegram", category))
                 or (self.discord_configured() and category_enabled(self.storage, "discord", category)))
+
+    def record(self, text: str, category: str | None) -> bool:
+        """Into ccc's own notifications, when it wants the category; True when kept."""
+        if not self.local_wants(category):
+            return False
+        try:
+            self.storage.add_notification(self._clean(text), category or "")
+            return True
+        except Exception as exc:  # a locked database must not stop Telegram / Discord
+            logger.warning("keeping the notification failed (%s)", type(exc).__name__)
+            return False
 
     def _clean(self, text: str) -> str:
         return redact(text, known_secrets(self.storage))
@@ -252,10 +271,12 @@ class Notifier:
             return False
 
     def send_now(self, text: str, category: str | None = None) -> bool:
-        """Send to every configured service that wants the category; True if at least one got it."""
+        """Keep it in ccc and send it to every configured service that wants the category; True if at least
+        one of them got it."""
+        kept = self.record(text, category)
         telegram = category_enabled(self.storage, "telegram", category) and self.send_telegram_now(text)
         discord = category_enabled(self.storage, "discord", category) and self.send_discord_now(text)
-        return telegram or discord
+        return kept or telegram or discord
 
     def notify(self, text: str, category: str | None = None) -> None:
         """Fire and forget from the daemon's event loop; never blocks it."""

@@ -305,6 +305,23 @@ def on_ccc_server() -> bool:
     return _on_ccc_server()
 
 
+def client_pids() -> list[int]:
+    """The processes of the terminals attached to ccc's server (ccc.local_notify: is one of them over SSH?)."""
+    result = _tmux("list-clients", "-F", "#{client_pid}")
+    return [int(line) for line in result.stdout.split() if line.isdigit()] if result.returncode == 0 else []
+
+
+def allow_passthrough() -> None:
+    """ccc's own pane (never a Claude Code one) may hand escape sequences to the terminal: the desktop
+    notification of a terminal logged in over SSH (#268). "all": also while a board hides the pane; a tmux
+    older than 3.4 knows only "on"."""
+    pane = os.environ.get("TMUX_PANE")
+    if not pane:
+        return
+    if _tmux("set-option", "-p", "-t", pane, "allow-passthrough", "all").returncode != 0:
+        _tmux("set-option", "-p", "-t", pane, "allow-passthrough", "on")
+
+
 def _on_ccc_server() -> bool:
     return os.path.basename(os.environ.get("TMUX", "").split(",")[0]) == CCC_SOCKET
 

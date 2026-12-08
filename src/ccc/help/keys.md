@@ -23,6 +23,7 @@ name the default keys.
 | `t` | Tasks & Routines: every waiting task, every routine |
 | `n` | Notes: Markdown files, shared with the Android app |
 | `W` | Workflow: your automations — AI, shell, HTTP, conditions |
+| `I` | Notifications: what ccc told you — in ccc, on the desktop, over SSH |
 | `T` | Tasks editor of the selected conversation (queue, schedule, pause, auto-continue) |
 | `U` | Update ccc — only when a new version is there |
 | `Ctrl+P` | Settings (language, Telegram, queues, presets, shortcuts, backup) |
@@ -156,6 +157,14 @@ name the default keys.
 | `r` | Rename the note, or move it to another folder |
 | `Del` | Delete the note (it moves to ccc's own folder) |
 | `/` | Search the notes' names and text (Esc clears) |
+
+## Notifications (I)
+
+| Key | |
+|---|---|
+| `Del` | Delete the selected notification |
+| `x` | Delete every notification (asks first) |
+| `e` | What ccc keeps, and where it shows it: its window, the desktop, the sound, a terminal over SSH |
 
 ## Workflow (W)
 

@@ -32,6 +32,7 @@ TOPICS: list[tuple[str, str]] = [
     ("live-sessions", N_("Live sessions")),
     ("analytics", N_("Analytics")),
     ("settings", N_("Settings & notifications")),
+    ("notifications", N_("Notifications in ccc, on the desktop and over SSH")),
     ("git", N_("Git: auto-commit")),
     ("command-line", N_("Command line")),
     ("troubleshooting", N_("Troubleshooting & how it works")),
@@ -48,6 +49,7 @@ VIEW_TOPICS = {
     "tasks": "tasks",
     "notes": "notes",
     "workflows": "workflow",
+    "notifications": "notifications",
 }
 
 _IMAGE_LINE = re.compile(r"^\s*(!\[[^\]]*\]\([^)]*\)|<img\b[^>]*>)\s*$")

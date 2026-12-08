@@ -23,6 +23,7 @@ uvádějí výchozí klávesy.
 | `t` | Úkoly a routiny: všechny čekající úkoly, všechny routiny |
 | `n` | Poznámky: soubory Markdown sdílené s Androidem |
 | `W` | Workflow: tvoje automatizace — AI, shell, HTTP, podmínky |
+| `I` | Notifikace: co vám ccc oznámilo — v ccc, na ploše, přes SSH |
 | `T` | Editor úkolů vybrané konverzace (fronta, plán, pauza, automatické pokračování) |
 | `U` | Aktualizovat ccc — jen když je nová verze |
 | `Ctrl+P` | Nastavení (jazyk, Telegram, fronty, předvolby, zkratky, záloha) |
@@ -156,6 +157,14 @@ uvádějí výchozí klávesy.
 | `r` | Přejmenovat poznámku nebo ji přesunout do jiné složky |
 | `Del` | Smazat poznámku (přesune se do vlastní složky ccc) |
 | `/` | Hledat v názvech a textu poznámek (Esc hledání zruší) |
+
+## Notifikace (I)
+
+| Klávesa | |
+|---|---|
+| `Del` | Smazat vybranou notifikaci |
+| `x` | Smazat všechny notifikace (nejdřív se zeptá) |
+| `e` | Co ccc uchová a kde to ukáže: jeho okno, plocha, zvuk, terminál přes SSH |
 
 ## Workflow (W)
 

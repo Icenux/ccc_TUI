@@ -326,6 +326,16 @@ CREATE TABLE IF NOT EXISTS api_audit (
     detail TEXT NOT NULL DEFAULT ''
 );
 
+-- ccc's own notifications (#268): what the daemon told Telegram / Discord, kept for the TUI's Notifications
+-- view, the desktop and the terminal you are logged in from. Kept apart so an older ccc ignores it.
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL,
+    read INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS conversation_groups (
     queue_id INTEGER PRIMARY KEY REFERENCES queues(id),
     name TEXT NOT NULL
@@ -1864,6 +1874,60 @@ class Storage:
         with closing(self._connect()) as conn:
             rows = conn.execute("SELECT * FROM api_audit ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(row) for row in rows]
+
+    NOTIFICATIONS_KEEP = 500  # the newest ones; older ones go
+
+    def add_notification(self, text: str, category: str = "") -> int:
+        """A new notification (ccc.notify): its id."""
+        with closing(self._connect()) as conn:
+            cursor = conn.execute("INSERT INTO notifications (at, category, text) VALUES (?, ?, ?)",
+                                  (datetime.now().isoformat(timespec="seconds"), category or "", text))
+            conn.execute("DELETE FROM notifications WHERE id NOT IN "
+                         "(SELECT id FROM notifications ORDER BY id DESC LIMIT ?)", (self.NOTIFICATIONS_KEEP,))
+            conn.commit()
+            return int(cursor.lastrowid)
+
+    def list_notifications(self, after: int | None = None, limit: int = 200) -> list[dict]:
+        """With `after`: the ones newer than that id, oldest first. Without: the newest `limit`, newest first."""
+        with closing(self._connect()) as conn:
+            if after is not None:
+                rows = conn.execute("SELECT * FROM notifications WHERE id > ? ORDER BY id LIMIT ?",
+                                    (after, limit)).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM notifications ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [{**dict(row), "read": bool(row["read"])} for row in rows]
+
+    def last_notification_id(self) -> int:
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT MAX(id) AS last FROM notifications").fetchone()
+        return int(row["last"] or 0)
+
+    def unread_notifications(self) -> int:
+        with closing(self._connect()) as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM notifications WHERE read = 0").fetchone()[0])
+
+    def mark_notifications_read(self, ids: list[int] | None = None) -> int:
+        """These ones (every one when None) read; how many were unread."""
+        with closing(self._connect()) as conn:
+            if ids is None:
+                changed = conn.execute("UPDATE notifications SET read = 1 WHERE read = 0").rowcount
+            else:
+                marks = ",".join("?" * len(ids)) or "NULL"
+                changed = conn.execute(f"UPDATE notifications SET read = 1 WHERE read = 0 AND id IN ({marks})",
+                                       ids).rowcount
+            conn.commit()
+        return changed
+
+    def delete_notifications(self, ids: list[int] | None = None) -> int:
+        """These ones (every one when None) gone; how many."""
+        with closing(self._connect()) as conn:
+            if ids is None:
+                deleted = conn.execute("DELETE FROM notifications").rowcount
+            else:
+                marks = ",".join("?" * len(ids)) or "NULL"
+                deleted = conn.execute(f"DELETE FROM notifications WHERE id IN ({marks})", ids).rowcount
+            conn.commit()
+        return deleted
 
     @staticmethod
     def _revoke(conn: sqlite3.Connection, by: str, where: str, args: tuple = ()) -> int:

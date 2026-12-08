@@ -24,7 +24,7 @@ between them); *Save* applies every tab that doesn't save at once:
 | General | Appearance, External editor, Dashboard, Keyboard shortcuts |
 | Accounts | Claude accounts |
 | Queues | Queues |
-| Notifications | Telegram, Discord |
+| Notifications | In ccc, on the desktop and over SSH ([Notifications](notifications.md)), Telegram, Discord |
 | Presets | Preset prompts, New-conversation presets, Hook templates |
 | Data | Exports, Monthly analytics archive, Data |
 | Connection and updates | Pair a new device, Devices, What the phone may do, Updates |

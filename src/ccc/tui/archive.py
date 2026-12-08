@@ -17,7 +17,7 @@ from ccc.tui.layout import SUBAGENTS_BUTTON
 # no tasks, approvals, presets, review, goal or workflow; Routines are the
 # active conversations' (the menu still opens them).
 DISABLED_ACTIONS = {"tasks", "approve", "retry_queue", "prompt_preset", "review", "goal", "workflow",
-                    "routines", "focus_claude", "close_claude"}
+                    "routines", "focus_claude"}
 
 
 class ArchiveScreen(ConversationsScreen):

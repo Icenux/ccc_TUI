@@ -52,7 +52,7 @@ class ClaudePane(Vertical):
     """
 
     class Closed(Message):
-        """The close key was pressed, or the session ended."""
+        """The session ended (no key closes the pane, #400)."""
 
         def __init__(self, queue_id: int) -> None:
             super().__init__()
@@ -70,7 +70,6 @@ class ClaudePane(Vertical):
     def compose(self):
         yield TerminalPane(
             cli_pane.attach_command_list(self.queue_id, self.keys),
-            release_key=self.keys["conversations.close_claude"],
             passthrough={self.keys[i] for i in PASSTHROUGH_IDS if i in self.keys},
             copy_sequence=managed_sessions.COPY_SEQUENCE,
             cancel_sequence=managed_sessions.CANCEL_SEQUENCE,
@@ -125,10 +124,6 @@ class ClaudePane(Vertical):
 
     def on_descendant_blur(self, event: events.DescendantBlur) -> None:
         self._set_title()
-
-    def on_terminal_pane_released(self, message: TerminalPane.Released) -> None:
-        message.stop()
-        self.post_message(self.Closed(self.queue_id))
 
     def on_terminal_pane_exited(self, message: TerminalPane.Exited) -> None:
         message.stop()

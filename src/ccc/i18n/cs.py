@@ -148,7 +148,6 @@ CS: dict[str, str] = {
     "Retry / resume": "Znovu / pokračovat",
     "Export conversation": "Export konverzace",
     "Approve": "Schválit",
-    "Close Claude": "Zavřít Claude",
     "Restore": "Obnovit",
     "Preset {n}": "Předvolba {n}",
     "Message Claude… (Enter send · Ctrl+J new line · Ctrl+E editor · Esc back)":
@@ -164,7 +163,7 @@ CS: dict[str, str] = {
         "x obnoví, Enter obnoví a otevře, Delete smaže",
     "remote control: ": "vzdálené ovládání: ",
     "Enter in the list opens it": "Enter v seznamu ho otevře",
-    " (full screen, Ctrl+] back)": " (přes celou obrazovku, Ctrl+] zpět)",
+    " (full screen until Claude Code ends)": " (přes celou obrazovku, dokud Claude Code neskončí)",
     "first run: ": "první běh: ",
     "? Waiting for your approval: {tool} — press p": "? Čeká na tvé schválení: {tool} — stiskni p",
     "  ·  {n} queued": "  ·  ve frontě: {n}",
@@ -607,8 +606,6 @@ CS: dict[str, str] = {
     "Archive (asks first; moves it to Archive, h)": "Archivovat (nejdřív se zeptá; přesune do Archivu, h)",
     "Switch between ccc and Claude Code (while it's open beside ccc)":
         "Přepnout mezi ccc a Claude Code (když je otevřený vedle ccc)",
-    "Close Claude Code beside ccc (it keeps running; Enter in the list opens it)":
-        "Zavřít Claude Code vedle ccc (běží dál; Enter v seznamu ho otevře)",
     "Search: Conversations, Archive or everywhere": "Hledat: v Konverzacích, v Archivu nebo všude",
     "Export the conversation as Markdown": "Exportovat konverzaci jako Markdown",
     "New line in the message box (Shift+Enter where supported)": "Nový řádek v poli pro zprávu (Shift+Enter, kde funguje)",
@@ -820,7 +817,6 @@ CS: dict[str, str] = {
     "Approve a tool call": "Schválit volání nástroje",
     "Switch between ccc and Claude Code (on a board: ccc and the tiles)":
         "Přepnout mezi ccc a Claude Code (na boardu: mezi ccc a dlaždicemi)",
-    "Close Claude Code beside ccc": "Zavřít Claude Code vedle ccc",
     "Delete the conversation (asks first)": "Smazat konverzaci (nejdřív se zeptá)",
     "Delete ({key})": "Smazat ({key})",
     "Edit the task": "Upravit úkol",

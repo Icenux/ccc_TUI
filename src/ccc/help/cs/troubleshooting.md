@@ -54,7 +54,7 @@ vidí tvůj tmux (jeho prefix, režim myši, copy mode, nastavení schránky).
 ccc ve tvém tmuxu nikdy nic nemění — žádné volby, klávesy ani panely.
 TUI spuštěné v něm ručně (`ccc tui`) funguje stejně jako bez tmuxu:
 Claude Code se otevře přes celou obrazovku místo v panelu vedle ccc
-a nástěnky nejsou.
+(dokud Claude Code neskončí, např. `/exit`) a nástěnky nejsou.
 
 ## Konverzace se zastavila
 
@@ -78,8 +78,8 @@ tebe čekají, značkou **⌨ typing here** a předvolbami pod ním. tmux zůst�
 jen jako okno, ve kterém ccc žije (běží dál a můžeš se k němu připojit
 odkudkoli), a jako hostitel sezení konverzací, takže se nic nemění pro
 daemon, API ani aplikaci v telefonu. Klávesy jsou stejné: Alt+0 přepíná
-klávesnici mezi seznamem a Claude Code, Ctrl+] rám zavře (Claude běží
-dál). Tažením myší vybereš text — po pustění jde do schránky; kolečko
+klávesnici mezi seznamem a Claude Code, Ctrl+X Claude Code ukončí.
+Tažením myší vybereš text — po pustění jde do schránky; kolečko
 posouvá historii Clauda.
 
 Zapnutí: `systemctl --user edit ccc-tui`, přidej `[Service]` /

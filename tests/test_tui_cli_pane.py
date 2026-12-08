@@ -70,7 +70,7 @@ def test_open_splits_next_to_ccc_keeping_the_sidebar(tmux):
     pane = cli_pane.open(4)
     split = next(c for c in tmux.calls if c[0] == "split-window")
     assert split[split.index("-l") + 1] == str(200 - cli_pane.SIDEBAR_COLUMNS - 1)
-    assert split[-1].endswith("-m ccc.attach_cli 4 'C-]'")
+    assert split[-1].endswith("-m ccc.attach_cli 4")
     assert "-d" in split  # ccc keeps the keyboard until focus()
     assert cli_pane.find() == (pane, 4)
     assert ("set-option", "-t", "%0", "mouse", "on") in tmux.calls
@@ -282,25 +282,20 @@ def test_changed_shortcuts_move_the_tmux_keys(tmux, tmp_path, monkeypatch):
     from ccc import keymap, managed_sessions
     from ccc.storage import Storage
 
-    detach = []
-    monkeypatch.setattr(managed_sessions, "set_detach_key", detach.append)
     db = str(tmp_path / "h.db")
     keymap.save(Storage(db), {**keymap.defaults(), "app.screenshot": "f6"})
     cli_pane.open(4, "Proj", db)
     bound = {c[2] for c in tmux.calls if c[:2] == ("bind-key", "-n")}
     assert "F6" in bound and "M-s" not in bound
-    # attach_cli gets the close-Claude key.
-    assert next(c for c in tmux.calls if c[0] == "split-window")[-1].endswith("4 'C-]'")
 
     tmux.calls.clear()
-    keys = {**keymap.defaults(), "app.screenshot": "f7", "conversations.close_claude": "f8", "app.quit": "f9"}
+    keys = {**keymap.defaults(), "app.screenshot": "f7", "app.quit": "f9"}
     cli_pane.apply_keys(keys, db)
     unbound = {c[2] for c in tmux.calls if c[:2] == ("unbind-key", "-n")}
     rebound = {c[2] for c in tmux.calls if c[:2] == ("bind-key", "-n")}
     assert {"F6", "C-q"} <= unbound  # what was bound before…
     assert {"F7", "F9"} <= rebound  # …gives way to the new keys
     assert ("bind-key", "-n", "F9", "detach-client") in tmux.calls
-    assert detach == ["F8"]
 
 
 def test_alt_n_goes_to_ccc_from_claude_code():

@@ -53,8 +53,8 @@ Running `ccc` inside your own tmux nests it: your tmux sees the keys and
 the mouse first (its prefix, mouse mode, copy mode, clipboard settings).
 ccc never changes anything in your tmux — no options, keys or panes. The
 TUI started by hand in it (`ccc tui`) works as it does without tmux:
-Claude Code opens over the whole screen instead of in a pane next to ccc,
-and there are no boards.
+Claude Code opens over the whole screen instead of in a pane next to ccc
+(until Claude Code ends, e.g. `/exit`), and there are no boards.
 
 ## A conversation stopped
 
@@ -79,7 +79,7 @@ prompts under it. tmux stays only as the window ccc lives in (it keeps
 running and you can attach from anywhere) and as the host of the
 conversations' sessions, so nothing changes for the daemon, the API or
 the phone app. The keys are the same: Alt+0 moves the keyboard between
-the list and Claude Code, Ctrl+] closes the frame (Claude keeps running).
+the list and Claude Code, Ctrl+X ends Claude Code.
 Drag with the mouse to select text — it goes to the clipboard when you
 let go; the wheel scrolls Claude's history.
 

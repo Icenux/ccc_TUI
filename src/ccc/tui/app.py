@@ -184,7 +184,7 @@ class CCContinueApp(App):
 
     def get_key_display(self, binding) -> str:
         # Ctrl keys as Textual shows them (^p); others the way ccc names
-        # them everywhere (Alt+S, Ctrl+], +).
+        # them everywhere (Alt+S, Ctrl+Up, +).
         if binding.key_display:
             return binding.key_display
         if binding.key.startswith("ctrl+") and len(binding.key) == 6:

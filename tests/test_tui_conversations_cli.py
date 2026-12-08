@@ -95,17 +95,12 @@ async def test_pane_follows_the_selected_conversation(storage, pane):
 
 
 @pytest.mark.asyncio
-async def test_enter_focuses_claude_and_closed_pane_stays_closed(storage, pane):
+async def test_enter_focuses_claude(storage, pane):
     ids = _ids(storage)
     app = _host(ConversationsScreen(storage))
     async with app.run_test(size=(140, 40)) as pilot:
         await pilot.pause()
         await app.screen._show_queue(ids["cli"])
-        pane.shown = None  # you pressed Ctrl+] in the pane
-        await app.screen._refresh_current()
-        assert pane.shown is None and not app.screen.has_class("-cli-open")
-        await app.screen._refresh_current()
-        assert pane.shown is None  # not reopened behind your back
         table = app.screen.query_one("#conversation-queue-list", DataTable)
         table.focus()
         table.move_cursor(row=app.screen._queue_ids.index(ids["cli"]))
@@ -117,8 +112,8 @@ async def test_enter_focuses_claude_and_closed_pane_stays_closed(storage, pane):
 
 @pytest.mark.asyncio
 async def test_pane_lost_with_its_session_opens_again(storage, pane):
-    """#267: Claude's session ended or restarted (not Ctrl+]): the pane
-    comes back, the transcript doesn't stay on screen."""
+    """#267: Claude's session ended or restarted: the pane comes back, the
+    transcript doesn't stay on screen."""
     ids = _ids(storage)
     app = _host(ConversationsScreen(storage))
     async with app.run_test(size=(140, 40)) as pilot:
@@ -310,18 +305,14 @@ async def test_claude_keys_are_in_the_key_strip_while_claude_is_open(storage, pa
     async with app.run_test(size=(140, 40)) as pilot:
         await pilot.pause()
         keys = [shown for shown, _, _ in footer_items(app)]
-        assert "Alt+0" not in keys and "Ctrl+]" not in keys
+        assert "Alt+0" not in keys
         await app.screen._show_queue(ids["cli"])
         await pilot.pause()
         items = {shown: key for shown, _, key in footer_items(app)}
-        assert items["Alt+0"] == "M-0" and items["Ctrl+]"] == "C-]"
+        assert items["Alt+0"] == "M-0" and "Ctrl+]" not in items  # #400: no close key
         focused = pane.focused
         app.screen.action_focus_claude()
         assert pane.focused == focused + 1
-        app.screen.action_close_claude()
-        await app.screen._refresh_current()
-        assert pane.shown is None  # and it stays closed
-        assert "Alt+0" not in [shown for shown, _, _ in footer_items(app)]
 
 
 @pytest.mark.asyncio
@@ -401,7 +392,8 @@ async def test_the_periodic_refresh_asks_tmux_off_the_ui_thread(storage, pane, m
         await screen._refresh_current()  # what the 2 s timer runs
         assert asked and threading.main_thread() not in asked
         assert pane.shown == _ids(storage)["cli"] and pane.closed == 0
-        # Ctrl+] in the pane while Claude runs: the refresh notices, as before.
+        # The pane gone while Claude runs: no key closes it any more (#400), so it comes back.
         pane.shown = None
         await screen._refresh_current()
-        assert screen._cli_closed_for == _ids(storage)["cli"] and not screen.has_class("-cli-open")
+        await pilot.pause()
+        assert pane.shown == _ids(storage)["cli"] and screen.has_class("-cli-open")

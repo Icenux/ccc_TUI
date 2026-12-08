@@ -90,11 +90,10 @@ def _turned(label: Text, frame: str) -> Text | None:
 class _PaneProbe:
     """What tmux said about the Claude Code pane beside ccc (cli_pane), asked in a thread."""
 
-    def __init__(self, open_for: int | None, shown: tuple[str, int] | None, bar: str | None, running: bool) -> None:
+    def __init__(self, open_for: int | None, shown: tuple[str, int] | None, bar: str | None) -> None:
         self.open_for = open_for  # the conversation this screen had it open for when asked
         self.shown = shown  # cli_pane.find()
         self.bar = bar  # cli_pane.find_bar(), asked only without a pane
-        self.running = running  # is open_for's session alive — asked only when its pane is gone
 
 
 class _View:
@@ -187,12 +186,12 @@ class ConversationsScreen(SidebarScreen):
         keymap.binding("screen.workflow", "workflow", _("Hooks")),
         keymap.binding("conversations.approve", "approve", _("Approve")),
         # While Claude Code is open beside ccc — listed in the key strip;
-        # pressed in the Claude pane they're tmux's (cli_pane.key_bindings,
-        # attach_cli's Ctrl+]), clicked in the strip they land here.
+        # pressed in the Claude pane they're tmux's (cli_pane.key_bindings),
+        # clicked in the strip they land here. No key closes Claude Code
+        # (#400): it stays while its conversation is open; Ctrl+X ends it.
         # key_display: only for the default key — a moved one shows itself
         # (CCContinueApp.get_key_display).
         keymap.binding("conversations.focus_claude", "focus_claude", "Claude ↔ ccc", key_display="Alt+0"),
-        keymap.binding("conversations.close_claude", "close_claude", _("Close Claude"), key_display="Ctrl+]"),
         keymap.binding("conversations.stop_claude", "stop_claude", _("End Claude"), show=False),
         # Preset prompts (Settings); priority so they work while typing.
         *[keymap.binding(f"conversations.preset{n}", f"prompt_preset({n})", _("Preset {n}").format(n=n), show=False,
@@ -380,7 +379,7 @@ class ConversationsScreen(SidebarScreen):
         self._git_status: dict[int, object] = {}
         # Interactive conversations show their Claude Code CLI in a tmux
         # pane next to ccc (cli_pane): which conversation it was opened for,
-        # and one whose pane you closed (Ctrl+]) — not reopened until Enter.
+        # and one whose embedded Claude Code ended — not reopened until Enter.
         self._cli_open_for: int | None = None
         self._cli_closed_for: int | None = None
         # Embedded (CCC_EMBEDDED_TERMINAL): the ClaudePane this screen mounted last — remembered
@@ -646,8 +645,8 @@ class ConversationsScreen(SidebarScreen):
 
     def _wants_cli(self, queue: Queue | None) -> bool:
         """Should the conversation's Claude Code (queue: _cli_queue()) be on
-        screen now — not under another view, not closed by you (Ctrl+]),
-        not ended, not behind the Subagents view."""
+        screen now — not under another view, not ended, not behind the
+        Subagents view."""
         return (queue is not None and self._is_visible() and queue.id != self._cli_closed_for
                 and not queue.claude_stopped and self._subagents_for is None)
 
@@ -663,8 +662,7 @@ class ConversationsScreen(SidebarScreen):
             shown = cli_pane.find()
             return _PaneProbe(
                 open_for, shown,
-                bar=cli_pane.find_bar() if shown is None else None,
-                running=managed_sessions.is_running(open_for) if shown is None and open_for is not None else False)
+                bar=cli_pane.find_bar() if shown is None else None)
 
         return await asyncio.to_thread(ask)
 
@@ -688,15 +686,10 @@ class ConversationsScreen(SidebarScreen):
         want = self._wants_cli(queue)
         shown = probe.shown if probe is not None else cli_pane.find()
         if want and shown is None and self._cli_open_for == queue.id:
-            if probe.running if probe is not None else managed_sessions.is_running(queue.id):
-                # It was open and is gone, Claude still runs: you closed it (Ctrl+]).
-                self._cli_closed_for = queue.id
-                want = False
-            else:
-                # Its session ended or restarted (#267): that is not you closing it —
-                # open the pane again (it waits for the session) instead of leaving
-                # the transcript on screen.
-                self._cli_open_for = None
+            # It was open and is gone — its session ended or restarted (#267),
+            # no key closes it (#400): open the pane again (it waits for the
+            # session) instead of leaving the transcript on screen.
+            self._cli_open_for = None
         if want:
             if not self.has_class("-cli-open"):
                 # Hide the transcript at once and repaint: opening the pane
@@ -707,13 +700,13 @@ class ConversationsScreen(SidebarScreen):
             want = cli_pane.open(queue.id, queue.name, self.storage.db_path) is not None
         elif shown is not None or (probe.bar if probe is not None else cli_pane.find_bar()) is not None:
             # Also when Claude's pane ended by itself (archived: its
-            # session was stopped; Ctrl+]): the bar under it would stay
+            # session was stopped): the bar under it would stay
             # and take the whole column.
             cli_pane.close()
         self._cli_open_for = queue.id if want else None
         if want != self.has_class("-cli-open"):
             self.set_class(want, "-cli-open")
-            self.refresh_bindings()  # Alt+0 / Ctrl+] in the key strip
+            self.refresh_bindings()  # Alt+0 in the key strip
 
     # --- Subagents view (#286) ---------------------------------------------
 
@@ -816,7 +809,7 @@ class ConversationsScreen(SidebarScreen):
         self._cli_open_for = queue.id if want else None
 
     def on_claude_pane_closed(self, message: ClaudePane.Closed) -> None:
-        # Ctrl+] (or the session ended): closed until Enter in the list.
+        # Its session ended: closed until Enter in the list.
         message.stop()
         self._cli_closed_for = message.queue_id
         self._sync_cli_pane()
@@ -830,7 +823,7 @@ class ConversationsScreen(SidebarScreen):
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         if action == "board":
             return not self.ARCHIVED
-        if action in ("focus_claude", "close_claude"):
+        if action == "focus_claude":
             return self.has_class("-cli-open")
         if action == "stop_claude":
             queue = self._cli_queue()
@@ -857,11 +850,6 @@ class ConversationsScreen(SidebarScreen):
                 pane.focus_terminal()
             return
         cli_pane.focus()
-
-    def action_close_claude(self) -> None:
-        # Like Ctrl+] in the pane: closed until Enter in the list.
-        self._cli_closed_for = self._cli_open_for
-        self._sync_cli_pane()
 
     def action_stop_claude(self) -> None:
         """Ctrl+X: end the conversation's Claude Code (`/exit`), after asking.
@@ -913,7 +901,7 @@ class ConversationsScreen(SidebarScreen):
 
     def _open_cli_full_screen(self, queue_id: int) -> None:
         """Outside tmux there's no window to split: ccc steps aside and the
-        CLI takes the terminal until Ctrl+]."""
+        CLI takes the terminal until Claude Code ends (#400: no key leaves it)."""
         try:
             with self.app.suspend():
                 subprocess.run([sys.executable, "-m", "ccc.attach_cli", str(queue_id)])
@@ -956,7 +944,7 @@ class ConversationsScreen(SidebarScreen):
     def _close_own_cli_pane(self) -> None:
         """Close the pane only if this screen opened it: going from Archive
         to Conversations, Archive is unmounted after Conversations opened
-        its pane — closing it then looked like Ctrl+], and it stayed shut."""
+        its pane — closing it then looked like you closing it, and it stayed shut."""
         if cli_pane.embedded():
             for pane in self.query(ClaudePane):
                 if not getattr(pane, "_ccc_removing", False):
@@ -1150,7 +1138,7 @@ class ConversationsScreen(SidebarScreen):
             parts += ["\n", (_("remote control: "), "bold"), (queue.remote_control_url or _("starting…"), "cyan")]
         if queue.delivery_mode.managed and not queue.archived:
             parts += ["\n", ("Claude Code CLI: ", "bold"),
-                      (_("Enter in the list opens it") + ("" if cli_pane.available() else _(" (full screen, Ctrl+] back)")),
+                      (_("Enter in the list opens it") + ("" if cli_pane.available() else _(" (full screen until Claude Code ends)")),
                        "cyan")]
         if queue.first_run_flags:
             parts += ["  ·  ", (_("first run: ") + " ".join(queue.first_run_flags), "yellow")]

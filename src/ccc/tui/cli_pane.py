@@ -122,8 +122,7 @@ def _tmux(*args: str, input: str | None = None) -> subprocess.CompletedProcess:
 
 
 def attach_command_list(queue_id: int, keys: dict[str, str] | None = None) -> list[str]:
-    detach = keymap.tmux_key((keys or keymap.defaults())["conversations.close_claude"])
-    return [sys.executable, "-m", "ccc.attach_cli", str(queue_id), detach]
+    return [sys.executable, "-m", "ccc.attach_cli", str(queue_id)]
 
 
 def attach_command(queue_id: int, keys: dict[str, str] | None = None) -> str:
@@ -276,13 +275,9 @@ def bind_quit_key(keys: dict[str, str] | None = None) -> None:
 
 
 def apply_keys(keys: dict[str, str], db_path: str) -> None:
-    """The shortcuts changed: move ccc's tmux keys (here and, for closing
-    Claude Code, on the sessions' server) to the new ones."""
-    from ccc import managed_sessions
-
+    """The shortcuts changed: move ccc's tmux keys to the new ones."""
     if not (available() and _on_ccc_server()):
-        return  # no Claude Code pane here; attach_cli gets the key when one opens
-    managed_sessions.set_detach_key(keymap.tmux_key(keys["conversations.close_claude"]))
+        return  # no Claude Code pane here
     bind_quit_key(keys)
     current = find()
     if current is not None:

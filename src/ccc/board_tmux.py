@@ -197,16 +197,15 @@ def window_size(window: str) -> tuple[int, int]:
 # --- commands of the panes -----------------------------------------------------
 
 def _loop(command: list[str]) -> str:
-    """A tile's program, again a second after it ends: Ctrl+] (detach) or a
-    shell's `exit` only reconnect the tile — a tile goes when it's removed."""
+    """A tile's program, again a second after it ends: a shell's `exit` or
+    Claude ending only reconnect the tile — a tile goes when it's removed."""
     return f"while :; do {shlex.join(command)}; sleep 1; done"
 
 
-def tile_command(tile: BoardTile, keys: dict[str, str] | None = None) -> str:
-    detach = keymap.tmux_key((keys or keymap.defaults())["conversations.close_claude"]) or "C-]"
+def tile_command(tile: BoardTile) -> str:
     if tile.queue_id is not None:
-        return _loop([sys.executable, "-m", "ccc.attach_cli", str(tile.queue_id), detach])
-    return _loop([sys.executable, "-m", "ccc.attach_cli", "--shell", str(tile.id), tile.folder or "~", detach])
+        return _loop([sys.executable, "-m", "ccc.attach_cli", str(tile.queue_id)])
+    return _loop([sys.executable, "-m", "ccc.attach_cli", "--shell", str(tile.id), tile.folder or "~"])
 
 
 def tabs_command(db_path: str) -> str:
@@ -328,7 +327,7 @@ def sync(storage, board_id: int, keys: dict[str, str] | None = None) -> None:
             anchor = max(spare, key=lambda p: int(p["pane_width"] or 0) * int(p["pane_height"] or 0))["pane_id"] \
                 if spare else window
             pane = _tmux("split-window", "-d", "-t", anchor, "-P", "-F", "#{pane_id}",
-                         tile_command(tile, keys)).stdout.strip()
+                         tile_command(tile)).stdout.strip()
             if not pane:
                 continue
         _mark_tile(pane, tile)

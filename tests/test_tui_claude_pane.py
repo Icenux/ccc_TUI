@@ -27,7 +27,7 @@ def test_embedded_is_opt_in_and_takes_the_tmux_pane_path_out(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_enter_opens_claude_in_a_frame_and_the_close_key_closes_it(tmp_path, embedded):
+async def test_enter_opens_claude_in_a_frame_and_no_key_closes_it(tmp_path, embedded):
     storage = Storage(str(tmp_path / "h.db"))
     queue = start_conversation(storage, str(tmp_path), set(), name="Demo")
     app = CCContinueApp(str(tmp_path / "h.db"))
@@ -53,9 +53,10 @@ async def test_enter_opens_claude_in_a_frame_and_the_close_key_closes_it(tmp_pat
         await pilot.press("h", "i")
         await pilot.pause(0.3)
         assert "hi" in pane.terminal.text()
+        # #400: Ctrl+] no longer closes it.
         await pilot.press("ctrl+right_square_bracket")
         await pilot.pause(0.5)
-        assert screen.claude_pane() is None and not screen.has_class("-cli-open")
+        assert screen.claude_pane() is pane and screen.has_class("-cli-open")
 
 
 @pytest.mark.asyncio

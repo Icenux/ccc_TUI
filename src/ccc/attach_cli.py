@@ -2,13 +2,13 @@
 ccc runs (tui.cli_pane): wait until the daemon has started the
 conversation's interactive `claude`, then show it — a nested tmux client
 attached to its session on the ccc-sessions server, so it's the real CLI
-with every feature. Ctrl+] (or the session ending) closes the pane;
-Claude keeps running. `python -m ccc.attach_cli QUEUE_ID [DETACH_KEY]`:
-the tmux name of the key that closes it, when it isn't Ctrl+].
+with every feature. It ends with the session (no key leaves it, #400).
+An argument after QUEUE_ID is ignored: an earlier ccc passed its detach
+key there, and a board's tiles keep running the command they started with.
 
-`python -m ccc.attach_cli --shell TILE_ID FOLDER [DETACH_KEY]`: a board's
-shell tile (#264) — its shell session (started in FOLDER if it isn't
-running), shown the same way."""
+`python -m ccc.attach_cli --shell TILE_ID FOLDER`: a board's shell tile
+(#264) — its shell session (started in FOLDER if it isn't running), shown
+the same way."""
 from __future__ import annotations
 
 import os
@@ -41,8 +41,8 @@ def wait_for_session(queue_id: int, out=sys.stdout, sleep=time.sleep, clock=time
         sleep(WAIT_POLL_SECONDS)
 
 
-def _attach(command: list[str], detach_key: str | None) -> None:
-    managed_sessions.make_transparent(detach_key)
+def _attach(command: list[str]) -> None:
+    managed_sessions.make_transparent()
     # A nested client: tmux refuses to attach while TMUX says we're
     # already inside a tmux (ccc's own).
     env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE")}
@@ -51,12 +51,11 @@ def _attach(command: list[str], detach_key: str | None) -> None:
 
 def shell_main(args: list[str]) -> None:
     if len(args) not in (2, 3) or not args[0].isdigit():
-        sys.exit("usage: python -m ccc.attach_cli --shell TILE_ID FOLDER [DETACH_KEY]")
+        sys.exit("usage: python -m ccc.attach_cli --shell TILE_ID FOLDER")
     tile_id = int(args[0])
     if not managed_sessions.ensure_shell(tile_id, args[1]):
         sys.exit(_("Can't start the shell."))
-    _attach(tmux.command(managed_sessions.TMUX_SOCKET, "attach-session", "-t", managed_sessions.shell_exact(tile_id)),
-            args[2] if len(args) == 3 else None)
+    _attach(tmux.command(managed_sessions.TMUX_SOCKET, "attach-session", "-t", managed_sessions.shell_exact(tile_id)))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -65,14 +64,13 @@ def main(argv: list[str] | None = None) -> None:
         shell_main(args[1:])
         return
     if len(args) not in (1, 2) or not args[0].isdigit():
-        sys.exit("usage: python -m ccc.attach_cli QUEUE_ID [DETACH_KEY]")
+        sys.exit("usage: python -m ccc.attach_cli QUEUE_ID")
     queue_id = int(args[0])
-    detach_key = args[1] if len(args) == 2 else None
     try:
         wait_for_session(queue_id)
     except KeyboardInterrupt:
         return
-    _attach(attach_command(queue_id), detach_key)
+    _attach(attach_command(queue_id))
 
 
 if __name__ == "__main__":

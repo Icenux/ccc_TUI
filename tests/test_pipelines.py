@@ -391,3 +391,29 @@ def test_cli_secrets_never_print_a_value(storage, capsys, monkeypatch):
     assert pipelines_cli.run(storage, _cli("secrets", "list")) == 0
     out = capsys.readouterr().out
     assert "TOKEN" in out and "hidden-value" not in out
+
+
+def test_a_run_can_start_again_from_a_node_taking_over_what_came_before(storage, tmp_path):
+    counter = tmp_path / "a-ran"
+    definition = _flow(_shell("a", f"echo x >> {counter}; printf first"),
+                       _shell("b", "exit {{input.code}}", after=["a"]),
+                       _shell("c", "printf '%s-c' {{a.stdout | quote}}", after=["b"]),
+                       inputs={"code": {"default": "1"}})
+    failed = _run(storage, definition)
+    assert failed.status == PipelineStatus.FAILED
+    again = pipelines.rerun_from(storage, failed.id, "b")
+    assert again.resume["outputs"]["a"]["stdout"] == "first"
+    storage.update_pipeline_run(again.id, input={"code": "0"})  # say, the cause was fixed meanwhile
+    finished = asyncio.run(pipelines.execute(storage, storage.find_pipeline_run(again.id), pipelines.Executors(), {},
+                                             poll=0.05))
+    assert finished.status == PipelineStatus.SUCCEEDED
+    nodes = _nodes(storage, finished)
+    assert nodes["a"][0].status == "reused" and counter.read_text().count("x") == 1  # a didn't run again
+    assert json.loads(nodes["c"][0].output)["stdout"] == "first-c"
+
+
+def test_starting_again_needs_what_came_before(storage):
+    failed = _run(storage, _flow(_shell("a", "exit 1"), _shell("b", "true", after=["a"])))
+    with pytest.raises(ValueError, match="didn't end"):
+        pipelines.rerun_from(storage, failed.id, "b")
+    assert pipelines.rerun_from(storage, failed.id, "a").resume["outputs"] == {}

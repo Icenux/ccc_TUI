@@ -36,6 +36,7 @@ from ccc.tui.devices import ApiAccessPanel, DevicesPanel
 from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS, key_names
 from ccc.tui.prompt_presets import PromptPresetModal, mode_label, preset_key
 from ccc.tui.workflow import WorkflowTemplatesPanel
+from ccc.tui.workflows_page import WorkflowSecretsPanel
 
 TEST_MESSAGE = N_("✅ ccc: Telegram notifications work.")
 DISCORD_TEST_MESSAGE = N_("✅ ccc: Discord notifications work.")
@@ -374,6 +375,12 @@ class SettingsModal(CccModal):
             ApiAccessPanel(self.storage),
         )
         workflow_box = _section(_("Hook templates"), WorkflowTemplatesPanel(self.storage))
+        secrets_box = _section(
+            _("Workflow secrets"),
+            Static(_("API keys and tokens your workflows use as {{secrets.NAME}}. Kept in a file only you can read, "
+                     "never shown again. Changes here apply at once."), classes="settings-hint"),
+            WorkflowSecretsPanel(),
+        )
         accounts_box = _section(
             _("Claude accounts"),
             Static(_("Each account is a folder of Claude Code with its own login; a conversation runs under the "
@@ -396,7 +403,7 @@ class SettingsModal(CccModal):
                     ("accounts", N_("Accounts"), (accounts_box,)),
                     ("queues", N_("Queues"), (queues,)),
                     ("notifications", N_("Notifications"), (telegram, discord)),
-                    ("presets", N_("Presets"), (prompt_box, preset_box, workflow_box)),
+                    ("presets", N_("Presets"), (prompt_box, preset_box, workflow_box, secrets_box)),
                     ("data", N_("Data"), (exports, archive_box, data)),
                     ("connection", N_("Connection and updates"), (pair_box, devices_box, api_access_box, update_box)),
                 ):

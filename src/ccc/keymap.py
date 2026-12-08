@@ -34,16 +34,19 @@ FORMAT = "ccc-keys"
 # Where a key works. The sidebar views; the windows on top of them (a
 # window's keys work only while it's open); "claude": the Claude Code
 # pane beside ccc (only the keys ccc binds in tmux reach ccc from there).
-VIEWS = ("dashboard", "conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "agents", "queue_detail", "board")
+VIEWS = ("dashboard", "conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "agents", "queue_detail", "board",
+         "workflows")
 WINDOWS = ("help", "confirm", "approval", "tasks", "task_edit", "preset_edit", "settings", "keys",
            "new_conversation", "preset_name", "add_prompt", "search", "attach", "routine_edit", "agent_new", "agent_edit",
-           "review", "goal", "workflow", "group", "rename", "note_name", "update", "board_edit")
+           "review", "goal", "workflow", "group", "rename", "note_name", "update", "board_edit", "workflow_edit",
+           "workflow_run", "workflow_inputs", "workflow_import")
 CLAUDE = "claude"
 EVERYWHERE = (*VIEWS, *WINDOWS, CLAUDE)
 _CONVERSATIONS = ("conversations", "archive")
-_BACK = ("conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "agents", "queue_detail", "board")
+_BACK = ("conversations", "archive", "sessions", "analytics", "tasks_page", "notes", "agents", "queue_detail", "board",
+         "workflows")
 _EDITORS = ("task_edit", "preset_edit", "settings", "keys", "routine_edit", "review", "goal", "workflow", "agent_new", "agent_edit",
-            "new_conversation", "board_edit")
+            "new_conversation", "board_edit", "workflow_edit")
 # The Claude Code pane beside Conversations and a board's tiles: ccc's keys bound in tmux work in both.
 _CLAUDE_PANES = (*_CONVERSATIONS, "board", CLAUDE)
 
@@ -68,6 +71,7 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("views.agents", "g", N_("Agents (helpers Claude Code can call)"), VIEWS),
     KeyAction("views.tasks", "t", N_("Tasks & Routines (every task waiting, every routine)"), VIEWS),
     KeyAction("views.notes", "n", N_("Notes (Markdown files shared with the Android app)"), VIEWS),
+    KeyAction("views.workflows", "W", N_("Workflow (your automations: AI, shell, HTTP, conditions)"), VIEWS),
     KeyAction("views.update", "U", N_("Update ccc (when there is a new version)"), VIEWS),
     KeyAction("app.settings", "ctrl+p", N_("Settings"), EVERYWHERE, tmux=True),
     KeyAction("app.screenshot", "alt+s", N_("Screenshot of ccc"), EVERYWHERE, tmux=True),
@@ -151,6 +155,18 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("notes.rename", "r", N_("Rename or move the note"), ("notes",)),
     KeyAction("notes.delete", "delete", N_("Delete the note"), ("notes",)),
     KeyAction("notes.search", "slash", N_("Search the notes"), ("notes",)),
+    # Workflow (#222, ccc.pipelines).
+    KeyAction("workflows.add", "plus", N_("New workflow"), ("workflows",)),
+    KeyAction("workflows.edit", "e", N_("Edit the workflow"), ("workflows",)),
+    KeyAction("workflows.edit_json", "E", N_("Edit the workflow as JSON in the editor"), ("workflows",)),
+    KeyAction("workflows.run", "r", N_("Run the workflow"), ("workflows",)),
+    KeyAction("workflows.stop", "x", N_("Stop the selected run"), ("workflows",)),
+    KeyAction("workflows.toggle", "space", N_("Turn the workflow's schedule on / off"), ("workflows",)),
+    KeyAction("workflows.delete", "delete", N_("Delete the workflow"), ("workflows",)),
+    KeyAction("workflows.import", "i", N_("Import a workflow from a file"), ("workflows",)),
+    KeyAction("workflows.export", "o", N_("Export the workflow to a folder"), ("workflows",)),
+    KeyAction("workflow_run.rerun", "r", N_("Start the run again from the selected node"), ("workflow_run",)),
+    KeyAction("workflow_run.stop", "x", N_("Stop the run"), ("workflow_run",)),
     KeyAction("agents.add", "plus", N_("Add an agent (own description or a template)"), ("agents",)),
     KeyAction("agents.edit", "e", N_("Edit the agent"), ("agents",)),
     KeyAction("agents.delete", "delete", N_("Delete the agent"), ("agents",)),

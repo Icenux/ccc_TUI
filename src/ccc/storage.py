@@ -195,6 +195,7 @@ CREATE TABLE IF NOT EXISTS pipeline_runs (
     input TEXT NOT NULL DEFAULT '{}',
     status TEXT NOT NULL DEFAULT 'queued',
     error TEXT NOT NULL DEFAULT '',
+    resume TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL,
     started_at TEXT,
     finished_at TEXT
@@ -401,6 +402,8 @@ class Storage:
             self._migrate_api_token_to_device(conn)
             self._migrate_devices_history(conn)
             self._migrate_live_session_flags(conn)
+            # Workflow runs started again from a node (#394) carry what they take over.
+            self._add_column(conn, "pipeline_runs", "resume", "TEXT NOT NULL DEFAULT '{}'")
         make_private(self.db_path)
 
 
@@ -1457,14 +1460,15 @@ class Storage:
         )
 
     def add_pipeline_run(self, pipeline: str, definition: dict, trigger: str, input: dict,
-                         status: PipelineStatus = PipelineStatus.QUEUED) -> PipelineRun:
+                         status: PipelineStatus = PipelineStatus.QUEUED, resume: dict | None = None) -> PipelineRun:
         now = datetime.now().isoformat()
         with closing(self._connect()) as conn:
             cur = conn.execute(
-                "INSERT INTO pipeline_runs (pipeline, definition, trigger, input, status, created_at, started_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO pipeline_runs (pipeline, definition, trigger, input, status, resume, created_at, "
+                "started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (pipeline, json.dumps(definition, ensure_ascii=False), trigger, json.dumps(input, ensure_ascii=False),
-                 status.value, now, None if status == PipelineStatus.QUEUED else now),
+                 status.value, json.dumps(resume or {}, ensure_ascii=False), now,
+                 None if status == PipelineStatus.QUEUED else now),
             )
             conn.commit()
             run_id = cur.lastrowid
@@ -1495,13 +1499,15 @@ class Storage:
             return [self._row_to_pipeline_run(r) for r in conn.execute(sql, args).fetchall()]
 
     def update_pipeline_run(self, run_id: int, **fields) -> None:
-        self._update_row("pipeline_runs", run_id, fields)
+        self._update_row("pipeline_runs", run_id, {k: json.dumps(v, ensure_ascii=False) if isinstance(v, dict) else v
+                                                   for k, v in fields.items()})
 
     @staticmethod
     def _row_to_pipeline_run(row: sqlite3.Row) -> PipelineRun:
         return PipelineRun(
             id=row["id"], pipeline=row["pipeline"], definition=json.loads(row["definition"]), trigger=row["trigger"],
             input=json.loads(row["input"]), status=PipelineStatus(row["status"]), error=row["error"],
+            resume=json.loads(row["resume"]) if "resume" in row.keys() else {},
             created_at=datetime.fromisoformat(row["created_at"]),
             started_at=datetime.fromisoformat(row["started_at"]) if row["started_at"] else None,
             finished_at=datetime.fromisoformat(row["finished_at"]) if row["finished_at"] else None,

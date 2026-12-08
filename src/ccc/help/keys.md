@@ -22,6 +22,7 @@ name the default keys.
 | `g` | Agents: helpers Claude Code can call |
 | `t` | Tasks & Routines: every waiting task, every routine |
 | `n` | Notes: Markdown files, shared with the Android app |
+| `W` | Workflow: your automations — AI, shell, HTTP, conditions |
 | `T` | Tasks editor of the selected conversation (queue, schedule, pause, auto-continue) |
 | `U` | Update ccc — only when a new version is there |
 | `Ctrl+P` | Settings (language, Telegram, queues, presets, shortcuts, backup) |
@@ -156,6 +157,23 @@ name the default keys.
 | `r` | Rename the note, or move it to another folder |
 | `Del` | Delete the note (it moves to ccc's own folder) |
 | `/` | Search the notes' names and text (Esc clears) |
+
+## Workflow (W)
+
+| Key | |
+|---|---|
+| `+` | New workflow (opens the editor) |
+| `e` | Edit the workflow: its triggers, inputs and nodes |
+| `E` | Edit the workflow as JSON in the external editor |
+| `r` | Run the workflow (asks for its inputs) |
+| `Enter` | WORKFLOWS: to its runs · RUNS: what each node got and gave back |
+| `x` | Stop the selected run |
+| `Space` | Turn the workflow's schedule on / off |
+| `Del` | Delete the workflow (its runs stay) |
+| `i` | Import a workflow from a file (shows everything it does first) |
+| `o` | Export the workflow as NAME.ccc-workflow.json |
+| `r` | In a run: start it again from the selected node |
+| `x` | In a run: stop it |
 
 ## Agents (g)
 

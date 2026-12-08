@@ -10,9 +10,32 @@ by AI.
 (The chain of agents working on one conversation's task — plan, build,
 reviews — is something else: [Hooks](hooks.md).)
 
-For now workflows live on the [command line](command-line.md):
-`ccc workflow …`. The Workflow tab, building a workflow from a
-description and more triggers follow (#222).
+Press `W` for the **Workflow** tab; everything there also works on the
+[command line](command-line.md): `ccc workflow …`.
+
+## The Workflow tab
+
+- On top your **workflows**: whether the schedule is on, the triggers,
+  the next run and how the last one went.
+- In the middle the selected workflow as a **graph**: a box per node, the
+  nodes that run in parallel side by side, each with what it waits for
+  (`← a, b`). For a run every box shows how it went: ✓ done, ▶ running,
+  ✗ failed, – skipped, ↺ taken over, ○ not yet.
+- At the bottom its **runs**. Enter moves there; Enter on a run shows
+  every node: what it was given, what it gave back or why it failed.
+  There **Again from this node** (`r`) starts a new run that takes over
+  what the nodes before it gave back and runs that node and everything
+  after it again — after you fixed what made it fail. `x` stops a run.
+
+`+` makes a workflow and `e` edits it in a form: its name, title,
+schedule (cron), whether it can be started by hand, how many runs may go
+at once and its inputs (`name=default` per line); on the left the nodes
+(`+` adds one of the type chosen below it, `↑` `↓` move, `✕` deletes),
+on the right the selected node — its id, type, what it waits for and the
+fields of its type. Saving checks the whole workflow and says what is
+wrong. `E` edits it as JSON in your editor instead. `r` runs it (asks
+for its inputs), Space turns its schedule off and on, `i` imports a
+file (showing everything it does first), `o` exports it, Del deletes it.
 
 ## A workflow
 
@@ -78,7 +101,8 @@ API keys and tokens don't belong in a workflow file. Keep them with
 `ccc workflow secrets set NAME` (it asks for the value, or reads it from
 standard input) and use them as `{{secrets.NAME}}`. They're kept in
 `~/.local/share/ccc/secrets.json`, readable only by you, never shown
-again (`secrets list` shows names) and masked in what a run stores and
+again (`secrets list` shows names; also in *Settings → Presets →
+Workflow secrets*) and masked in what a run stores and
 in notifications.
 
 ## Running and following

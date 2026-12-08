@@ -47,6 +47,7 @@ VIEW_TOPICS = {
     "analytics": "analytics",
     "tasks": "tasks",
     "notes": "notes",
+    "workflows": "workflow",
 }
 
 _IMAGE_LINE = re.compile(r"^\s*(!\[[^\]]*\]\([^)]*\)|<img\b[^>]*>)\s*$")

@@ -397,6 +397,9 @@ class PipelineRun:
     input: dict = field(default_factory=dict)
     status: PipelineStatus = PipelineStatus.QUEUED
     error: str = ""
+    # Started again from a node (ccc.pipelines.rerun_from): {"from": node, "outputs": {node: output},
+    # "skipped": [node, …]} — what it takes over from the run before.
+    resume: dict = field(default_factory=dict)
     created_at: datetime = field(default_factory=datetime.now)
     started_at: datetime | None = None
     finished_at: datetime | None = None

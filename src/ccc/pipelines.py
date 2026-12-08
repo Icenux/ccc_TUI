@@ -72,7 +72,8 @@ OUTPUTS = {
 }
 TRIGGER_TYPES = ("manual", "schedule")
 TRIGGER_LABELS = {"manual": N_("manually"), "schedule": N_("on schedule")}
-NODE_STATUS_LABELS = {"running": N_("running…"), "done": N_("done"), "skipped": N_("skipped"), "error": N_("error")}
+NODE_STATUS_LABELS = {"running": N_("running…"), "done": N_("done"), "skipped": N_("skipped"), "error": N_("error"),
+                      "reused": N_("taken over")}
 OPS = ("equals", "not_equals", "contains", "not_contains", "matches", "gt", "lt", "gte", "lte", "empty", "not_empty",
        "true")
 HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
@@ -457,6 +458,60 @@ def start(storage, name: str, values: dict[str, str] | None = None, trigger: str
                                     PipelineStatus.RUNNING if here else PipelineStatus.QUEUED)
 
 
+def downstream(definition: dict, node_id: str) -> set[str]:
+    """The node and everything that (indirectly) waits for it."""
+    found, todo = set(), [node_id]
+    while todo:
+        current = todo.pop()
+        if current in found:
+            continue
+        found.add(current)
+        todo.extend(n["id"] for n in definition["nodes"] if current in {_split_ref(r)[0] for r in n["after"]})
+    return found
+
+
+def final_states(storage, run_id: int) -> dict[str, tuple[str, dict | None]]:
+    """node → (how its last attempt ended, its output when it can be read back)."""
+    found: dict[str, tuple[str, dict | None]] = {}
+    for node in storage.node_runs(run_id):
+        output = None
+        if node.status in ("done", "reused") and node.output:
+            try:
+                output = json.loads(node.output)
+            except ValueError:
+                output = None
+        elif node.status == "error":
+            output = {"error": node.error}
+        found[node.node] = (node.status, output)
+    return found
+
+
+def rerun_from(storage, run_id: int, node_id: str) -> PipelineRun:
+    """A new run of the same definition and inputs that takes over what the nodes before `node_id` gave back in
+    run `run_id` and runs `node_id` and everything after it again."""
+    old = storage.find_pipeline_run(run_id)
+    if old is None:
+        raise ValueError(_("No workflow run {id}.").format(id=run_id))
+    if node_id not in {n["id"] for n in old.definition["nodes"]}:
+        raise ValueError(_("The run has no node “{id}”.").format(id=node_id))
+    again = downstream(old.definition, node_id)
+    states = final_states(storage, run_id)
+    outputs, skipped = {}, []
+    for node in old.definition["nodes"]:
+        if node["id"] in again:
+            continue
+        status, output = states.get(node["id"], ("", None))
+        if status == "skipped":
+            skipped.append(node["id"])
+        elif output is not None and (status in ("done", "reused") or node["continue_on_error"]):
+            outputs[node["id"]] = output
+        else:
+            raise ValueError(_("“{id}” didn't end in run {run} (or what it gave back was too long to keep): start "
+                               "the whole workflow again.").format(id=node["id"], run=run_id))
+    return storage.add_pipeline_run(old.pipeline, old.definition, old.trigger, old.input,
+                                    resume={"from": node_id, "run": run_id, "outputs": outputs, "skipped": skipped})
+
+
 def stop(storage, run_id: int) -> bool:
     """Ask a run to stop: a queued one stops at once, a running one when the daemon sees it (within a second)."""
     run = storage.find_pipeline_run(run_id)
@@ -736,6 +791,16 @@ async def execute(storage, run: PipelineRun, executors: Executors | None = None,
     storage.update_pipeline_run(run.id, status=PipelineStatus.RUNNING, started_at=datetime.now())
     tasks: dict[asyncio.Task, str] = {}
     failure = ""
+    for node_id, output in run.resume.get("outputs", {}).items():
+        if node_id in nodes:
+            outputs[node_id] = output
+            state[node_id] = "error" if set(output) == {"error"} else "done"
+            storage.add_node_run(run.id, node_id, nodes[node_id]["type"], 1, status="reused",
+                                 output=clean(json.dumps(output, ensure_ascii=False, indent=1)))
+    for node_id in run.resume.get("skipped", []):
+        if node_id in nodes:
+            state[node_id] = "skipped"
+            storage.add_node_run(run.id, node_id, nodes[node_id]["type"], 1, status="skipped")
 
     def taken(ref: str) -> bool | None:
         """Did the run go along this edge? None while it can't be told yet."""

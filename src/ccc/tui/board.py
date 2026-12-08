@@ -108,6 +108,12 @@ class BoardScreen(SidebarScreen):
         color: $ccc-text-dim;
         padding-right: 1;
     }
+    /* What doesn't fit between the menu and the buttons scrolls, never runs under the buttons (40 rows with
+       Workflow in the menu, #394). */
+    BoardScreen #sidebar-section {
+        overflow-y: auto;
+        scrollbar-size-vertical: 1;
+    }
     BoardScreen #board-list {
         height: auto;
         max-height: 8;

@@ -22,6 +22,7 @@ uvádějí výchozí klávesy.
 | `g` | Agenti: pomocníci, které Claude Code umí zavolat |
 | `t` | Úkoly a routiny: všechny čekající úkoly, všechny routiny |
 | `n` | Poznámky: soubory Markdown sdílené s Androidem |
+| `W` | Workflow: tvoje automatizace — AI, shell, HTTP, podmínky |
 | `T` | Editor úkolů vybrané konverzace (fronta, plán, pauza, automatické pokračování) |
 | `U` | Aktualizovat ccc — jen když je nová verze |
 | `Ctrl+P` | Nastavení (jazyk, Telegram, fronty, předvolby, zkratky, záloha) |
@@ -156,6 +157,23 @@ uvádějí výchozí klávesy.
 | `r` | Přejmenovat poznámku nebo ji přesunout do jiné složky |
 | `Del` | Smazat poznámku (přesune se do vlastní složky ccc) |
 | `/` | Hledat v názvech a textu poznámek (Esc hledání zruší) |
+
+## Workflow (W)
+
+| Klávesa | |
+|---|---|
+| `+` | Nové workflow (otevře editor) |
+| `e` | Upravit workflow: spouštěče, vstupy a uzly |
+| `E` | Upravit workflow jako JSON v externím editoru |
+| `r` | Spustit workflow (zeptá se na vstupy) |
+| `Enter` | WORKFLOW: na jeho běhy · BĚHY: co který uzel dostal a vrátil |
+| `x` | Zastavit vybraný běh |
+| `Space` | Zapnout / vypnout plán workflow |
+| `Del` | Smazat workflow (běhy zůstanou) |
+| `i` | Importovat workflow ze souboru (nejdřív ukáže všechno, co dělá) |
+| `o` | Exportovat workflow jako NÁZEV.ccc-workflow.json |
+| `r` | V běhu: spustit znovu od vybraného uzlu |
+| `x` | V běhu: zastavit ho |
 
 ## Agenti (g)
 

@@ -83,6 +83,7 @@ NAV: list[NavItem] = [
     NavItem("analytics", _("Analytics"), "goto('analytics')", "views.analytics", view=True),
     NavItem("tasks", _("Tasks & Routines"), "goto('tasks')", "views.tasks", view=True),
     NavItem("notes", _("Notes"), "goto('notes')", "views.notes", view=True),
+    NavItem("workflows", _("Workflow"), "goto('workflows')", "views.workflows", view=True),
 ]
 
 
@@ -101,6 +102,7 @@ BEVEL_COLOURS: dict[str, tuple[str, str, str]] = {
     "nav-analytics": ("#00af5f", "#5fd787", "#005f5f"),
     "nav-tasks": ("#5f5f87", "#87afaf", "#005f5f"),
     "nav-notes": ("#87875f", "#afaf87", "#5f5f00"),
+    "nav-workflows": ("#5f8700", "#87af5f", "#005f00"),
     "sidebar-button-green": ("#00af5f", "#5fd787", "#005f5f"),
     "sidebar-button-red": ("#af5f5f", "#d78787", "#5f0000"),
     "sidebar-button-warning": ("#af8700", "#d7af5f", "#875f00"),
@@ -624,6 +626,7 @@ Button.nav-agents { background: #0087af; }
 Button.nav-analytics { background: #00af5f; }
 Button.nav-tasks { background: #5f5f87; }
 Button.nav-notes { background: #87875f; }
+Button.nav-workflows { background: #5f8700; }
 SidebarScreen.-short Button.nav-button, SidebarScreen.-short Button.sidebar-button {
     height: 1;
 }
@@ -1077,7 +1080,7 @@ class SidebarScreen(Screen):
     # Rows of the window under which the 3D buttons (two rows each) are one row each: only where the menu and
     # the buttons would not fit at all (a phone). A list longer than the room left scrolls (#352) — Conversations
     # had 44, so in ccc's tmux (40 rows on a laptop) the buttons were flat over an empty list.
-    SHORT_WINDOW = 36  # 36 since the Board button (#264): two rows more under the list
+    SHORT_WINDOW = 38  # 36 since the Board button (#264), 38 since Workflow in the menu (#394): two rows more each
 
     def on_resize(self, event) -> None:
         self.set_class(event.size.height < self.SHORT_WINDOW, "-short")
@@ -1130,6 +1133,10 @@ class SidebarScreen(Screen):
             from ccc.tui.agents import AgentsScreen
 
             return AgentsScreen(self.storage, **kwargs)
+        if view == "workflows":
+            from ccc.tui.workflows_page import WorkflowsScreen
+
+            return WorkflowsScreen(self.storage, **kwargs)
         if view == "board":
             from ccc.tui.board import BoardScreen
 

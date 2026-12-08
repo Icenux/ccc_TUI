@@ -10,9 +10,32 @@ větvemi, zase je spojit nebo ti poslat upozornění. Něco jako lehké n8n
 (Řetězec agentů nad úkolem jedné konverzace — plán, stavba, recenze —
 je něco jiného: [Hooks](hooks.md).)
 
-Zatím se workflow ovládají z [příkazové řádky](command-line.md):
-`ccc workflow …`. Karta Workflow, sestavení workflow z popisu a další
-spouštěče přijdou (#222).
+Klávesa `W` otevře kartu **Workflow**; všechno z ní jde i z
+[příkazové řádky](command-line.md): `ccc workflow …`.
+
+## Karta Workflow
+
+- Nahoře tvá **workflow**: jestli je zapnutý plán, spouštěče, další běh
+  a jak dopadl poslední.
+- Uprostřed vybrané workflow jako **graf**: rámeček za každý uzel, uzly,
+  které běží paralelně, vedle sebe, u každého, na co čeká (`← a, b`). U
+  běhu každý rámeček ukazuje, jak dopadl: ✓ hotovo, ▶ běží, ✗ selhal,
+  – přeskočeno, ↺ převzato, ○ ještě ne.
+- Dole jeho **běhy**. Enter tam přesune; Enter na běhu ukáže každý uzel:
+  co dostal, co vrátil, nebo proč selhal. Tam **Znovu od tohoto uzlu**
+  (`r`) spustí nový běh, který převezme, co vrátily uzly před ním, a ten
+  uzel i všechno za ním spustí znovu — až opravíš, proč selhal. `x` běh
+  zastaví.
+
+`+` vytvoří workflow a `e` ho upraví ve formuláři: název, titulek, plán
+(cron), jestli jde spustit ručně, kolik běhů smí jet najednou a vstupy
+(`název=výchozí` na řádek); vlevo uzly (`+` přidá uzel typu vybraného
+pod tlačítky, `↑` `↓` posouvají, `✕` maže), vpravo vybraný uzel — id,
+typ, na co čeká a pole jeho typu. Uložení zkontroluje celé workflow a
+řekne, co je špatně. `E` ho místo toho upraví jako JSON v editoru. `r`
+ho spustí (zeptá se na vstupy), mezerník vypne a zapne plán, `i`
+importuje soubor (nejdřív ukáže všechno, co dělá), `o` ho exportuje,
+Del ho smaže.
 
 ## Workflow
 
@@ -78,7 +101,8 @@ API klíče a tokeny do souboru workflow nepatří. Ulož je přes
 `ccc workflow secrets set NAZEV` (zeptá se na hodnotu, nebo ji přečte ze
 standardního vstupu) a používej jako `{{secrets.NAZEV}}`. Jsou v
 `~/.local/share/ccc/secrets.json`, čitelné jen pro tebe, už se nikdy
-neukážou (`secrets list` ukáže názvy) a v tom, co běh ukládá, i v
+neukážou (`secrets list` ukáže názvy; také v *Nastavení → Předvolby →
+Tajemství pro workflow*) a v tom, co běh ukládá, i v
 upozorněních jsou zamaskované.
 
 ## Spuštění a sledování

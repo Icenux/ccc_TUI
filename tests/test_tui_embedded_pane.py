@@ -94,3 +94,22 @@ async def test_same_conversation_keeps_its_pane_and_closing_removes_it(setup):
         screen._cli_closed_for = queues[0].id  # Ctrl+]
         screen._sync_embedded_pane()
         assert await _panes(app) == []
+
+
+@pytest.mark.asyncio
+async def test_back_from_another_view_shows_claude_not_the_transcript(setup):
+    """#401: back from another view, the pane closed for it came back, and the transcript was hidden again."""
+    from textual.screen import Screen
+
+    storage, queues = setup
+    screen = conversations.ConversationsScreen(storage, select_queue_id=queues[0].id)
+    app = _host(screen)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        assert screen.has_class("-cli-open")
+        await app.push_screen(Screen())
+        await _panes(app)
+        app.pop_screen()
+        await pilot.pause()
+        assert await _panes(app) == [queues[0].id]
+        assert screen.has_class("-cli-open") and not screen.query_one("#main").display

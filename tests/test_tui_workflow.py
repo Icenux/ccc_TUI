@@ -72,12 +72,13 @@ async def test_workflow_templates_exported_imported_and_deleted_in_settings(tmp_
         assert panel.query_one("#workflow-templates-delete", Button).disabled  # built-in
         panel.query_one("#workflow-templates-path", Input).value = str(tmp_path / "out")
         panel._export()
-        exported = tmp_path / "out" / "full.ccc-workflow.json"
+        exported = tmp_path / "out" / "full.ccc-hook.json"
         assert exported.is_file()
         data = json.loads(exported.read_text())
         data["name"] = "mine"
         data["title"] = "My flow"
         (tmp_path / "in").mkdir()
+        # Exported before workflows were renamed to hooks: still found.
         (tmp_path / "in" / "mine.ccc-workflow.json").write_text(json.dumps(data))
         panel.query_one("#workflow-templates-path", Input).value = str(tmp_path / "in")  # the folder with one file
         panel._import()

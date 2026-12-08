@@ -142,7 +142,7 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("conversations.subagents", N_("Subagents of the conversation: tree and timeline, prompt, steps, result (b or Esc back)")),
         ("screen.review", N_("Review its changes with a fresh reviewer (once or until it passes)")),
         ("screen.goal", N_("Goal loop: rounds of work, check and review until the goal is met")),
-        ("screen.workflow", N_("Workflow: plan, approve, build, check, parallel reviews, arbiter")),
+        ("screen.workflow", N_("Hooks: plan, approve, build, check, parallel reviews, arbiter")),
         ("ctrl+j", N_("New line in the message box (Shift+Enter where supported)")),
         ("alt+enter", N_("Send the message right away, past the queue (Ctrl+Enter where supported)")),
         ("conversations.preset1", N_("Preset prompt 1–9 (⏎ sends it, ✎ puts it into the message box; set in Settings)")),
@@ -216,8 +216,8 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("window.save", N_("Start the goal loop")),
         ("window.cancel", N_("Close")),
     ]),
-    (N_("Workflow (w)"), [
-        ("window.save", N_("Start the workflow")),
+    (N_("Hooks (w)"), [
+        ("window.save", N_("Start the hook")),
         ("window.cancel", N_("Close")),
     ]),
     (N_("Approval window (p)"), [
@@ -238,7 +238,7 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("screen.add_prompt", N_("Add a prompt (this queue's path prefilled)")),
         ("screen.review", N_("Review its changes with a fresh reviewer (once or until it passes)")),
         ("screen.goal", N_("Goal loop: rounds of work, check and review until the goal is met")),
-        ("screen.workflow", N_("Workflow: plan, approve, build, check, parallel reviews, arbiter")),
+        ("screen.workflow", N_("Hooks: plan, approve, build, check, parallel reviews, arbiter")),
         ("screen.retry", N_("Blocked: run the failed task again / resume one paused at a limit")),
     ]),
     (N_("Preset prompt editor (Settings → Add / Edit)"), [

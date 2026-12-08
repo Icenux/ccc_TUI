@@ -1,4 +1,4 @@
-"""What `ccc review`, `ccc goal` and `ccc workflow` share: each asks the
+"""What `ccc review`, `ccc goal` and `ccc hooks` share: each asks the
 daemon for something that runs in rounds, lists what there is, and can
 wait for the end (--wait)."""
 from __future__ import annotations

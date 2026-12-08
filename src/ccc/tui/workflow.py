@@ -1,4 +1,4 @@
-"""The workflow window (w in Conversations / queue detail): run a chain
+"""The Hooks window (multi-agent workflows; called hooks in the UI) (w in Conversations / queue detail): run a chain
 of agents on the conversation's task — plan, your approval, build, check,
 parallel reviews, arbiter — and follow every step (ccc.workflows; the
 daemon runs it). At a gate you approve or reject here."""
@@ -51,7 +51,7 @@ def graph(run: WorkflowRun) -> Text:
 
 class WorkflowModal(RunsWindow):
     PREFIX = "workflow"
-    EMPTY = N_("no workflows yet")
+    EMPTY = N_("no hooks yet")
 
     DEFAULT_CSS = MODAL_CSS.format(cls="WorkflowModal") + """
     WorkflowModal > Container {
@@ -143,14 +143,14 @@ class WorkflowModal(RunsWindow):
                 classes="workflow-actions",
             ),
         )
-        box.border_title = _("Workflow — {name}").format(name=queue.name)
+        box.border_title = _("Hooks — {name}").format(name=queue.name)
         yield box
 
     def on_mount(self) -> None:
         self.query_one("#workflow-task", TextArea).placeholder = _(
             "The task, e.g. Add a CSV export of orders with a test")
         self._show_preview()
-        self._open(_("Started"), _("Workflow"), _("Round"), _("State"), _("Task"))
+        self._open(_("Started"), _("Template"), _("Round"), _("State"), _("Task"))
         self.query_one("#workflow-task", TextArea).focus()
 
     def _template(self) -> tuple[str, dict]:
@@ -193,7 +193,7 @@ class WorkflowModal(RunsWindow):
         run = self.selected()
         detail = self.query_one("#workflow-detail", Static)
         if run is None:
-            detail.update(_("A workflow sends the task through a chain of agents; only the build step changes code, "
+            detail.update(_("A hook sends the task through a chain of agents; only the build step changes code, "
                             "the others read. Pick a template above to see its steps."))
             return
         parts = [graph(run), Text(run.task)]
@@ -232,24 +232,24 @@ class WorkflowModal(RunsWindow):
         except ValueError as error:
             self.notify(str(error), severity="warning")
             return
-        self._started(_("Workflow started — the daemon runs its steps."))
+        self._started(_("Hook started — the daemon runs its steps."))
 
     def _answer(self, approve: bool) -> None:
         note = self.query_one("#workflow-note", Input)
         if workflows.answer_gate(self.storage, self.queue_id, approve, note.value):
             note.value = ""
-            self.notify(_("Approved — the workflow goes on.") if approve else _("Rejected — the workflow stops."))
+            self.notify(_("Approved — the hook goes on.") if approve else _("Rejected — the hook stops."))
         self._refresh()
 
     def action_stop(self) -> None:
-        self._stopped(workflows.stop(self.storage, self.queue_id), _("Workflow stopped."))
+        self._stopped(workflows.stop(self.storage, self.queue_id), _("Hook stopped."))
 
 
 class WorkflowTemplatesPanel(Vertical):
     """Settings → Presets: the workflow templates — export one to a folder,
     import one from a file (shown in full first: a template tells the agents
     what to do and its check command runs in the project) or delete one of
-    yours (`ccc workflow import | export | delete`). Changes apply at once."""
+    yours (`ccc hooks import | export | delete`). Changes apply at once."""
 
     DEFAULT_CSS = """
     WorkflowTemplatesPanel {
@@ -289,7 +289,7 @@ class WorkflowTemplatesPanel(Vertical):
         yield Horizontal(Static(_("File or folder"), classes="settings-label"),
                          Input(home_short(export_folder(self.storage)), id="workflow-templates-path"),
                          classes="settings-row")
-        yield Static(_("Export writes NAME.ccc-workflow.json into the folder; Import reads a template file "
+        yield Static(_("Export writes NAME.ccc-hook.json into the folder; Import reads a template file "
                        "and shows everything it would do before saving it."), classes="settings-hint")
         yield Horizontal(
             Button(_("Export"), id="workflow-templates-export"),
@@ -359,7 +359,7 @@ class WorkflowTemplatesPanel(Vertical):
             return
         path = Path(raw).expanduser()
         if path.is_dir():
-            found = sorted(path.glob(f"*{workflows.EXPORT_SUFFIX}"))
+            found = sorted(f for suffix in workflows.IMPORT_SUFFIXES for f in path.glob(f"*{suffix}"))
             if len(found) != 1:
                 self._info(Text(_("Name the template file — the folder has {count} of them.").format(count=len(found)),
                                 style="yellow"))
@@ -386,7 +386,7 @@ class WorkflowTemplatesPanel(Vertical):
         name = workflows.import_name(path, None, data)
         replaces = name in self.storage.workflow_templates()
         self.app.push_screen(ConfirmModal(
-            _("Import a workflow template"),
+            _("Import a hook template"),
             "\n".join([workflows.describe(definition), workflows.details(definition), "",
                        *([_("It replaces your template “{name}”.").format(name=name)] if replaces else []),
                        _("A template tells the agents what to do (and a check command runs in the project). "
@@ -408,7 +408,7 @@ class WorkflowTemplatesPanel(Vertical):
 
         self.app.push_screen(ConfirmModal(
             _("Delete template"),
-            _("Delete your workflow template “{name}”? Without an exported file it can't be brought "
+            _("Delete your hook template “{name}”? Without an exported file it can't be brought "
               "back.").format(name=name)), answered)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:

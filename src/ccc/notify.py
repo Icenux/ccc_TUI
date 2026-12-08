@@ -48,8 +48,8 @@ CAT_DEVICES, CAT_SECURITY, CAT_HEALTH, CAT_DIGEST = "devices", "security", "heal
 CATEGORIES = (
     (CAT_QUEUE, N_("Queue"), N_("a queue finished, or stopped on an error"), True),
     (CAT_LIMITS, N_("Usage limits"), N_("waiting for the limit to reset, and continuing"), True),
-    (CAT_ATTENTION, N_("Needs you"), N_("a tool to approve, a workflow gate, an answer to a question"), True),
-    (CAT_RESULTS, N_("Results"), N_("a workflow, a goal or a review ended"), True),
+    (CAT_ATTENTION, N_("Needs you"), N_("a tool to approve, a hook gate, an answer to a question"), True),
+    (CAT_RESULTS, N_("Results"), N_("a hook, a goal or a review ended"), True),
     (CAT_UPDATES, N_("Updates"), N_("a new ccc version is available; an update that failed to install"), True),
     (CAT_STARTED, N_("Conversation started"), N_("a conversation starts working after a quiet time"), False),
     (CAT_ROUTINES, N_("Routines"), N_("a routine started, or was skipped"), False),

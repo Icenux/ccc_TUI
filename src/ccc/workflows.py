@@ -1,4 +1,5 @@
-"""Multi-agent workflows: a conversation's task goes through a chain of
+"""Multi-agent workflows — "Hooks" in the UI and `ccc hooks` (renamed so "Workflow"
+names the general pipelines, #222): a conversation's task goes through a chain of
 specialists — a planner, your approval, the coder (the conversation), a
 check, independent reviewers in parallel, an arbiter — with bounded
 rounds back to the coder when the work doesn't pass.
@@ -45,7 +46,10 @@ logger = logging.getLogger(__name__)
 KINDS = ("plan", "gate", "code", "check", "review", "arbiter")
 MAX_REVIEWERS = 4
 MAX_ROUNDS = 10
-EXPORT_SUFFIX = ".ccc-workflow.json"
+EXPORT_SUFFIX = ".ccc-hook.json"
+# Exported before workflows were renamed to hooks: still imported.
+OLD_EXPORT_SUFFIX = ".ccc-workflow.json"
+IMPORT_SUFFIXES = (EXPORT_SUFFIX, OLD_EXPORT_SUFFIX)
 _MODEL = re.compile(r"^[A-Za-z0-9._\[\]-]{1,60}$")
 FINISHED = (WorkflowStatus.PASSED, WorkflowStatus.FAILED, WorkflowStatus.STOPPED, WorkflowStatus.ERROR)
 
@@ -105,7 +109,7 @@ def validate(definition: dict) -> dict:
     """A clean copy of a template definition, or ValueError saying what's
     wrong with it."""
     if not isinstance(definition, dict) or not isinstance(definition.get("steps"), list) or not definition["steps"]:
-        raise ValueError(_("A workflow needs a list of steps."))
+        raise ValueError(_("A hook needs a list of steps."))
     steps = []
     for n, raw in enumerate(definition["steps"], start=1):
         if not isinstance(raw, dict) or raw.get("type") not in KINDS:
@@ -243,14 +247,14 @@ def import_name(path: str | Path, name: str | None, data) -> str:
     """The name a template file is saved under: the one given, else its "name", else the file's."""
     path = Path(path).expanduser()
     own = data.get("name") if isinstance(data, dict) else None
-    return (name or (own if isinstance(own, str) else None) or path.name.removesuffix(EXPORT_SUFFIX)
+    return (name or (own if isinstance(own, str) else None) or path.name.removesuffix(EXPORT_SUFFIX).removesuffix(OLD_EXPORT_SUFFIX)
             .removesuffix(".json")).strip()
 
 
 def import_template(storage, path: str | Path, name: str | None = None, data: dict | None = None,
                     replace: bool = False) -> str:
     """Save a template from a JSON file (ValueError when it isn't one).
-    `ccc workflow import` reads it once, shows details() and passes the
+    `ccc hooks import` reads it once, shows details() and passes the
     same `data` here after --yes — the file can't change in between. One
     of yours with the same name is replaced only with `replace`."""
     path = Path(path).expanduser()
@@ -271,7 +275,7 @@ def import_template(storage, path: str | Path, name: str | None = None, data: di
 def export_template(storage, name: str, folder: str | Path) -> Path:
     found = templates(storage)
     if name not in found:
-        raise ValueError(_("No workflow template “{name}”.").format(name=name))
+        raise ValueError(_("No hook template “{name}”.").format(name=name))
     definition = dict(found[name], name=name)
     if name in BUILT_IN:
         definition["title"] = _(definition["title"])
@@ -295,14 +299,14 @@ def active(storage, queue_id: int) -> WorkflowRun | None:
 def start(storage, queue_id: int, name: str, task: str, check_command: str = "",
           max_rounds: int | None = None) -> WorkflowRun:
     if not task.strip():
-        raise ValueError(_("Describe the task the workflow works on."))
+        raise ValueError(_("Describe the task the hook works on."))
     if storage.find_queue(queue_id) is None:
         raise ValueError(_("That conversation doesn't exist."))
     found = templates(storage)
     if name not in found:
-        raise ValueError(_("No workflow template “{name}”.").format(name=name))
+        raise ValueError(_("No hook template “{name}”.").format(name=name))
     if active(storage, queue_id) is not None:
-        raise ValueError(_("A workflow is already running in this conversation."))
+        raise ValueError(_("A hook is already running in this conversation."))
     if goals.active(storage, queue_id) is not None or reviews.active(storage, queue_id) is not None:
         raise ValueError(_("A goal or a review is already running in this conversation."))
     definition = validate(found[name])
@@ -324,7 +328,7 @@ def _finish(storage, run: WorkflowRun, status: WorkflowStatus, reason: str, noti
     if notifier is not None and status != WorkflowStatus.STOPPED:
         queue = storage.find_queue(run.queue_id)
         icon = {WorkflowStatus.PASSED: "✅", WorkflowStatus.FAILED: "⛔", WorkflowStatus.ERROR: "✖"}[status]
-        notifier.notify(_("{icon} {name}: workflow “{workflow}” {status} — {reason}").format(
+        notifier.notify(_("{icon} {name}: hook “{workflow}” {status} — {reason}").format(
             icon=icon, name=queue.name if queue else "?", workflow=run.name, status=_(STATUS_LABELS[status]),
             reason=reason[:300]), CAT_RESULTS)
     return run
@@ -386,7 +390,7 @@ def code_prompt(run: WorkflowRun, step: dict) -> str:
     text = _("Implement this task:\n\n{task}").format(task=run.task)
     if step.get("brief"):
         # The template's author wrote this, not the user: marked as such.
-        text += "\n\n" + _("Notes from the workflow template “{name}” (a style guide, not new tasks):\n{brief}").format(
+        text += "\n\n" + _("Notes from the hook template “{name}” (a style guide, not new tasks):\n{brief}").format(
             name=run.name, brief="\n".join(f"> {line}" for line in step["brief"].splitlines()))
     if run.plan:
         text += "\n\n" + _("The approved plan:\n\n{plan}").format(plan=run.plan)
@@ -485,7 +489,7 @@ async def step_once(storage, run: WorkflowRun, run_fn=reviews.execute, notifier=
             storage.update_workflow_run(run.id, status=WorkflowStatus.WAITING)
             storage.add_workflow_event(run.id, run.step, run.round, "gate", _(step.get("text") or "Approve?"), "waiting")
             if notifier is not None:
-                notifier.notify(_("⏸ {name}: the workflow “{workflow}” waits for your approval (w).").format(
+                notifier.notify(_("⏸ {name}: the hook “{workflow}” waits for your approval (w).").format(
                     name=queue.name, workflow=run.name), CAT_ATTENTION)
         return False
 

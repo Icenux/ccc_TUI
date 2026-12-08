@@ -1,12 +1,12 @@
-# Workflow
+# Hooks
 
-**Workflow** pošle úkol konverzace řetězcem specialistů: plánovač, tvoje
+**Hook** pošle úkol konverzace řetězcem specialistů: plánovač, tvoje
 schválení, stavitel (samotná konverzace), kontrola, několik nezávislých
 recenzentů najednou a rozhodčí, který jejich nálezy porovná. Když práce
 neprojde, vrátí se staviteli s tím, co se našlo — omezený počet krát.
 
 Klávesa `w` v [Konverzacích](conversations.md) nebo v detailu fronty
-otevře okno **Workflow** vybrané konverzace.
+otevře okno **Hooks** vybrané konverzace.
 
 ## Spuštění
 
@@ -38,8 +38,8 @@ v [Analytice](analytics.md).
 
 Běh skončí **prošlo** po posledním kroku, **neprošlo**, když dojdou kola
 nebo ho zamítneš, **chyba**, když selže úkol nebo agent, nebo
-**zastaveno** tebou. V jedné konverzaci běží najednou jen jedno
-workflow, smyčka k cíli nebo recenze.
+**zastaveno** tebou. V jedné konverzaci běží najednou jen jeden
+hook, smyčka k cíli nebo recenze.
 
 ## Šablony
 
@@ -49,14 +49,15 @@ Vestavěné:
 - **Stavba → dvě recenze paralelně → rozhodčí** (správnost + bezpečnost)
 - **Plán → schválení → stavba → dvě recenze → rozhodčí**
 
-Vlastní jsou soubory JSON, importuješ je přes `ccc workflow import
-SOUBOR` (jako výchozí bod si nějakou vyexportuj přes `ccc workflow
-export NÁZEV SLOŽKA`). Import nejdřív vypíše všechno, co šablona
+Vlastní jsou soubory JSON (`NÁZEV.ccc-hook.json`; starší exporty
+`.ccc-workflow.json` jdou importovat dál), importuješ je přes
+`ccc hooks import SOUBOR` (jako výchozí bod si nějakou vyexportuj přes
+`ccc hooks export NÁZEV SLOŽKA`). Import nejdřív vypíše všechno, co šablona
 agentům říká, i příkaz, který spouští, a uloží ji až s `--yes` (tvou
 šablonu se stejným názvem jen s `--replace`) — cizí
 šablona řídí Clauda v tvém projektu, tak si ji přečti. Kontrolní příkaz
 zadaný při spuštění má přednost před příkazem ze šablony. Totéž umí
-*Nastavení → Předvolby → Šablony workflow* (import, export, smazání).
+*Nastavení → Předvolby → Šablony hooků* (import, export, smazání).
 
 ```json
 {
@@ -83,4 +84,4 @@ zadaný při spuštění má přednost před příkazem ze šablony. Totéž um�
 kontrola, recenze a rozhodčí potřebují před sebou krok stavby.
 `max_rounds` je 1–10.
 
-Z příkazové řádky: `ccc workflow` (viz [Příkazová řádka](command-line.md)).
+Z příkazové řádky: `ccc hooks` (viz [Příkazová řádka](command-line.md)).

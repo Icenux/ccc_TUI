@@ -5,7 +5,7 @@ Change what you need, then `Ctrl+S` (*Save*). `Esc` (*Cancel*) throws the
 changes away. Buttons like *Send test message*, *Turn off* or *Back up
 now* act right away; the ones that throw something away for good (*Turn
 off* with its token or webhook, deleting a preset, a preset prompt or a
-workflow template, signing a device out, *Forget*) ask first.
+hook template, signing a device out, *Forget*) ask first.
 
 The tabs **Accounts**, **Presets** and **Connection and updates** save each
 change **at once** — they have just *Close* and say so at the bottom
@@ -25,7 +25,7 @@ between them); *Save* applies every tab that doesn't save at once:
 | Accounts | Claude accounts |
 | Queues | Queues |
 | Notifications | Telegram, Discord |
-| Presets | Preset prompts, New-conversation presets, Workflow templates |
+| Presets | Preset prompts, New-conversation presets, Hook templates |
 | Data | Exports, Monthly analytics archive, Data |
 | Connection and updates | Pair a new device, Devices, What the phone may do, Updates |
 
@@ -43,7 +43,7 @@ The Android app's *ccc settings* has the same kinds of tabs (plus
 | New-conversation presets | delete presets saved in the [New conversation](new-conversation.md) window |
 | Keyboard shortcuts | change any key, export / import them — see below |
 | Claude accounts | the accounts conversations run under: add one (a `~/.claude-NAME` folder found on this computer, or a new one), *Sign in* (Claude Code's sign-in; ccc steps aside until it's done), the default for new conversations, a colour, *Forget* (asks first: an account's folder with its login and history is left alone, an agent / API loses its command, its settings and the API key kept for it); *Connect status line* sets up [`ccc statusline`](command-line.md#status-line) in the account's `settings.json` (a status line of your own stays, handed over with `--then`); *Add agent / API…* adds another agent run by a command line — all at once, without Save |
-| Workflow templates | [workflow](workflows.md) templates: *Export* one to a folder, *Import…* one from a file (everything it would do is shown first, saved only when you confirm), *Delete* one of yours |
+| Hook templates | [hook](hooks.md) templates: *Export* one to a folder, *Import…* one from a file (everything it would do is shown first, saved only when you confirm), *Delete* one of yours |
 | Exports | the folder for exported conversations (`e`) and screenshots (`Alt+S`); optionally send each export to Telegram / Discord |
 | Monthly analytics archive | see [Analytics](analytics.md) |
 | Updates | look for new versions of ccc, on or off — see below |
@@ -80,7 +80,7 @@ fails", "review this file: " — saved once, used in any conversation with
 
 Long prompts are easier to write in a real editor. `Ctrl+E` in any text
 box — the message box in Conversations, the task, routine, goal, review,
-workflow and ask windows — opens its text in the editor chosen here.
+hooks and ask windows — opens its text in the editor chosen here.
 ccc steps aside until you close the editor (also in tmux and over SSH);
 what you saved comes back into the box — it isn't sent, you can still
 change it. Closing without saving changes nothing.
@@ -164,8 +164,8 @@ and the other only what needs you. Saved with *Save* in the app, at once
 |---|---|---|
 | Queue | a queue finished, or stopped on an error | on |
 | Usage limits | waiting for the limit to reset, and continuing | on |
-| Needs you | a tool to approve, a workflow gate, an answer to a question | on |
-| Results | a workflow, a goal or a review ended | on |
+| Needs you | a tool to approve, a hook gate, an answer to a question | on |
+| Results | a hook, a goal or a review ended | on |
 | Updates | a new ccc version is available; an update that failed to install | on |
 | Conversation started | a conversation starts working after 10+ quiet minutes | off |
 | Routines | a routine started, or was skipped | off |

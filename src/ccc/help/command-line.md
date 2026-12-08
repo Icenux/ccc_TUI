@@ -41,12 +41,12 @@ ccc-tui`); changed in Settings they work right away.
 | `ccc goal start CONVERSATION "GOAL"` | start a [goal loop](goal.md); `--check "pytest -q"` = run after each round, `--rounds N` = at most N rounds, `--wait` = wait until it ends, exit code 0 when the goal is met |
 | `ccc goal list [CONVERSATION]` | goals, newest first: id, start, round, state |
 | `ccc goal stop CONVERSATION` | stop its goal loop |
-| `ccc workflow templates` | the [workflow](workflows.md) templates and their steps |
-| `ccc workflow start CONVERSATION TEMPLATE "TASK"` | run a workflow; `--check "pytest -q"`, `--rounds N`, `--wait` = wait until it ends (exit code 0 when it passed) |
-| `ccc workflow list [CONVERSATION]` / `show RUN` | runs, newest first / a run's steps and what each agent said |
-| `ccc workflow approve CONVERSATION` / `reject CONVERSATION` | answer the step a run waits at (`--note "…"` for the next step) |
-| `ccc workflow stop CONVERSATION` | stop its workflow |
-| `ccc workflow import FILE` / `export TEMPLATE FOLDER` / `delete TEMPLATE` | your own templates as JSON |
+| `ccc hooks templates` | the [hook](hooks.md) templates and their steps |
+| `ccc hooks start CONVERSATION TEMPLATE "TASK"` | run a hook; `--check "pytest -q"`, `--rounds N`, `--wait` = wait until it ends (exit code 0 when it passed) |
+| `ccc hooks list [CONVERSATION]` / `show RUN` | runs, newest first / a run's steps and what each agent said |
+| `ccc hooks approve CONVERSATION` / `reject CONVERSATION` | answer the step a run waits at (`--note "…"` for the next step) |
+| `ccc hooks stop CONVERSATION` | stop its hook |
+| `ccc hooks import FILE` / `export TEMPLATE FOLDER` / `delete TEMPLATE` | your own templates as JSON |
 | `ccc api serve [--port N]` | run the [API for the Android app](android-api.md) (normally run by `ccc-api.service`) |
 | `ccc api token [--new]` | make the token the app signs in with (shown only then); `--new` = a new one, every device is signed out |
 | `ccc api pair [--server URL] [--image [FILE]]` | show a QR code the app scans to sign in (good for 5 minutes, once); `--image` saves it as a picture instead, for when the terminal's drawing won't scan |

@@ -41,12 +41,12 @@ ccc-tui`); změněné v Nastavení platí hned.
 | `ccc goal start KONVERZACE "CÍL"` | spustí [smyčku k cíli](goal.md); `--check "pytest -q"` = spustit po každém kole, `--rounds N` = nejvýš N kol, `--wait` = počkat do konce, návratový kód 0, když je cíl splněný |
 | `ccc goal list [KONVERZACE]` | cíle od nejnovějšího: id, začátek, kolo, stav |
 | `ccc goal stop KONVERZACE` | zastaví její smyčku k cíli |
-| `ccc workflow templates` | šablony [workflow](workflows.md) a jejich kroky |
-| `ccc workflow start KONVERZACE ŠABLONA "ÚKOL"` | spustí workflow; `--check "pytest -q"`, `--rounds N`, `--wait` = počkat do konce (návratový kód 0, když prošlo) |
-| `ccc workflow list [KONVERZACE]` / `show BĚH` | běhy od nejnovějšího / kroky běhu a co který agent řekl |
-| `ccc workflow approve KONVERZACE` / `reject KONVERZACE` | odpoví na krok, na kterém běh čeká (`--note "…"` pro další krok) |
-| `ccc workflow stop KONVERZACE` | zastaví její workflow |
-| `ccc workflow import SOUBOR` / `export ŠABLONA SLOŽKA` / `delete ŠABLONA` | vlastní šablony jako JSON |
+| `ccc hooks templates` | šablony [hooků](hooks.md) a jejich kroky |
+| `ccc hooks start KONVERZACE ŠABLONA "ÚKOL"` | spustí hook; `--check "pytest -q"`, `--rounds N`, `--wait` = počkat do konce (návratový kód 0, když prošlo) |
+| `ccc hooks list [KONVERZACE]` / `show BĚH` | běhy od nejnovějšího / kroky běhu a co který agent řekl |
+| `ccc hooks approve KONVERZACE` / `reject KONVERZACE` | odpoví na krok, na kterém běh čeká (`--note "…"` pro další krok) |
+| `ccc hooks stop KONVERZACE` | zastaví její hook |
+| `ccc hooks import SOUBOR` / `export ŠABLONA SLOŽKA` / `delete ŠABLONA` | vlastní šablony jako JSON |
 | `ccc api serve [--port N]` | spustí [API pro aplikaci pro Android](android-api.md) (normálně ho spouští `ccc-api.service`) |
 | `ccc api token [--new]` | vytvoří token, kterým se aplikace přihlásí (ukáže se jen tehdy); `--new` = nový, všechna zařízení se odhlásí |
 | `ccc api pair [--server URL] [--image [SOUBOR]]` | ukáže QR kód, kterým se aplikace přihlásí (platí 5 minut, jednou); `--image` ho uloží jako obrázek, když se kód z terminálu nečte |

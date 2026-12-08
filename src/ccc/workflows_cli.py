@@ -1,4 +1,4 @@
-"""`ccc workflow …` — multi-agent workflows from the shell: templates
+"""`ccc hooks …` — hooks (multi-agent workflows, ccc.workflows) from the shell: templates
 (list, import / export JSON, delete), runs (start, list, show), and the
 answers a run waits for (approve, reject, stop). With --wait the exit
 code says how it ended: 0 passed, 1 anything else."""
@@ -16,33 +16,33 @@ WAIT_POLL_SECONDS = 5.0
 
 
 def add_parser(subparsers) -> None:
-    parser = subparsers.add_parser("workflow", help=_("Multi-agent workflows: plan, build, reviews, arbiter"))
+    parser = subparsers.add_parser("hooks", help=_("Multi-agent hooks: plan, build, reviews, arbiter"))
     sub = parser.add_subparsers(dest="workflow_command", required=True)
-    sub.add_parser("templates", help=_("The workflow templates and their steps"))
-    imp = sub.add_parser("import", help=_("Show a workflow template from a JSON file; save it with --yes"))
+    sub.add_parser("templates", help=_("The hook templates and their steps"))
+    imp = sub.add_parser("import", help=_("Show a hook template from a JSON file; save it with --yes"))
     imp.add_argument("path")
     imp.add_argument("--name", default=None)
     imp.add_argument("--yes", action="store_true",
                      help=_("save it — after reading what it tells the agents and what it runs"))
     imp.add_argument("--replace", action="store_true", help=_("replace your template of the same name"))
-    exp = sub.add_parser("export", help=_("Write a template to FOLDER/<name>.ccc-workflow.json"))
+    exp = sub.add_parser("export", help=_("Write a template to FOLDER/<name>.ccc-hook.json"))
     exp.add_argument("template")
     exp.add_argument("folder")
     delete = sub.add_parser("delete", help=_("Delete one of your templates"))
     delete.add_argument("template")
-    start = sub.add_parser("start", help=_("Run a workflow on a task in a conversation (the daemon runs it)"))
+    start = sub.add_parser("start", help=_("Run a hook on a task in a conversation (the daemon runs it)"))
     start.add_argument("conversation", help=_("the conversation: its id or name"))
     start.add_argument("template")
     start.add_argument("task")
     start.add_argument("--check", default="", help=_("the command of its check step, e.g. \"pytest -q\""))
     start.add_argument("--rounds", type=int, default=None, help=_("at most this many rounds back to the build"))
     start.add_argument("--wait", action="store_true", help=_("wait until it ends; exit code 0 when it passed"))
-    listing = sub.add_parser("list", help=_("Workflow runs, newest first"))
+    listing = sub.add_parser("list", help=_("Hook runs, newest first"))
     listing.add_argument("conversation", nargs="?", default=None)
     show = sub.add_parser("show", help=_("A run's steps and what each agent said"))
     show.add_argument("run", type=int)
     for name, text in (("approve", _("Approve the step the run waits at")),
-                       ("reject", _("Reject it: the run stops")), ("stop", _("Stop the conversation's workflow"))):
+                       ("reject", _("Reject it: the run stops")), ("stop", _("Stop the conversation's hook"))):
         command = sub.add_parser(name, help=text)
         command.add_argument("conversation")
         if name != "stop":
@@ -66,7 +66,7 @@ def wait(storage, run_id: int, sleep=time.sleep) -> int:
                 print(run.last_reason)
             return 0 if run.status == WorkflowStatus.PASSED else 1
         if run.status == WorkflowStatus.WAITING and not told:
-            print(_("Waits for your answer: ccc workflow approve|reject {conversation}").format(
+            print(_("Waits for your answer: ccc hooks approve|reject {conversation}").format(
                 conversation=run.queue_id))
             told = True
         return None
@@ -106,15 +106,15 @@ def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
     if command == "start":
         started = workflows.start(storage, conversation_id(storage, args.conversation), args.template, args.task,
                                   args.check, args.rounds)
-        print(_("Workflow {id} started — the daemon runs its steps.").format(id=started.id))
+        print(_("Hook {id} started — the daemon runs its steps.").format(id=started.id))
         return wait(storage, started.id, sleep) if args.wait else 0
     if command == "list":
         return loops_cli.print_list(storage, args.conversation, storage.list_workflow_runs, _line,
-                                    _("No workflows yet."))
+                                    _("No hooks yet."))
     if command == "show":
         found = storage.find_workflow_run(args.run)
         if found is None:
-            raise ValueError(_("No workflow run {id}.").format(id=args.run))
+            raise ValueError(_("No hook run {id}.").format(id=args.run))
         print(_line(found))
         print(workflows.describe(found.template))
         for event in storage.workflow_events(found.id):
@@ -126,10 +126,10 @@ def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
     queue_id = conversation_id(storage, args.conversation, include_archived=True)
     if command in ("approve", "reject"):
         if not workflows.answer_gate(storage, queue_id, command == "approve", args.note):
-            raise ValueError(_("No workflow waits for an answer there."))
-        print(_("Approved — the workflow goes on.") if command == "approve" else _("Rejected — the workflow stops."))
+            raise ValueError(_("No hook waits for an answer there."))
+        print(_("Approved — the hook goes on.") if command == "approve" else _("Rejected — the hook stops."))
         return 0
     if command == "stop":
-        print(_("Workflow stopped.") if workflows.stop(storage, queue_id) else _("No workflow runs there."))
+        print(_("Hook stopped.") if workflows.stop(storage, queue_id) else _("No hook runs there."))
         return 0
     return None

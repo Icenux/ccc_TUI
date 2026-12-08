@@ -285,7 +285,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "goal":
         sys.exit(goals_cli.run(Storage(str(default_db_path())), args))
 
-    if args.command == "workflow":
+    if args.command == "hooks":
         sys.exit(workflows_cli.run(Storage(str(default_db_path())), args))
 
     if args.command == "profile":

@@ -75,7 +75,7 @@ Each agent is a Markdown file:
 - **all projects**: `~/.claude/agents/<name>.md` — of the account: with
   [Claude accounts](settings.md) added, each has its own (in its folder),
   and the view shows the selected conversation's account; switch it at the
-  top. Reviews and workflows of a conversation also run in its account and
+  top. Reviews and hooks of a conversation also run in its account and
   wait for its limits.
 
 If both define the same name, the project's agent wins; the other one is

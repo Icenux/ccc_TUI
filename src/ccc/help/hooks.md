@@ -1,13 +1,13 @@
-# Workflows
+# Hooks
 
-A **workflow** sends a conversation's task through a chain of
+A **hook** sends a conversation's task through a chain of
 specialists: a planner, your approval, the builder (the conversation
 itself), a check, several independent reviewers at once and an arbiter
 who weighs their findings. When the work doesn't pass, it goes back to
 the builder with what was found — a bounded number of times.
 
 Press `w` in [Conversations](conversations.md) or in the queue detail to
-open the **Workflow** window of the selected conversation.
+open the **Hooks** window of the selected conversation.
 
 ## Starting one
 
@@ -39,7 +39,7 @@ anything and don't load the project's settings. Their tokens count in
 
 The run ends **passed** after the last step, **failed** when it's out
 of rounds or you reject it, **error** when a task or an agent fails, or
-**stopped** by you. One workflow, goal loop or review at a time per
+**stopped** by you. One hook, goal loop or review at a time per
 conversation.
 
 ## Templates
@@ -50,14 +50,16 @@ Built in:
 - **Build → two reviews in parallel → arbiter** (correctness + security)
 - **Plan → approve → build → two reviews → arbiter**
 
-Your own are JSON files, imported with `ccc workflow import FILE`
-(export one to start from with `ccc workflow export NAME FOLDER`). The
+Your own are JSON files (`NAME.ccc-hook.json`; older
+`.ccc-workflow.json` exports still import), imported with
+`ccc hooks import FILE` (export one to start from with
+`ccc hooks export NAME FOLDER`). The
 import first shows everything the template tells the agents and any
 command it runs, and saves it only with `--yes` (one of yours with the
 same name only with `--replace`) — a template from
 someone else steers Claude in your project, so read it. A check command
 you give when starting a run wins over the template's. The same in
-*Settings → Presets → Workflow templates* (import, export, delete).
+*Settings → Presets → Hook templates* (import, export, delete).
 
 ```json
 {
@@ -84,4 +86,4 @@ you give when starting a run wins over the template's. The same in
 review; check, review and arbiter need a build step before them.
 `max_rounds` is 1–10.
 
-From the shell: `ccc workflow` (see [Command line](command-line.md)).
+From the shell: `ccc hooks` (see [Command line](command-line.md)).

@@ -110,7 +110,7 @@ phone via Remote Control.
 - **Goal loop** (`G`) — say once what done looks like; the conversation
   works in rounds (task → your check command → fresh review) until the
   reviewer says it's met, switching to stronger models when it stalls.
-- **Workflows** (`w`) — a chain of agents on one task: planner, your
+- **Hooks** (`w`) — a chain of agents on one task: planner, your
   approval, the build, a check, reviewers in parallel and an arbiter, with
   bounded rounds back to the build; your own templates as JSON.
 - **Board** (`B` in Conversations) — several conversations and shells side
@@ -220,7 +220,7 @@ Language):
 - [Agents](src/ccc/help/agents.md)
 - [Reviews](src/ccc/help/review.md)
 - [Goal loop](src/ccc/help/goal.md)
-- [Workflows](src/ccc/help/workflows.md)
+- [Hooks](src/ccc/help/hooks.md)
 - [Archive](src/ccc/help/archive.md)
 - [Usage limits & blocked queues](src/ccc/help/limits.md)
 - [Approving tool calls](src/ccc/help/approvals.md)

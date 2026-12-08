@@ -28,13 +28,13 @@ Press `W` for the **Workflow** tab; everything there also works on the
   after it again — after you fixed what made it fail. `x` stops a run.
 
 `+` makes a workflow and `e` edits it in a form: its name, title,
-schedule (cron), whether it can be started by hand, how many runs may go
+schedule (cron), events, whether it can be started by hand, how many runs may go
 at once and its inputs (`name=default` per line); on the left the nodes
 (`+` adds one of the type chosen below it, `↑` `↓` move, `✕` deletes),
 on the right the selected node — its id, type, what it waits for and the
 fields of its type. Saving checks the whole workflow and says what is
 wrong. `E` edits it as JSON in your editor instead. `r` runs it (asks
-for its inputs), Space turns its schedule off and on, `i` imports a
+for its inputs), Space turns its schedule and events off and on, `i` imports a
 file (showing everything it does first), `o` exports it, Del deletes it.
 
 ## A workflow
@@ -67,10 +67,10 @@ A workflow is a JSON file:
   `{{run.id}}`. `| quote` quotes a value for the shell
   (`{{sum.text | quote}}`), `| json` writes it as JSON. A node may only
   use nodes it (indirectly) waits for — the import says so otherwise.
-- **triggers**: `manual` (`ccc workflow run`) and `schedule` with a cron
+- **triggers**: `manual` (`ccc workflow run`), `schedule` with a cron
   pattern (minute hour day month weekday, as for
-  [routines](routines.md)). A missed time runs once, when the daemon is
-  back.
+  [routines](routines.md); a missed time runs once, when the daemon is
+  back) and events — see *Events* below.
 - **concurrency** (1–10, default 1): how many runs of the workflow may
   go at once; the others wait in the queue.
 
@@ -84,6 +84,10 @@ A workflow is a JSON file:
 | `if` | compares `value` using `op` with `arg`: `equals`, `not_equals`, `contains`, `not_contains`, `matches` (regex), `gt`, `lt`, `gte`, `lte`, `empty`, `not_empty`, `true` | `result`, `value` |
 | `merge` | waits for its nodes and goes on with those that ran | `inputs` |
 | `notify` | sends `text` to Telegram / Discord ([Settings](settings.md)) | `sent` |
+| `approval` | asks you (`text`, sent to Telegram / Discord too) and waits: **Approve** (`p`) or **Reject** (`d`) in the run, or `ccc workflow approve / reject RUN [--note …]`. Rejected, the node fails | `approved`, `note` |
+| `conversation` | puts `prompt` into the [task queue](tasks.md) of `conversation` (its name or id) and waits for its answer | `status`, `text`, `conversation` |
+| `workflow` | runs another `workflow` with `inputs` (`{"name": "value"}`) and waits for it; at most 5 deep | `run`, `status`, `outputs` |
+| `wait` | waits `seconds`, or `until` a time (`HH:MM`) | `waited` |
 
 After an `if` node, `"after": ["check.true"]` (or `check.false`) puts a
 node on one branch: the branch not taken is **skipped**, and so is
@@ -114,6 +118,26 @@ saves it — then start the run again from that node.
 
 Claude only reads here: it runs nothing and changes nothing while it
 writes or explains.
+
+## Events
+
+Besides by hand and on a schedule a workflow can start on its own when
+something happens — only while it's **on** (Space, `ccc workflow
+enable`). What started a run is `{{event.…}}` in its nodes. In the editor
+events are written one JSON trigger per line:
+
+| trigger | starts a run | `{{event.…}}` |
+|---|---|---|
+| `{"type": "webhook"}` | on a POST to ccc's [API](android-api.md) `/api/v1/hooks/NAME` with the workflow's own token (header `X-CCC-Token` or `?token=`). `u` in the tab (`ccc workflow webhook NAME --new`) makes the token and shows the address; JSON fields named like inputs fill them | `body`, `headers`, `query` |
+| `{"type": "github", "repo": "owner/name", "what": "issues"}` | per new issue (or `"pulls"`) of a GitHub repository; `"token_secret": "NAME"` for a private one; checked every `every` minutes (5) | `item` |
+| `{"type": "forgejo", "server": "https://…", "repo": "owner/name", "what": "pulls"}` | the same on a Forgejo / Gitea server | `item` |
+| `{"type": "poll", "url": "https://…", "items": "data", "key": "id"}` | per new item of a JSON list at the address (`items`: where the list is in the answer; `key`: what tells items apart; `headers` with `{{secrets.NAME}}`) | `item` |
+| `{"type": "file", "path": "~/folder"}` | when a file or anything in a folder changes; checked every `every` seconds (60) | `path`, `changed` |
+| `{"type": "conversation", "conversation": "shop", "on": "done"}` | when a task of the conversation (empty: of any) ends — `done`, `error` or `any` | `conversation`, `status`, `prompt`, `text` |
+| `{"type": "workflow", "workflow": "build", "on": "failed"}` | when a run of another workflow ends — `succeeded`, `failed` or `any` | `workflow`, `run`, `status`, `error` |
+
+The first look at a source only remembers what is there: issues, files
+or tasks from before don't start runs.
 
 ## Secrets
 

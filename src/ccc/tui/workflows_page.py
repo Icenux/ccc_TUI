@@ -28,8 +28,9 @@ from ccc.tui.layout import MODAL_CSS, CccModal, ConfirmModal, SidebarButton, Sid
 REFRESH_SECONDS = 1.0
 
 STATE_STYLES = {"done": "green", "reused": "green", "running": "yellow", "error": "red", "skipped": "grey50",
-                "pending": "grey50"}
-STATE_ICONS = {"done": "✓", "reused": "↺", "running": "▶", "error": "✗", "skipped": "–", "pending": "○"}
+                "pending": "grey50", "waiting": "magenta", "approved": "green", "rejected": "red"}
+STATE_ICONS = {"done": "✓", "reused": "↺", "running": "▶", "error": "✗", "skipped": "–", "pending": "○",
+               "waiting": "⏸", "approved": "✓", "rejected": "✗"}
 RUN_STYLES = {PipelineStatus.QUEUED: "grey62", PipelineStatus.RUNNING: "bold yellow",
               PipelineStatus.SUCCEEDED: "bold green", PipelineStatus.FAILED: "bold red",
               PipelineStatus.STOPPING: "yellow", PipelineStatus.STOPPED: "grey62"}
@@ -116,6 +117,7 @@ class WorkflowsScreen(SidebarScreen):
         keymap.binding("workflows.delete", "delete", _("Delete"), show=False),
         keymap.binding("workflows.import", "import_workflow", _("Import")),
         keymap.binding("workflows.export", "export", _("Export"), show=False),
+        keymap.binding("workflows.webhook", "webhook", _("Webhook"), show=False),
     ]
 
     DEFAULT_CSS = """
@@ -205,7 +207,7 @@ class WorkflowsScreen(SidebarScreen):
         keep = select or self.selected_name()
         rows = []
         for p in pipelines_found:
-            schedule = (_("on") if p.enabled else _("off")) if pipelines.schedules(p.definition) else "—"
+            schedule = (_("on") if p.enabled else _("off")) if pipelines.watches(p.definition) else "—"
             when = f"{p.next_run_at:%Y-%m-%d %H:%M}" if p.next_run_at and p.enabled else "—"
             run = last[p.name]
             rows.append((p.name, pipelines.title(p.definition), schedule, self._triggers(p.definition), when,
@@ -231,7 +233,8 @@ class WorkflowsScreen(SidebarScreen):
 
     @staticmethod
     def _triggers(definition: dict) -> str:
-        return ", ".join(_("manually") if t["type"] == "manual" else t["cron"] for t in definition["triggers"]) or "—"
+        return ", ".join(t["cron"] if t["type"] == "schedule" else pipelines.trigger_text(t)
+                         for t in definition["triggers"]) or "—"
 
     def _show_runs(self) -> None:
         name = self.selected_name()
@@ -415,8 +418,9 @@ class WorkflowsScreen(SidebarScreen):
         pipeline = self._pipeline()
         if pipeline is None:
             return
-        if not pipelines.schedules(pipeline.definition):
-            self.notify(_("The workflow has no schedule — add one in the editor (e)."), severity="warning")
+        if not pipelines.watches(pipeline.definition):
+            self.notify(_("Nothing starts the workflow on its own — add a schedule or an event in the editor (e)."),
+                        severity="warning")
             return
         pipelines.set_enabled(self.storage, pipeline.name, not pipeline.enabled)
         self.notify(_("Its schedule is off.") if pipeline.enabled else _("Its schedule is on."))
@@ -438,6 +442,30 @@ class WorkflowsScreen(SidebarScreen):
 
     def action_import_workflow(self) -> None:
         self.app.push_screen(ImportModal(self.storage), self._saved)
+
+    def action_webhook(self) -> None:
+        from ccc import api, pipeline_events
+
+        pipeline = self._pipeline()
+        if pipeline is None:
+            return
+        if not any(t["type"] == "webhook" for t in pipeline.definition["triggers"]):
+            self.notify(_("The workflow has no webhook trigger — add it in the editor (e)."), severity="warning")
+            return
+
+        def make(yes: bool | None) -> None:
+            if not yes:
+                return
+            token = pipeline_events.new_webhook_token(self.storage, pipeline.name)
+            self.app.push_screen(ConfirmModal(_("Webhook of {name}").format(name=pipeline.name), _(
+                "Address: POST http://127.0.0.1:{port}/api/v1/hooks/{name}\nToken (shown only now): {token}\n\n"
+                "Send it as the X-CCC-Token header or ?token=…; the body is {{{{event.body}}}} in the workflow.").format(
+                port=api.DEFAULT_PORT, name=pipeline.name, token=token), can_confirm=False))
+
+        question = _("Make a new token for the webhook of “{name}”?").format(name=pipeline.name)
+        if pipeline_events.has_webhook_token(self.storage, pipeline.name):
+            question += "\n" + _("The old token stops working.")
+        self.app.push_screen(ConfirmModal(_("Webhook"), question), make)
 
     def action_export(self) -> None:
         pipeline = self._pipeline()
@@ -580,6 +608,8 @@ class RunModal(CccModal):
         keymap.binding("window.cancel", "cancel", _("Close")),
         keymap.binding("workflow_run.rerun", "rerun", _("Again from here")),
         keymap.binding("workflow_run.explain", "explain", _("Why it failed")),
+        keymap.binding("workflow_run.approve", "answer(True)", _("Approve")),
+        keymap.binding("workflow_run.reject", "answer(False)", _("Reject")),
         keymap.binding("workflow_run.stop", "stop", _("Stop")),
     ]
 
@@ -595,6 +625,8 @@ class RunModal(CccModal):
             DataTable(id="run-nodes", cursor_type="row", zebra_stripes=False),
             VerticalScroll(Static(id="run-detail"), id="run-detail-box"),
             Horizontal(Button(_("Close"), id="run-close", classes="modal-cancel"),
+                       Button(_("Approve"), id="run-approve", classes="modal-submit"),
+                       Button(_("Reject"), id="run-reject", classes="modal-cancel"),
                        Button(_("Stop"), id="run-stop", classes="modal-cancel"),
                        Button(_("Why it failed (Claude)"), id="run-explain", classes="modal-cancel"),
                        Button(_("Again from this node"), id="run-rerun", classes="modal-submit"),
@@ -624,6 +656,9 @@ class RunModal(CccModal):
         if run.input:
             head.append("\n" + _("Input: {values}").format(values=", ".join(f"{k}={v}" for k, v in run.input.items())),
                         style=theme.TEXT_MUTED)
+        if run.event:
+            head.append("\n" + _("Started by: {event}").format(
+                event=json.dumps(run.event, ensure_ascii=False)[:200]), style=theme.TEXT_MUTED)
         if run.error:
             head.append("\n" + run.error, style="red")
         self.query_one("#run-head", Static).update(head)
@@ -643,6 +678,9 @@ class RunModal(CccModal):
             self._detail()
         finished = run.status in pipelines.FINISHED
         self.query_one("#run-stop", Button).disabled = finished
+        waits = pipelines.waiting_node(self.storage, run.id) is not None
+        self.query_one("#run-approve", Button).display = waits
+        self.query_one("#run-reject", Button).display = waits
         self.query_one("#run-rerun", Button).disabled = not finished or not rows
         self.query_one("#run-explain", Button).disabled = run.status != PipelineStatus.FAILED
 
@@ -668,8 +706,17 @@ class RunModal(CccModal):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         {"run-close": self.action_cancel, "run-stop": self.action_stop, "run-rerun": self.action_rerun,
-         "run-explain": self.action_explain}.get(
+         "run-explain": self.action_explain, "run-approve": lambda: self.action_answer(True),
+         "run-reject": lambda: self.action_answer(False)}.get(
             event.button.id or "", lambda: None)()
+
+    def action_answer(self, approve: bool) -> None:
+        node = pipelines.answer(self.storage, self.run_id, approve)
+        if node is None:
+            return
+        self.notify(_("Approved — the run goes on.") if approve else _("Rejected — the node fails."))
+        self._rows = []
+        self._refresh()
 
     def action_explain(self) -> None:
         from ccc.tui.workflow_ai import ExplainModal

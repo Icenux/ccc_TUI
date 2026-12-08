@@ -53,7 +53,9 @@ ccc-tui`); změněné v Nastavení platí hned.
 | `ccc workflow runs [NÁZEV]` / `log BĚH` / `stop BĚH` | běhy od nejnovějšího / co který uzel dostal a vrátil / zastavit běh |
 | `ccc workflow new "CO DĚLÁ" [--yes]` / `change NÁZEV "CO ZMĚNIT" [--yes]` | Claude napíše workflow / změní ho podle tvých slov; nejdřív ho ukáže, s `--yes` uloží |
 | `ccc workflow explain BĚH [--node UZEL] [--apply]` | Claude vysvětlí, proč běh selhal; `--apply` uloží opravu, kterou navrhne |
-| `ccc workflow enable NÁZEV` / `disable NÁZEV` | zapne / vypne jeho plán |
+| `ccc workflow enable NÁZEV` / `disable NÁZEV` | zapne / vypne jeho plán a události |
+| `ccc workflow webhook NÁZEV [--new]` | adresa jeho webhooku; `--new` (nebo napoprvé) vytvoří token, ukáže se jen tehdy |
+| `ccc workflow approve BĚH` / `reject BĚH` | odpoví na schválení, na kterém běh čeká (`--note "…"`, `--node UZEL`) |
 | `ccc workflow secrets list` / `set NÁZEV` / `remove NÁZEV` | tajemství pro `{{secrets.NAZEV}}` (na hodnotu se zeptá nebo ji přečte ze standardního vstupu; nikdy se neukáže) |
 | `ccc api serve [--port N]` | spustí [API pro aplikaci pro Android](android-api.md) (normálně ho spouští `ccc-api.service`) |
 | `ccc api token [--new]` | vytvoří token, kterým se aplikace přihlásí (ukáže se jen tehdy); `--new` = nový, všechna zařízení se odhlásí |

@@ -53,7 +53,9 @@ ccc-tui`); changed in Settings they work right away.
 | `ccc workflow runs [NAME]` / `log RUN` / `stop RUN` | runs, newest first / what each node got and gave back / stop a run |
 | `ccc workflow new "WHAT IT DOES" [--yes]` / `change NAME "WHAT TO CHANGE" [--yes]` | Claude writes a workflow / changes one from your words; shown first, saved with `--yes` |
 | `ccc workflow explain RUN [--node NODE] [--apply]` | Claude explains why a run failed; `--apply` saves the fix it proposes |
-| `ccc workflow enable NAME` / `disable NAME` | turn its schedule on / off |
+| `ccc workflow enable NAME` / `disable NAME` | turn its schedule and events on / off |
+| `ccc workflow webhook NAME [--new]` | its webhook's address; `--new` (or the first time) makes a token, shown only then |
+| `ccc workflow approve RUN` / `reject RUN` | answer the approval a run waits at (`--note "…"`, `--node NODE`) |
 | `ccc workflow secrets list` / `set NAME` / `remove NAME` | secrets for `{{secrets.NAME}}` (the value is asked for or read from standard input; never shown) |
 | `ccc api serve [--port N]` | run the [API for the Android app](android-api.md) (normally run by `ccc-api.service`) |
 | `ccc api token [--new]` | make the token the app signs in with (shown only then); `--new` = a new one, every device is signed out |

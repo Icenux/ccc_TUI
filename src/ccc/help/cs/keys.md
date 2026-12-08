@@ -163,6 +163,7 @@ uvádějí výchozí klávesy.
 | Klávesa | |
 |---|---|
 | `+` | Nové workflow (otevře editor) |
+| `A` | Claude napíše workflow podle tvých slov, nebo změní vybrané (před uložením ho uvidíš) |
 | `e` | Upravit workflow: spouštěče, vstupy a uzly |
 | `E` | Upravit workflow jako JSON v externím editoru |
 | `r` | Spustit workflow (zeptá se na vstupy) |
@@ -174,6 +175,7 @@ uvádějí výchozí klávesy.
 | `o` | Exportovat workflow jako NÁZEV.ccc-workflow.json |
 | `r` | V běhu: spustit znovu od vybraného uzlu |
 | `x` | V běhu: zastavit ho |
+| `a` | V neprošlém běhu: Claude vysvětlí proč a navrhne opravu |
 
 ## Agenti (g)
 

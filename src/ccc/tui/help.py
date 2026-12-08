@@ -205,6 +205,7 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
     ]),
     (N_("Workflow (W)"), [
         ("workflows.add", N_("New workflow (opens the editor)")),
+        ("workflows.ai", N_("Claude writes a workflow from your words, or changes the selected one (shown before saving)")),
         ("workflows.edit", N_("Edit the workflow: its triggers, inputs and nodes")),
         ("workflows.edit_json", N_("Edit the workflow as JSON in the external editor")),
         ("workflows.run", N_("Run the workflow (asks for its inputs)")),
@@ -216,6 +217,7 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("workflows.export", N_("Export the workflow as NAME.ccc-workflow.json")),
         ("workflow_run.rerun", N_("In a run: start it again from the selected node")),
         ("workflow_run.stop", N_("In a run: stop it")),
+        ("workflow_run.explain", N_("In a failed run: Claude explains why and proposes a fix")),
     ]),
     (N_("Agents (g)"), [
         ("agents.add", N_("Add an agent: own description or a template (name, where it is kept, preview of the file)")),

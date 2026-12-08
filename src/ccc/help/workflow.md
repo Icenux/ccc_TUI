@@ -95,6 +95,26 @@ default), `retries` (0–5) with `retry_delay` (seconds, default 10) and
 the run goes on. Otherwise a node that fails ends the run as **failed**
 and you're notified.
 
+## With Claude
+
+`A` in the Workflow tab (or `ccc workflow new "…"`) asks Claude to
+**write a workflow from your words**: what starts it, what it calls, what
+it tells you. With a workflow selected it can instead **change** that
+one as you say (`ccc workflow change NAME "…"`). Claude knows the format,
+your secrets' names (never their values) and your agents; what it writes
+is checked like any workflow — a wrong one goes back to Claude with the
+error once — and shown to you, a change as the lines it adds and removes.
+Nothing is saved until you press Save (or give `--yes`).
+
+When a run **fails**, `a` in the run (or `ccc workflow explain RUN`)
+asks Claude why: it gets the node, what it was given, its error and what
+the nodes before it gave back. When changing the workflow fixes it,
+Claude proposes the fixed workflow too; **Apply the fix** (`--apply`)
+saves it — then start the run again from that node.
+
+Claude only reads here: it runs nothing and changes nothing while it
+writes or explains.
+
 ## Secrets
 
 API keys and tokens don't belong in a workflow file. Keep them with

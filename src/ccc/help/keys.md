@@ -163,6 +163,7 @@ name the default keys.
 | Key | |
 |---|---|
 | `+` | New workflow (opens the editor) |
+| `A` | Claude writes a workflow from your words, or changes the selected one (shown before saving) |
 | `e` | Edit the workflow: its triggers, inputs and nodes |
 | `E` | Edit the workflow as JSON in the external editor |
 | `r` | Run the workflow (asks for its inputs) |
@@ -174,6 +175,7 @@ name the default keys.
 | `o` | Export the workflow as NAME.ccc-workflow.json |
 | `r` | In a run: start it again from the selected node |
 | `x` | In a run: stop it |
+| `a` | In a failed run: Claude explains why and proposes a fix |
 
 ## Agents (g)
 

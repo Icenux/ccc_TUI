@@ -2047,7 +2047,7 @@ CS: dict[str, str] = {
     "Board": "Board",
     "Board: conversations and shells side by side (B again: back)":
         "Board: konverzace a shelly vedle sebe (znovu B: zpět)",
-    "● Board ({key})": "● Board ({key})",
+    "Board ({key})": "Board ({key})",
     "BOARDS": "BOARDY",
     "ccc ↔ board": "ccc ↔ board",
     "closed": "zavřený",

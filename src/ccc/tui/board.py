@@ -35,7 +35,7 @@ REFRESH_SECONDS = 1.0
 # The board shown last: Board opens on it again.
 LAST_BOARD_SETTING = "board.last"
 
-BOARD_BUTTON = SidebarButton("sidebar-board", _("● Board ({key})"), "blue", "back_to_conversations",
+BOARD_BUTTON = SidebarButton("sidebar-board", _("Board ({key})"), "blue", "back_to_conversations",
                              "conversations.board")
 EDIT_BOARD_BUTTON = SidebarButton("sidebar-board-edit", _("Edit board ({key})"), "green", "edit_board", "board.edit")
 NEW_BOARD_BUTTON = SidebarButton("sidebar-board-new", _("New board ({key})"), "teal", "new_board", "board.add")

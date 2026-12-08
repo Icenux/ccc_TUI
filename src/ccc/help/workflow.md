@@ -88,6 +88,10 @@ A workflow is a JSON file:
 | `conversation` | puts `prompt` into the [task queue](tasks.md) of `conversation` (its name or id) and waits for its answer | `status`, `text`, `conversation` |
 | `workflow` | runs another `workflow` with `inputs` (`{"name": "value"}`) and waits for it; at most 5 deep | `run`, `status`, `outputs` |
 | `wait` | waits `seconds`, or `until` a time (`HH:MM`) | `waited` |
+| `forge` | an action on GitHub or a Forgejo / Gitea server (`platform`, `server`, `repo`): `comment` (`number`, `body`), `create_issue` (`title`, `body`, `labels`), `close_issue` (`number`), `add_labels` (`number`, `labels`: `a, b`), `create_pr` (`title`, `body`, `head`, `base`); `token_secret` names the secret with the token | `status`, `json`, `url` |
+| `file` | `read`, `write`, `append` (`content`) or `list` a folder (`action`, `path`) | `content`, `size` / `path`, `bytes` / `files` |
+| `loop` | runs `node` (a node without id and after) for every item of `items` (`{{issues.json}}`: a list), `concurrency` at once; inside it `{{item}}` and `{{index}}` | `results`, `count` |
+| `set` | builds an object from `values` (`{"title": "{{issue.json.title}}"}`); a value that is only `{{x}}` keeps lists and objects as they are | the names in `values` |
 
 After an `if` node, `"after": ["check.true"]` (or `check.false`) puts a
 node on one branch: the branch not taken is **skipped**, and so is

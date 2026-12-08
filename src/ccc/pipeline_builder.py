@@ -54,6 +54,23 @@ Types and what they give back:
   "arg"} → {"result", "value"}.
 - "merge": {} → {"inputs": {node: output}} of the nodes it waits for that ran.
 - "notify": {"text"} → {"sent"}: a message to the user's Telegram / Discord.
+- "approval": {"text"} → {"approved", "note"}: waits until the user approves (a rejection fails the node).
+- "conversation": {"conversation" (a ccc conversation's name), "prompt"} → {"status", "text", "conversation"}:
+  a task into that conversation's queue, and its answer.
+- "workflow": {"workflow" (another workflow's name), "inputs": {"name": "value"}} → {"run", "status", "outputs"}.
+- "wait": {"seconds"} or {"until": "HH:MM"} → {"waited"}.
+- "forge": {"platform" (github or forgejo), "server" (forgejo only), "repo" ("owner/name"), "action" (comment
+  create_issue close_issue add_labels create_pr), "number", "title", "body", "labels" ("a, b"), "head", "base",
+  "token_secret" (a secret's name)} → {"status", "json", "url"}.
+- "file": {"action" (read write append list), "path", "content"} → read: {"content", "size", "path"};
+  write / append: {"path", "bytes"}; list: {"files", "path"}.
+- "loop": {"items" (e.g. "{{issues.json}}": a list), "node": {a node without id / after, using {{item}} and
+  {{index}}}, "concurrency"} → {"results": [each item's output], "count"}.
+- "set": {"values": {"name": "{{node.field}} or text"}} → those names; "{{x}}" alone keeps lists and objects.
+Event triggers (the workflow must be on): {"type": "webhook"}, {"type": "github", "repo": "owner/name", "what":
+"issues" or "pulls", "token_secret"}, {"type": "forgejo", "server", "repo", "what"}, {"type": "poll", "url",
+"items", "key", "every"}, {"type": "file", "path"}, {"type": "conversation", "conversation", "on": "done"},
+{"type": "workflow", "workflow", "on": "succeeded"}; what started a run is {{event.…}}.
 Values: {{node.field}} (deeper: {{node.json.items.0.title}}) — only of nodes the node (indirectly) waits for —,
 {{input.name}}, {{secrets.NAME}}, {{run.id}}. "| quote" quotes a value for the shell ({{x.stdout | quote}}):
 use it for every value put into a shell command. "| json" writes a value as JSON. Never put a key or token

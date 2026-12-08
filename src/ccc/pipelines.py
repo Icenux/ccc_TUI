@@ -59,10 +59,12 @@ from ccc.redact import redact
 
 logger = logging.getLogger(__name__)
 
-KINDS = ("ai", "shell", "http", "if", "merge", "notify", "approval", "conversation", "workflow", "wait")
+KINDS = ("ai", "shell", "http", "if", "merge", "notify", "approval", "conversation", "workflow", "wait", "forge",
+         "file", "loop", "set")
 KIND_LABELS = {"ai": N_("AI"), "shell": N_("shell"), "http": N_("HTTP"), "if": N_("if"), "merge": N_("merge"),
                "notify": N_("notify"), "approval": N_("approval"), "conversation": N_("conversation"),
-               "workflow": N_("workflow"), "wait": N_("wait")}
+               "workflow": N_("workflow"), "wait": N_("wait"), "forge": N_("GitHub / Forgejo"), "file": N_("file"),
+               "loop": N_("loop"), "set": N_("set values")}
 OUTPUTS = {
     "ai": ("text", "json"),
     "shell": ("stdout", "stderr", "exit_code"),
@@ -74,7 +76,15 @@ OUTPUTS = {
     "conversation": ("status", "text", "conversation"),
     "workflow": ("run", "status", "outputs"),
     "wait": ("waited",),
+    "forge": ("status", "json", "url"),
+    "file": ("content", "size", "path", "bytes", "files"),
+    "loop": ("results", "count"),
+    "set": (),
 }
+FORGE_ACTIONS = ("comment", "create_issue", "close_issue", "add_labels", "create_pr")
+FILE_ACTIONS = ("read", "write", "append", "list")
+FILE_MAX_BYTES = 5 * 1024 * 1024
+LOOP_MAX_ITEMS = 1000
 TRIGGER_TYPES = ("manual", "schedule", "webhook", "poll", "github", "forgejo", "file", "conversation", "workflow")
 TRIGGER_LABELS = {"manual": N_("manually"), "schedule": N_("on schedule"), "webhook": N_("webhook"),
                   "poll": N_("new item"), "github": N_("GitHub"), "forgejo": N_("Forgejo"), "file": N_("file changed"),
@@ -86,7 +96,8 @@ OPS = ("equals", "not_equals", "contains", "not_contains", "matches", "gt", "lt"
        "true")
 HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
 DEFAULT_TIMEOUTS = {"ai": 3600, "shell": 600, "http": 60, "if": 10, "merge": 10, "notify": 60, "approval": 86400,
-                    "conversation": 6 * 3600, "workflow": 6 * 3600, "wait": 86400}
+                    "conversation": 6 * 3600, "workflow": 6 * 3600, "wait": 86400, "forge": 60, "file": 30,
+                    "loop": 6 * 3600, "set": 10}
 MAX_TIMEOUT = 7 * 24 * 3600
 MAX_DEPTH = 5  # a workflow node runs another workflow: at most this deep
 MAX_RETRIES = 5
@@ -106,7 +117,7 @@ STATUS_LABELS = {
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _NODE_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,39}$")
-_RESERVED_IDS = {"input", "secrets", "run", "event"}
+_RESERVED_IDS = {"input", "secrets", "run", "event", "item", "index"}
 _CLOCK = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
 _MODEL = re.compile(r"^[A-Za-z0-9._\[\]-]{1,60}$")
 _TEMPLATE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*)\s*(?:\|\s*(quote|json)\s*)?\}\}")
@@ -239,6 +250,50 @@ def _node(raw, index: int) -> dict:
             raise ValueError(_("{where}: “until” is a time, HH:MM.").format(where=where))
         if not node["seconds"] and not node["until"]:
             raise ValueError(_("{where}: give “seconds” or “until”.").format(where=where))
+    elif kind == "forge":
+        platform = raw.get("platform", "github")
+        if platform not in ("github", "forgejo"):
+            raise ValueError(_("{where}: “platform” is github or forgejo.").format(where=where))
+        node["platform"] = platform
+        node["server"] = _str(raw, "server", where, required=platform == "forgejo").rstrip("/")
+        node["repo"] = _str(raw, "repo", where, required=True)
+        action = raw.get("action")
+        if action not in FORGE_ACTIONS:
+            raise ValueError(_("{where}: “action” is one of {actions}.").format(where=where,
+                                                                              actions=", ".join(FORGE_ACTIONS)))
+        node["action"] = action
+        for key in ("number", "title", "body", "labels", "head", "base", "token_secret"):
+            node[key] = str(raw[key]) if isinstance(raw.get(key), int) and key == "number" else _str(raw, key, where)
+        needs = {"comment": ("number", "body"), "close_issue": ("number",), "add_labels": ("number", "labels"),
+                 "create_issue": ("title",), "create_pr": ("title", "head", "base")}[action]
+        missing = [k for k in needs if not node[k].strip()]
+        if missing:
+            raise ValueError(_("{where}: {action} needs {keys}.").format(where=where, action=action,
+                                                                        keys=", ".join(missing)))
+    elif kind == "file":
+        action = raw.get("action", "read")
+        if action not in FILE_ACTIONS:
+            raise ValueError(_("{where}: “action” is one of {actions}.").format(where=where,
+                                                                              actions=", ".join(FILE_ACTIONS)))
+        node["action"] = action
+        node["path"] = _str(raw, "path", where, required=True)
+        node["content"] = _str(raw, "content", where)
+    elif kind == "loop":
+        node["items"] = _str(raw, "items", where, required=True)
+        inner = raw.get("node")
+        if not isinstance(inner, dict):
+            raise ValueError(_("{where}: “node” is the node run for each item.").format(where=where))
+        clean_inner = _node({**inner, "id": f"{node_id}_each", "after": []}, index)
+        if clean_inner["type"] in ("loop", "merge"):
+            raise ValueError(_("{where}: a loop runs one node of another type for each item.").format(where=where))
+        clean_inner.pop("after")
+        clean_inner.pop("id")
+        node["node"] = clean_inner
+        node["concurrency"] = _int(raw, "concurrency", where, 1, MAX_CONCURRENCY, 1)
+    elif kind == "set":
+        node["values"] = _str_map(raw, "values", where)
+        if not node["values"]:
+            raise ValueError(_("{where}: “values” maps names to what they are.").format(where=where))
     return node
 
 
@@ -302,7 +357,7 @@ def _references(definition: dict) -> None:
         for text in _strings(node):
             for match in _TEMPLATE.finditer(text):
                 head = match.group(1).split(".")[0]
-                if head in ("input", "secrets", "run", "event"):
+                if head in ("input", "secrets", "run", "event") or head in ("item", "index") and node["type"] == "loop":
                     continue
                 if head not in nodes:
                     raise ValueError(_("node “{id}” uses {{{{{ref}}}}}: there's no node “{head}”.").format(
@@ -432,11 +487,14 @@ def details(definition: dict) -> str:
             head += " " + _("after {nodes}").format(nodes=", ".join(node["after"]))
         lines.append(head)
         for key in ("agent", "model", "folder", "command", "method", "url", "value", "op", "arg", "text", "prompt",
-                    "conversation", "workflow", "seconds", "until"):
+                    "conversation", "workflow", "seconds", "until", "platform", "server", "repo", "action", "number",
+                    "title", "labels", "head", "base", "token_secret", "path", "content", "items"):
             value = node.get(key)
             if value:
                 lines.append(f"    {key}: {value}")
-        for key in ("headers", "env", "inputs"):
+        if node["type"] == "loop":
+            lines.append(f"    node: {json.dumps(node['node'], ensure_ascii=False)}")
+        for key in ("headers", "env", "inputs", "values"):
             for k, v in node.get(key, {}).items():
                 lines.append(f"    {key}.{k}: {v}")
         if "body" in node:
@@ -627,6 +685,19 @@ class _Context:
 
         return _TEMPLATE.sub(one, text)
 
+    def child(self, **values) -> "_Context":
+        """The same values plus some more (a loop's item and index)."""
+        copy = _Context.__new__(_Context)
+        copy.values = {**self.values, **values}
+        return copy
+
+    def render_value(self, text: str):
+        """Like render(), but a text that is just one {{ref}} gives the value itself — a list stays a list."""
+        whole = _TEMPLATE.fullmatch(text.strip())
+        if whole and not whole.group(2):
+            return self.lookup(whole.group(1))
+        return self.render(text)
+
     def render_any(self, value):
         if isinstance(value, str):
             return self.render(value)
@@ -768,6 +839,72 @@ async def run_http(node: dict, ctx: _Context) -> dict:
     return {"status": status, "headers": response_headers, "body": text, "json": parsed}
 
 
+def run_file(node: dict, ctx: _Context) -> dict:
+    path = Path(ctx.render(node["path"])).expanduser()
+    action = node["action"]
+    try:
+        if action == "read":
+            if path.stat().st_size > FILE_MAX_BYTES:
+                raise NodeError(_("{path} is bigger than {n} MB.").format(path=path, n=FILE_MAX_BYTES // (1024 * 1024)))
+            content = path.read_text(encoding="utf-8", errors="replace")
+            return {"content": content, "size": len(content.encode("utf-8")), "path": str(path)}
+        if action == "list":
+            if not path.is_dir():
+                raise NodeError(_("{path} isn't a folder.").format(path=path))
+            return {"files": sorted(p.name for p in path.iterdir()), "path": str(path)}
+        content = ctx.render(node["content"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a" if action == "append" else "w", encoding="utf-8") as f:
+            f.write(content)
+        return {"path": str(path), "bytes": len(content.encode("utf-8"))}
+    except OSError as exc:
+        raise NodeError(_("{path}: {error}").format(path=path, error=exc.strerror or exc)) from None
+
+
+async def run_forge(node: dict, ctx: _Context) -> dict:
+    """An action on GitHub or a Forgejo / Gitea server, through its REST API (the two are alike enough)."""
+    repo = ctx.render(node["repo"])
+    number = ctx.render(node["number"]).strip()
+    token = ctx.values["secrets"].get(node["token_secret"], "") if node["token_secret"] else ""
+    if node["platform"] == "github":
+        base = f"https://api.github.com/repos/{repo}"
+        headers = {"Accept": "application/vnd.github+json", **({"Authorization": f"Bearer {token}"} if token else {})}
+    else:
+        base = f"{node['server']}/api/v1/repos/{repo}"
+        headers = {"Accept": "application/json", **({"Authorization": f"token {token}"} if token else {})}
+    action = node["action"]
+    if action in ("comment", "close_issue", "add_labels") and not number.isdigit():
+        raise NodeError(_("“number” isn't an issue / PR number: {number}").format(number=number))
+    body = ctx.render(node["body"])
+    labels = [lab.strip() for lab in ctx.render(node["labels"]).split(",") if lab.strip()]
+    if action == "comment":
+        method, url, payload = "POST", f"{base}/issues/{number}/comments", {"body": body}
+    elif action == "create_issue":
+        method, url, payload = "POST", f"{base}/issues", {"title": ctx.render(node["title"]), "body": body}
+        if labels and node["platform"] == "github":
+            payload["labels"] = labels
+    elif action == "close_issue":
+        method, url, payload = "PATCH", f"{base}/issues/{number}", {"state": "closed"}
+    elif action == "add_labels":
+        method, url, payload = "POST", f"{base}/issues/{number}/labels", {"labels": labels}
+    else:
+        method, url, payload = "POST", f"{base}/pulls", {"title": ctx.render(node["title"]), "body": body,
+                                                         "head": ctx.render(node["head"]), "base": ctx.render(node["base"])}
+    headers.update({"Content-Type": "application/json", "User-Agent": "ccc-workflow"})
+    status, _headers, raw = await asyncio.to_thread(_http_request, method, url, headers,
+                                                    json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                                                    node["timeout"])
+    text = raw.decode("utf-8", errors="replace")
+    try:
+        parsed = json.loads(text) if text.strip() else None
+    except ValueError:
+        parsed = None
+    if status >= 400:
+        raise NodeError(_("HTTP {status}: {body}").format(status=status, body=text.strip()[:2000]))
+    link = parsed.get("html_url", "") if isinstance(parsed, dict) else ""
+    return {"status": status, "json": parsed, "url": link}
+
+
 def _number(value):
     try:
         return float(value)
@@ -840,9 +977,46 @@ class Executors:
             return await asyncio.wait_for(self.by_kind[kind](node, ctx), node["timeout"] + 30)
         if kind == "approval":
             return await asyncio.wait_for(self._approval(node, ctx, record), node["timeout"])
+        if kind == "set":
+            return {name: ctx.render_value(template) for name, template in node["values"].items()}
+        if kind == "file":
+            return await asyncio.wait_for(asyncio.to_thread(run_file, node, ctx), node["timeout"])
+        if kind == "forge":
+            return await asyncio.wait_for(run_forge(node, ctx), node["timeout"] + 5)
+        if kind == "loop":
+            return await asyncio.wait_for(self._loop(node, ctx, outputs, record), node["timeout"])
         if kind == "conversation":
             return await asyncio.wait_for(self._conversation(node, ctx), node["timeout"])
         return await asyncio.wait_for(self._workflow(node, ctx), node["timeout"])
+
+    async def _loop(self, node: dict, ctx: _Context, outputs: dict, record: int | None) -> dict:
+        items = ctx.render_value(node["items"])
+        if isinstance(items, str):
+            try:
+                items = json.loads(items)
+            except ValueError:
+                items = [line for line in items.splitlines() if line.strip()]
+        if isinstance(items, dict):
+            items = [{"key": k, "value": v} for k, v in items.items()]
+        if not isinstance(items, list):
+            raise NodeError(_("“items” isn't a list."))
+        if len(items) > LOOP_MAX_ITEMS:
+            raise NodeError(_("A loop takes at most {n} items.").format(n=LOOP_MAX_ITEMS))
+        inner = {**node["node"], "id": node["id"], "after": []}
+        gate = asyncio.Semaphore(node["concurrency"])
+
+        async def one(index: int, item) -> dict:
+            async with gate:
+                each = ctx.child(item=item, index=index)
+                try:
+                    return await self.run(inner, each, outputs, [], record)
+                except NodeError as exc:
+                    if inner["continue_on_error"]:
+                        return {"error": str(exc)}
+                    raise NodeError(_("Item {n}: {error}").format(n=index, error=exc)) from None
+
+        results = await asyncio.gather(*(one(i, item) for i, item in enumerate(items)))
+        return {"results": list(results), "count": len(results)}
 
     async def _approval(self, node: dict, ctx: _Context, record: int | None) -> dict:
         text = ctx.render(node["text"])
@@ -910,7 +1084,8 @@ class Executors:
 def _shown_input(node: dict, ctx: _Context) -> str:
     """What the history shows a node was given: its prompt / command / URL with the values filled in."""
     key = {"ai": "prompt", "shell": "command", "http": "url", "if": "value", "notify": "text", "approval": "text",
-           "conversation": "prompt", "workflow": "workflow", "wait": "until"}.get(node["type"])
+           "conversation": "prompt", "workflow": "workflow", "wait": "until", "forge": "action", "file": "path",
+           "loop": "items"}.get(node["type"])
     if key is None:
         return ""
     try:

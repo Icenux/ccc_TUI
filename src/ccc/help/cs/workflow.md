@@ -88,6 +88,10 @@ Workflow je soubor JSON:
 | `conversation` | vloží `prompt` do [fronty úkolů](tasks.md) konverzace `conversation` (název nebo id) a počká na odpověď | `status`, `text`, `conversation` |
 | `workflow` | spustí jiné workflow `workflow` se vstupy `inputs` (`{"nazev": "hodnota"}`) a počká na něj; nejvýš 5 do hloubky | `run`, `status`, `outputs` |
 | `wait` | počká `seconds` sekund, nebo `until` do času (`HH:MM`) | `waited` |
+| `forge` | akce na GitHubu nebo serveru Forgejo / Gitea (`platform`, `server`, `repo`): `comment` (`number`, `body`), `create_issue` (`title`, `body`, `labels`), `close_issue` (`number`), `add_labels` (`number`, `labels`: `a, b`), `create_pr` (`title`, `body`, `head`, `base`); `token_secret` je název tajemství s tokenem | `status`, `json`, `url` |
+| `file` | `read`, `write`, `append` (`content`) nebo `list` složky (`action`, `path`) | `content`, `size` / `path`, `bytes` / `files` |
+| `loop` | spustí `node` (uzel bez id a after) pro každou položku `items` (`{{issues.json}}`: seznam), `concurrency` najednou; uvnitř `{{item}}` a `{{index}}` | `results`, `count` |
+| `set` | sestaví objekt z `values` (`{"title": "{{issue.json.title}}"}`); hodnota, která je jen `{{x}}`, ponechá seznamy a objekty, jak jsou | názvy z `values` |
 
 Za uzlem `if` dá `"after": ["kontrola.true"]` (nebo `kontrola.false`)
 uzel na jednu větev: nezvolená větev se **přeskočí**, a s ní všechno, co

@@ -47,6 +47,24 @@ FIELDS: dict[str, list[tuple[str, str, str]]] = {
                  ("inputs", "lines", N_("Its inputs (name=value, one per line)"))],
     "wait": [("seconds", "int", N_("Seconds (0: use the time below)")),
              ("until", "line", N_("Or until (HH:MM)"))],
+    "forge": [("platform", "choice:platform", N_("Where")),
+              ("server", "line", N_("Forgejo server (https://…)")),
+              ("repo", "line", N_("Repository (owner/name)")),
+              ("action", "choice:forge", N_("What to do")),
+              ("number", "line", N_("Issue / PR number")),
+              ("title", "line", N_("Title")),
+              ("body", "area", N_("Text")),
+              ("labels", "line", N_("Labels (comma-separated)")),
+              ("head", "line", N_("PR: from branch")),
+              ("base", "line", N_("PR: into branch")),
+              ("token_secret", "line", N_("Token: the name of a secret"))],
+    "file": [("action", "choice:file", N_("What to do")),
+             ("path", "line", N_("Path")),
+             ("content", "area", N_("Content (write / append)"))],
+    "loop": [("items", "line", N_("Items (e.g. {{issues.json}}: a list)")),
+             ("node", "json", N_("The node run for each item, as JSON — {{item}} and {{index}} in it")),
+             ("concurrency", "int", N_("Items at once"))],
+    "set": [("values", "lines", N_("Values (name={{node.field}} or text, one per line)"))],
 }
 COMMON: list[tuple[str, str, str]] = [
     ("timeout", "int", N_("Timeout (seconds)")),
@@ -57,7 +75,11 @@ COMMON: list[tuple[str, str, str]] = [
 NEW_NODE = {"ai": {"prompt": ""}, "shell": {"command": "echo hello"}, "http": {"url": "https://"},
             "if": {"value": "", "op": "true"}, "merge": {}, "notify": {"text": ""}, "approval": {"text": ""},
             "conversation": {"conversation": "", "prompt": ""}, "workflow": {"workflow": "", "inputs": {}},
-            "wait": {"seconds": 60, "until": ""}}
+            "wait": {"seconds": 60, "until": ""},
+            "forge": {"platform": "github", "repo": "", "action": "comment", "number": "", "body": ""},
+            "file": {"action": "read", "path": ""},
+            "loop": {"items": "", "node": {"type": "shell", "command": "echo {{item | quote}}"}, "concurrency": 1},
+            "set": {"values": {"value": ""}}}
 
 
 def _pairs_text(mapping: dict[str, str], sep: str) -> str:
@@ -240,14 +262,18 @@ class WorkflowEditModal(CccModal):
             options = [(_("Claude Code (default account)"), "")] + [(p.name, p.name) for p in profiles.list_profiles()]
             current = value if value in [o[1] for o in options] else ""
             widgets.append(Select(options, value=current, allow_blank=False, id=fid))
+        elif kind == "json":
+            widgets.append(TextArea(json.dumps(value or {}, ensure_ascii=False, indent=1), id=fid))
         elif kind.startswith("choice:"):
-            choices = pipelines.HTTP_METHODS if kind == "choice:method" else pipelines.OPS
-            default = choices[0] if kind == "choice:method" else "true"
+            choices = {"choice:method": pipelines.HTTP_METHODS, "choice:op": pipelines.OPS,
+                       "choice:platform": ("github", "forgejo"), "choice:forge": pipelines.FORGE_ACTIONS,
+                       "choice:file": pipelines.FILE_ACTIONS}[kind]
+            default = "true" if kind == "choice:op" else choices[0]
             widgets.append(Select([(c, c) for c in choices], value=value if value in choices else default,
                                   allow_blank=False, id=fid))
         elif kind == "int":
             default = pipelines.DEFAULT_TIMEOUTS.get(node.get("type"), 60) if key == "timeout" else (
-                10 if key == "retry_delay" else 60 if key == "seconds" else 0)
+                10 if key == "retry_delay" else 60 if key == "seconds" else 1 if key == "concurrency" else 0)
             widgets.append(Input(str(value if value is not None else default), id=fid, type="integer"))
         else:
             widgets.append(Input(value or "", id=fid))
@@ -296,6 +322,11 @@ class WorkflowEditModal(CccModal):
                 node[key] = widget.text
             elif kind == "lines":
                 node[key] = _pairs(widget.text, "=", _(label))
+            elif kind == "json":
+                try:
+                    node[key] = json.loads(widget.text or "{}")
+                except ValueError as exc:
+                    raise ValueError(_("{what}: not JSON ({error}).").format(what=_(label), error=exc)) from None
             elif kind == "headers":
                 node[key] = _pairs(widget.text, ":", _(label))
             elif kind == "body":

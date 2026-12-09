@@ -30,7 +30,7 @@ case "$(ls "$app/wheels")" in
     *) echo "expected one pure-Python ccc wheel, got: $(ls "$app/wheels")" >&2; exit 1 ;;
 esac
 
-cp bin/ccc-tui-supervise.sh "$app/ccc-tui-supervise.sh"
+cp src/ccc/ccc-tui-supervise.sh "$app/ccc-tui-supervise.sh"
 cp src/ccc/tmux.conf "$app/tmux.conf"  # ccc's own tmux configuration, read by the script
 
 # Quick check that the wheel has the right version.

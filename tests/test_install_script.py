@@ -2,6 +2,8 @@
 install are written again from this checkout's templates and systemd reads them before anything restarts."""
 import shutil
 import subprocess
+import sys
+import sysconfig
 from pathlib import Path
 
 import pytest
@@ -19,14 +21,17 @@ def _tool(folder: Path, name: str, body: str) -> None:
 
 @pytest.fixture
 def checkout(tmp_path):
-    """A copy of what install.sh needs from the checkout, with a virtualenv that installs nothing."""
+    """A copy of install.sh in a checkout whose virtualenv installs nothing: its python is this one (by a link, so the
+    units point into the copy) running ccc from this repository, its `ccc` runs `ccc setup` with it."""
     ccc = tmp_path / "ccc"
-    for folder in ("bin", "deploy", "assets/icons"):
-        shutil.copytree(ROOT / folder, ccc / folder)
+    shutil.copytree(ROOT / "bin", ccc / "bin")
     venv = ccc / ".venv" / "bin"
     venv.mkdir(parents=True)
-    _tool(venv, "python", "exit 0\n")
+    (venv / "python").symlink_to(sys.executable)
     _tool(venv, "pip", "exit 0\n")
+    path = f"{ROOT / 'src'}:{sysconfig.get_paths()['purelib']}"
+    _tool(venv, "ccc", f'PYTHONPATH="{path}" exec "$(dirname "$0")/python" -m ccc.cli "$@"\n')
+    _tool(venv, "ccc-daemon", "exit 0\n")
     return ccc
 
 
@@ -54,8 +59,8 @@ def test_an_update_writes_the_units_again_and_reloads_systemd_before_the_restart
     (folder / "ccc.service").write_text("[Service]\nExecStart=/old/ccc-daemon\n")  # as an older ccc wrote it
     calls, units = _update(checkout, tmp_path, ["ccc.service", "ccc-tui.service"])
     unit = (units / "ccc.service").read_text()
-    assert "KillMode=process" in unit and f"ExecStart={checkout}/.venv/bin/ccc-daemon" in unit
-    assert "@CCC_DIR@" not in unit
+    assert "KillMode=process" in unit and f'ExecStart="{checkout}/.venv/bin/ccc-daemon"' in unit
+    assert "@" not in unit
     reload, restart = calls.index("--user daemon-reload"), calls.index("--user restart ccc.service ccc-tui.service")
     assert reload < restart  # the new unit is in force when the daemon is stopped
     assert not any("--now" in call for call in calls)  # nothing is started by the script itself

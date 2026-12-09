@@ -12,6 +12,8 @@ ccc-tui`); změněné v Nastavení platí hned.
 | `ccc` | otevře ccc |
 | `ccc add <složka> "<prompt>"` | zařadí prompt do konverzace té složky (běží na pozadí) |
 | `ccc backup` | hned zazálohuje databázi |
+| `ccc setup [--no-tui] [--api] [--no-start] [--no-systemd]` | zaregistruje ccc pro tebe: služby `systemd --user` (daemon, stále běžící okno, s `--api` i [API](android-api.md)) a položku v menu; nejdřív zkontroluje tmux, Claude Code a systemd |
+| `ccc setup --remove` | služby a položku v menu zase odebere (konverzace a nastavení zůstanou) |
 | `ccc statusline [--then PŘÍKAZ]` | [stavový řádek](#stavovy-radek) Claude Code: řekne ccc, jak je zaplněný kontext konverzace |
 | `ccc archive-analytics` | hned zapíše skončené měsíce do [měsíčního archivu analytiky](analytics.md) |
 | `ccc config analytics-folder [CESTA\|off]` | ukáže / nastaví / vypne složku měsíčního archivu |

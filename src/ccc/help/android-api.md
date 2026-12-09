@@ -15,7 +15,7 @@ token.
 
 ## Turning it on
 
-1. Install its service: `bin/install.sh --api` (with the other options
+1. Install its service: `ccc setup --api` (or `bin/install.sh --api` in a checkout; with the other options
    you use). The API then runs as `ccc-api.service` and listens on
    `127.0.0.1:8737` — on this computer only. While the unit is enabled the
    daemon keeps it running: should it be down (not started after a boot,

@@ -2,7 +2,8 @@
 Type=Application
 Name=ccc
 Comment=Prompt queue and auto-continue TUI for Claude Code
-Exec=@CCC_DIR@/.venv/bin/ccc
+Exec=@CCC@
 Icon=ccc
 Terminal=true
 Categories=Development;ConsoleOnly;
+X-ccc-setup=true

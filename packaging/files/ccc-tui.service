@@ -1,4 +1,4 @@
-# Installed by the ccc package (/usr/lib/systemd/user); the template is deploy/systemd/ccc-tui.service.
+# Installed by the ccc package (/usr/lib/systemd/user); the template for other installs is src/ccc/service/ccc-tui.service.
 [Unit]
 Description=ccc TUI, always alive in a persistent tmux session
 After=ccc.service

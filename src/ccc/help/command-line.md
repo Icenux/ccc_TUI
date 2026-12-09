@@ -12,6 +12,8 @@ ccc-tui`); changed in Settings they work right away.
 | `ccc` | open ccc |
 | `ccc add <folder> "<prompt>"` | queue a prompt for that folder's conversation (it runs headless) |
 | `ccc backup` | back up the database now |
+| `ccc setup [--no-tui] [--api] [--no-start] [--no-systemd]` | register ccc for you: the `systemd --user` services (daemon, always-on window, with `--api` the [API](android-api.md)) and a menu entry; it checks for tmux, Claude Code and systemd first |
+| `ccc setup --remove` | take the services and the menu entry away again (your conversations and settings stay) |
 | `ccc statusline [--then COMMAND]` | Claude Code's [status line](#status-line): tells ccc how full a conversation's context is |
 | `ccc archive-analytics` | write finished months into the [monthly analytics archive](analytics.md) now |
 | `ccc config analytics-folder [PATH\|off]` | show / set / turn off the monthly archive folder |

@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/icons/ccc-256.png" alt="ccc logo" width="128"></p>
+<p align="center"><img src="src/ccc/icons/ccc-256.png" alt="ccc logo" width="128"></p>
 
 # ccc
 
@@ -188,12 +188,17 @@ bin/install.sh
 ```
 
 `bin/install.sh` creates a virtualenv in the checkout, installs ccc into
-it, writes two `systemd --user` units for this location — `ccc.service`
-(the daemon that runs your tasks) and `ccc-tui.service` (the TUI, kept
-alive in its own tmux session) — and enables and starts them. Options:
+it and runs `ccc setup`: it writes two `systemd --user` units for this
+location — `ccc.service` (the daemon that runs your tasks) and
+`ccc-tui.service` (the TUI, kept alive in its own tmux session) — and
+enables and starts them, and adds a "ccc" entry with the logo to your
+application menu. It first checks for what ccc needs (tmux, Claude Code,
+systemd --user) and says how to install what's missing. Options:
 `--no-tui` (daemon only), `--api` (also the [API for the Android
 app](src/ccc/help/android-api.md)), `--no-start`, `--no-systemd` (just the
-virtualenv). It also adds a "ccc" entry with the logo to your application menu.
+virtualenv and the menu entry). `ccc setup` does the same for a ccc installed
+any other way (in a virtualenv of your own); started without the services,
+`ccc` offers it once.
 
 So the services keep running after you log out or close SSH, enable
 lingering once:
@@ -275,10 +280,7 @@ The system package: `systemctl --user disable --now ccc ccc-tui`, then `sudo apt
 A checkout:
 
 ```bash
-systemctl --user disable --now ccc ccc-tui
-rm ~/.config/systemd/user/ccc.service ~/.config/systemd/user/ccc-tui.service
-systemctl --user daemon-reload
-rm -f ~/.local/share/applications/ccc.desktop ~/.local/share/icons/hicolor/*/apps/ccc.*
+~/ccc/.venv/bin/ccc setup --remove   # the services and the menu entry
 rm -rf ~/ccc                    # the checkout
 rm -rf ~/.local/share/ccc       # history, settings, backups (optional)
 ```

@@ -13,7 +13,7 @@ požadavek potřebuje token.
 
 ## Zapnutí
 
-1. Nainstaluj jeho službu: `bin/install.sh --api` (s ostatními volbami,
+1. Nainstaluj jeho službu: `ccc setup --api` (v checkoutu `bin/install.sh --api`; s ostatními volbami,
    které používáš). API pak běží jako `ccc-api.service` a poslouchá na
    `127.0.0.1:8737` — jen na tomto počítači. Dokud je služba zapnutá
    (enabled), daemon ji udržuje běžící: když spadne (nenastartovala po

@@ -225,6 +225,14 @@ The package carries ccc and all its Python libraries, so installing it needs not
 its virtualenv for the system's `python3` (3.12 or newer), and builds it again after a Python upgrade. Later versions
 arrive with `sudo dnf upgrade` / `sudo zypper update`. To remove it: `sudo dnf remove ccc`.
 
+### Arch Linux
+
+From the Icenux pacman repository (add it to `/etc/pacman.conf` as the
+[Icenux README](https://github.com/Icenux/icenux) says) with `sudo pacman -S ccc`, or from the AUR without
+it: `ccc-tui` (e.g. `yay -S ccc-tui`). Both build their virtualenv on the machine, against the system's
+`python-textual` and `python-pyte`, and again after a Python upgrade (a pacman hook).
+Then, as your user, once: `systemctl --user enable --now ccc ccc-tui`.
+
 ### From a git checkout (for development)
 
 ```bash

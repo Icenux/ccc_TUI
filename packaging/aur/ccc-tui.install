@@ -1,0 +1,6 @@
+# The virtualenv in /usr/lib/ccc/venv is built on the machine (the pacman hook runs arch-setup.sh), so pacman doesn't
+# know it: removed with the package.
+post_remove() {
+  rm -rf /usr/lib/ccc/venv
+  rmdir /usr/lib/ccc 2>/dev/null || true
+}

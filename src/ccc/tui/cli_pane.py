@@ -28,8 +28,8 @@ BAR_OPTION = "@ccc-bar"
 # ccc's key list as a 1-row pane under everything (footer_strip).
 STRIP_OPTION = "@ccc-strip"
 TITLE_OPTION = "@ccc-title"
-# Window option: the conversations that need you (ccc.attention), shown in
-# the Claude Code pane's title bar.
+# Window option an older ccc set: what needed you, in the Claude Code pane's
+# title bar (#427: no longer shown). Cleared at start.
 WAITING_OPTION = "@ccc-waiting"
 # Rows of the bar under Claude Code: the preset prompts.
 BAR_ROWS = 1
@@ -56,8 +56,7 @@ BORDER_OPTIONS: tuple[tuple[str, str], ...] = (
      f"#{{?#{{&&:#{{pane_active}},{CLI_OPEN_FORMAT}}},"
      f"#[fg=black#,bg={theme.TMUX_ACCENT}#,bold]"
      f" {_("⌨ typing here")} #[default],}}"
-     f"#{{?#{{{TITLE_OPTION}}}, #{{{TITLE_OPTION}}} ,}}"
-     f"#{{?#{{&&:#{{{PANE_OPTION}}},#{{{WAITING_OPTION}}}}},#[fg=black#,bg=yellow#,bold] #{{{WAITING_OPTION}}} #[default] ,}}"),
+     f"#{{?#{{{TITLE_OPTION}}}, #{{{TITLE_OPTION}}} ,}}"),
     ("pane-active-border-style", f"fg={BORDER_COLOR},bold"),
     ("pane-border-style", f"fg={BORDER_COLOR}"),
 )
@@ -452,25 +451,10 @@ def open(queue_id: int, title: str = "", db_path: str | None = None) -> str | No
     return pane
 
 
-def waiting_room() -> int | None:
-    """Columns left for the waiting conversations in the Claude Code pane's
-    title bar; None when there's no pane."""
-    current = find()
-    if current is None:
-        return None
-    result = _tmux("display-message", "-p", "-t", current[0], f"#{{pane_width}} #{{{TITLE_OPTION}}}")
-    width, _sep, title = result.stdout.rstrip("\n").partition(" ")
-    try:
-        # The "typing here" marker, the title and the spaces around.
-        return max(0, int(width) - len(title) - len(_("⌨ typing here")) - 8)
-    except ValueError:
-        return None
-
-
-def publish_waiting(text: str) -> None:
-    """Show `text` in the Claude Code pane's title bar ("" hides it). Names
-    are the user's: '#' is doubled so tmux never reads them as a style."""
-    _tmux("set-option", "-w", "-t", _own_pane(), WAITING_OPTION, text.replace("#", "##"))
+def clear_waiting() -> None:
+    """Drop the list of what needs you an older ccc left in the window
+    (WAITING_OPTION)."""
+    _tmux("set-option", "-wu", "-t", _own_pane(), WAITING_OPTION)
 
 
 def focus() -> None:

@@ -93,14 +93,10 @@ Under Claude a bar shows your [preset prompts](settings.md) — click one
 to use it. `Alt+0` is also in ccc's bar at the bottom. Claude's pane stays
 while its conversation is open; `Ctrl+X` ends Claude Code.
 
-**What needs you** shows in Claude's title bar, so you see it while you
-type there — or when Claude takes the whole window on a phone, where the
-list isn't visible: `? shop-api waits for approval · ✖ infra error ·
-◆ docs-site done`. The same states as the list's markers — a tool
-approval waiting, an error, paused at a usage limit, a finished run you
-haven't seen — most urgent first, without the conversation you're in;
-what doesn't fit ends as `+N more`. It's gone when nothing waits.
-`Alt+N` opens the first one.
+**What needs you** — a tool approval waiting, an error, paused at a usage
+limit, a finished run you haven't seen — is marked in the list; ccc writes
+nothing of it into Claude's pane. `Alt+N` (also from Claude Code) opens
+the most urgent one.
 
 Good to know:
 

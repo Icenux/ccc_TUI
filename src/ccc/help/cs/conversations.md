@@ -93,14 +93,10 @@ Pod Claudem je lišta s tvými [přednastavenými prompty](settings.md) —
 kliknutím prompt použiješ. `Alt+0` je i v liště ccc dole. Panel s Claudem
 zůstává, dokud je jeho konverzace otevřená; `Ctrl+X` Claude Code ukončí.
 
-**Co tě potřebuje**, je vidět v titulku panelu s Claudem, takže to vidíš,
-i když píšeš tam — nebo když na telefonu zabere Claude celé okno a seznam
-není vidět: `? shop-api čeká na schválení · ✖ infra chyba · ◆ docs-site
-hotovo`. Stejné stavy jako značky v seznamu — čekající schválení
-nástroje, chyba, pauza na limitu, dokončený běh, který jsi ještě neviděl —
-nejnaléhavější první, bez konverzace, ve které právě jsi; co se nevejde,
-skončí jako `+N další`. Když nic nečeká, zmizí. `Alt+N` otevře první
-z nich.
+**Co tě potřebuje** — čekající schválení nástroje, chyba, pauza na limitu,
+dokončený běh, který jsi ještě neviděl — je označené v seznamu; do panelu
+s Claudem ccc nic z toho nepíše. `Alt+N` (i z Claude Code) otevře to
+nejnaléhavější.
 
 Dobré vědět:
 

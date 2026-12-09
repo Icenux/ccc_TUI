@@ -64,7 +64,6 @@ class ClaudePane(Vertical):
         self.conversation = name
         self.storage = storage
         self.keys = keymap.current(storage)
-        self._waiting = ""
         self._bridge: threading.Event | None = None
 
     def compose(self):
@@ -98,16 +97,6 @@ class ClaudePane(Vertical):
     def has_keyboard(self) -> bool:
         return self.terminal.has_focus
 
-    def set_waiting(self, text: str) -> None:
-        """The conversations that need you (ccc.attention), shown in the frame's top line."""
-        if text != self._waiting:
-            self._waiting = text
-            self._set_title()
-
-    def waiting_room(self) -> int:
-        """Columns the waiting conversations can use in the title."""
-        return max(0, self.size.width - len(self._title_text()) - len(_("⌨ typing here")) - 10)
-
     def _title_text(self) -> str:
         return f"Claude Code · {self.conversation}" if self.conversation else "Claude Code"
 
@@ -117,7 +106,6 @@ class ClaudePane(Vertical):
             title.append(f" {_('⌨ typing here')} ", style="bold black on #5faf5f")
         title.append(f" {self._title_text()} ")
         self.border_title = title
-        self.border_subtitle = Text(f" {self._waiting} ") if self._waiting else ""
 
     def on_descendant_focus(self, event: events.DescendantFocus) -> None:
         self._set_title()

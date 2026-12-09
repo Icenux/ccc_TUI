@@ -46,17 +46,6 @@ def test_waiting_lists_what_needs_you_most_urgent_first(storage):
     assert "docs" not in [w.name for w in attention.waiting(storage)]
 
 
-def test_summary_fits_the_width():
-    items = [attention.Waiting(1, "shop-api", attention.APPROVAL), attention.Waiting(2, "infra", attention.ERROR),
-             attention.Waiting(3, "docs-site", attention.DONE)]
-    full = attention.summary(items, 200)
-    assert full == "? shop-api waits for approval · ✖ infra error · ◆ docs-site done"
-    cut = attention.summary(items, 56)
-    assert cut == "? shop-api waits for approval · ✖ infra error · +1 more"
-    assert len(attention.summary(items, 20)) <= 20 and attention.summary(items, 20).endswith("+2 more")
-    assert attention.summary([], 80) == ""
-
-
 @pytest.mark.asyncio
 async def test_alt_n_opens_the_most_urgent_conversation(tmp_path, monkeypatch):
     from ccc.tui import cli_pane
@@ -82,22 +71,18 @@ async def test_alt_n_opens_the_most_urgent_conversation(tmp_path, monkeypatch):
         assert app.screen._current_queue_id == broken.id
 
 
-def test_publish_waiting_only_when_it_changes(tmp_path, monkeypatch):
+def test_no_waiting_list_in_the_claude_code_title():
+    """#427: what needs you isn't shown in the Claude Code pane (tmux or embedded); an old list is cleared."""
     from ccc.tui import cli_pane
-    from ccc.tui.app import CCContinueApp
 
-    published = []
-    monkeypatch.setattr(cli_pane, "waiting_room", lambda: 200)
-    monkeypatch.setattr(cli_pane, "find", lambda: ("%1", 999))
-    monkeypatch.setattr(cli_pane, "available", lambda: True)
-    monkeypatch.setattr(cli_pane, "publish_waiting", published.append)
-    app = CCContinueApp(str(tmp_path / "h.db"))
-    broken = app.storage.create_queue("infra", "/p/infra", "s2")
-    app.storage.update_queue_status(broken.id, QueueStatus.BLOCKED_ERROR)
-    monkeypatch.setattr(app, "run_worker", lambda work, **kwargs: work())
-    app.publish_waiting()
-    app.publish_waiting()
-    assert published == ["✖ infra error"]
-    app.storage.update_queue_status(broken.id, QueueStatus.IDLE)
-    app.publish_waiting()
-    assert published == ["✖ infra error", ""]
+    border = dict(cli_pane.BORDER_OPTIONS)["pane-border-format"]
+    assert cli_pane.WAITING_OPTION not in border and "bg=yellow" not in border
+    calls = []
+    cli_pane_tmux, cli_pane_own = cli_pane._tmux, cli_pane._own_pane
+    try:
+        cli_pane._tmux = lambda *args: calls.append(args)
+        cli_pane._own_pane = lambda: "%0"
+        cli_pane.clear_waiting()
+    finally:
+        cli_pane._tmux, cli_pane._own_pane = cli_pane_tmux, cli_pane_own
+    assert calls == [("set-option", "-wu", "-t", "%0", cli_pane.WAITING_OPTION)]

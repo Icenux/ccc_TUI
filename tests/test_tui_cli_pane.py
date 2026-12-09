@@ -304,20 +304,6 @@ def test_alt_n_goes_to_ccc_from_claude_code():
     assert binding[-2:] == ("send-keys M-n", "send-keys -t %0 M-n")
 
 
-def test_waiting_conversations_are_in_the_claude_code_title_only():
-    border = dict(cli_pane.BORDER_OPTIONS)["pane-border-format"]
-    assert f"#{{&&:#{{{cli_pane.PANE_OPTION}}},#{{{cli_pane.WAITING_OPTION}}}}}" in border
-    assert f"#{{{cli_pane.WAITING_OPTION}}}" in border
-
-
-def test_publish_waiting_escapes_hashes(monkeypatch):
-    calls = []
-    monkeypatch.setattr(cli_pane, "_tmux", lambda *args: calls.append(args))
-    monkeypatch.setattr(cli_pane, "_own_pane", lambda: "%0")
-    cli_pane.publish_waiting("? #1 #[fg=red] waits")
-    assert calls == [("set-option", "-w", "-t", "%0", cli_pane.WAITING_OPTION, "? ##1 ##[fg=red] waits")]
-
-
 def test_whole_frame_is_one_colour():
     options = dict(cli_pane.BORDER_OPTIONS)
     # Active and inactive borders: the same green line in ccc and in Claude Code (#250).

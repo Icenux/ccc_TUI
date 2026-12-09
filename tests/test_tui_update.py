@@ -147,6 +147,15 @@ async def test_a_click_in_the_board_view_is_handled_once(tmp_path, monkeypatch):
         app.screen.action_goto("board")
         await pilot.pause()
         assert isinstance(app.screen, BoardScreen)
+        # The menu's lists are filled after the view is mounted, which moves the hint down: clicked where it
+        # was a moment ago, the click lands in a list (it takes the click) — on a slow CI runner it did.
+        hint = app.screen.query_one("#board-layout-hint")
+        region = None
+        for _ in range(50):
+            if region == hint.region:
+                break
+            region = hint.region
+            await pilot.pause(0.05)
         handled.clear()
         await pilot.click("#board-layout-hint")
         await pilot.pause()

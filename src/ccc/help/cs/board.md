@@ -48,6 +48,40 @@ a na spodku obrazovky hledá dialog, který na tebe čeká. Nic se kvůli tomu
 nenastavuje ani neinstaluje. Když Claude Code skončí, je z dlaždice zase
 obyčejný shell (`$ CLI`).
 
+## Shellová dlaždice po restartu
+
+Shellová dlaždice přežije restart ccc, ne restart počítače (nebo tmuxu
+ccc): pak se board otevře s čerstvým shellem ve složce dlaždice. Daemon
+ccc si proto každých 10 sekund poznamená, co v každé shellové dlaždici
+běží — i na boardech na pozadí a se zavřeným oknem ccc: Claude Code (jeho
+session a účet) nebo příkaz v popředí (`npm run dev`, hlídání testů…).
+Program, který skončil sám, nic nezanechá.
+
+Po restartu to dlaždice nabídne: **↻** a název v titulku a v **NA BOARDU**.
+Samo se nespustí nic:
+
+| Klávesa | |
+|---|---|
+| `Alt+R` | spustit znovu: shell přejde do jeho složky a spustí ho; Claude Code jako `claude --resume <session>` pod účtem, pod kterým běžel |
+| `Alt+D` | zahodit nabídku |
+
+Nabídku zahodí i spuštění čehokoli jiného v dlaždici. Klávesy fungují jen
+v dlaždici, která něco nabízí; jinde jsou to obyčejné klávesy. V menu ccc
+působí na dlaždici vybranou v **NA BOARDU**.
+
+Nikdy se nenabízí: `sudo`, `ssh`, editory, prohlížeče a podobně (seznam je
+v Nastavení → Obecné → *Board: shellové dlaždice po restartu*, nebo
+`ccc config tile-resume-skip`), velmi dlouhé příkazy a příkazy, které
+vypadají, že obsahují heslo nebo token.
+
+**Obrazovka** (ve výchozím stavu vypnuto — výstup může obsahovat tajemství):
+se zapnutým *Uchovat obrazovku* (Nastavení, nebo `ccc config tile-history
+1000`) daemon každých 30 sekund uloží poslední řádky každé shellové
+dlaždice do souboru, který smíš číst jen ty (`~/.local/state/ccc/tiles/`),
+hesla a tokeny zamaskované. Znovu spuštěný shell je vypíše nad prompt pod
+řádek s časem, odkud jsou. Vypnutí soubory smaže; soubor odebrané dlaždice
+zmizí s ní.
+
 Do boardu jdou jen konverzace, které běží jako interaktivní Claude Code
 (konverzace na pozadí nemají co ukázat). V Android aplikaci se nic nemění:
 konverzace na boardu tam fungují jako každá jiná.
@@ -89,6 +123,7 @@ Fungují i v dlaždicích (ccc je váže ve svém tmuxu):
 | `Alt+N` | další konverzace, která na tebe čeká |
 | `Alt+B` | režim rozložení |
 | `Ctrl+PgUp` / `Ctrl+PgDn` | předchozí / další otevřený board |
+| `Alt+R` / `Alt+D` | ve shellové dlaždici, která nabízí, co běželo před restartem (↻): spustit znovu / zahodit |
 
 V menu ccc: `e` upravit, `+` nový board, `Del` sundat dlaždici, `x`
 zavřít záložku, `1`–`5` rozložení, `B` / `Esc` zpět do Konverzací.

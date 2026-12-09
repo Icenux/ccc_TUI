@@ -22,7 +22,7 @@ from ccc.notify import (
     send_telegram,
 )
 from ccc.analytics_archive import FOLDER_KEY as ARCHIVE_FOLDER_KEY, archive
-from ccc import dashboard_columns, external_editor, groups, i18n, keymap, updates
+from ccc import dashboard_columns, external_editor, groups, i18n, keymap, tile_resume, updates
 from ccc.reviews import MODEL_CHOICES as REVIEW_MODELS, MODEL_KEY as REVIEW_MODEL_KEY
 from ccc.i18n import N_, _
 from ccc.export_paths import (
@@ -205,6 +205,31 @@ class SettingsModal(CccModal):
                      "comes back into the box, not sent. Only editors installed here are offered.")
                    if editors else _("No editor installed here — install one (e.g. nano) to use Ctrl+E."),
                    classes="settings-hint"),
+        )
+        history = tile_resume.history_lines(s)
+        history_choices = [(_("Off"), "off"), *[(_("{n} lines").format(n=n), str(n)) for n in tile_resume.HISTORY_CHOICES]]
+        tiles_box = _section(
+            _("Board: shell tiles after a restart"),
+            Static(_("After the computer (or ccc's tmux) restarts, a shell tile offers what ran in it — Claude Code "
+                     "or the last command (↻ in its title): {resume} runs it again, {dismiss} dismisses it. "
+                     "Nothing starts by itself.").format(
+                         resume=keymap.pretty(keymap.current(s)["board.resume"]),
+                         dismiss=keymap.pretty(keymap.current(s)["board.dismiss_resume"])),
+                   classes="settings-hint"),
+            _row(_("Never offer"), Input(s.get_setting(tile_resume.SKIP_KEY) or "",
+                                       placeholder=_("empty = {programs}").format(
+                                           programs=", ".join(tile_resume.DEFAULT_SKIP[:6]) + ", …"),
+                                       id="settings-tile-skip")),
+            Static(_("Programs never offered again, separated by commas (empty: sudo, ssh, editors, pagers…). "
+                     "Commands that look like they hold a password or token are never kept."),
+                   classes="settings-hint"),
+            _row(_("Keep the screen"), Select(
+                history_choices, value=_stored(str(history) if history else "off", history_choices, "off"),
+                allow_blank=False, id="settings-tile-history",
+            )),
+            Static(_("The last lines of each shell tile, shown again above its prompt after a restart. Kept in a "
+                     "file only you can read, with passwords and tokens masked — still, output can hold secrets: "
+                     "off by default."), classes="settings-hint"),
         )
         local = _section(
             _("In ccc, on the desktop and over SSH"),
@@ -409,7 +434,7 @@ class SettingsModal(CccModal):
             # One tab per kind of setting, so each is found in one place; Save applies every tab.
             with TabbedContent(id="settings-tabs"):
                 for key, title, sections in (
-                    ("general", N_("General"), (appearance, editor_box, dashboard, shortcuts)),
+                    ("general", N_("General"), (appearance, editor_box, dashboard, tiles_box, shortcuts)),
                     ("accounts", N_("Accounts"), (accounts_box,)),
                     ("queues", N_("Queues"), (queues,)),
                     ("notifications", N_("Notifications"), (local, telegram, discord)),
@@ -450,7 +475,8 @@ class SettingsModal(CccModal):
         values = [self.query_one(f"#{widget_id}").value for widget_id in (
             "settings-language", "settings-editor", "settings-groups", "settings-telegram-token",
             "settings-telegram-chat", "settings-discord-webhook", "settings-continue-text", "settings-reserve",
-            "settings-review-model", "settings-export-folder", "settings-export-send", "settings-archive-folder")]
+            "settings-review-model", "settings-export-folder", "settings-export-send", "settings-archive-folder",
+            "settings-tile-skip", "settings-tile-history")]
         values.append(tuple(self.query_one("#settings-dashboard-columns", SelectionList).selected))
         return tuple(values)
 
@@ -845,6 +871,12 @@ class SettingsModal(CccModal):
         send = self.query_one("#settings-export-send", Select).value
         s.set_setting(EXPORT_SEND_KEY, "" if send == "folder" else str(send))
         s.set_setting(ARCHIVE_FOLDER_KEY, self._archive_folder_value())
+        s.set_setting(tile_resume.SKIP_KEY, ", ".join(
+            part.strip() for part in self.query_one("#settings-tile-skip", Input).value.split(",") if part.strip()))
+        history = str(self.query_one("#settings-tile-history", Select).value)
+        s.set_setting(tile_resume.HISTORY_KEY, "" if history == "off" else history)
+        if history == "off":
+            tile_resume.forget_histories()
         language = str(self.query_one("#settings-language", Select).value)
         old_language = i18n.language()
         s.set_setting(i18n.LANGUAGE_KEY, "" if language == "auto" else language)

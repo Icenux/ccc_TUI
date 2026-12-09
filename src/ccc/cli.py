@@ -86,6 +86,37 @@ def config_command(db_path: str, setting: str, value: str | None) -> None:
             storage.set_setting(FOLDER_KEY, folder)
             print(_("analytics-folder set to {folder} — finished months are archived there.").format(folder=folder))
         return
+    if setting == "tile-history":
+        from ccc import tile_resume
+
+        if value is None:
+            lines = tile_resume.history_lines(storage)
+            print(_("{n} lines").format(n=lines) if lines else _("(off)"))
+        elif value.strip().lower() in ("off", "0", ""):
+            storage.set_setting(tile_resume.HISTORY_KEY, "")
+            tile_resume.forget_histories()
+            print(_("tile-history off: the shell tiles' saved screens are deleted."))
+        elif value.strip().isdigit() and 1 <= int(value.strip()) <= 50000:
+            storage.set_setting(tile_resume.HISTORY_KEY, str(int(value.strip())))
+            print(_("tile-history: the last {n} lines of each shell tile are kept for a restart.").format(
+                n=int(value.strip())))
+        else:
+            print(_("ccc: tile-history takes off or a number of lines (1-50000)"), file=sys.stderr)
+            sys.exit(1)
+        return
+    if setting == "tile-resume-skip":
+        from ccc import tile_resume
+
+        if value is None:
+            print(", ".join(tile_resume.skip_list(storage)))
+        elif value.strip().lower() in ("default", ""):
+            storage.set_setting(tile_resume.SKIP_KEY, "")
+            print(_("tile-resume-skip back to the default list."))
+        else:
+            programs = [part.strip() for part in value.split(",") if part.strip()]
+            storage.set_setting(tile_resume.SKIP_KEY, ", ".join(programs))
+            print(_("tile-resume-skip set: {programs}").format(programs=", ".join(programs)))
+        return
     if setting == "discord-test":
         notifier = Notifier(storage)
         if not notifier.discord_configured():
@@ -227,6 +258,15 @@ def main(argv: list[str] | None = None) -> None:
         "analytics-folder", help=_("Folder for the monthly analytics archive (no value: show it; off: stop archiving)")
     )
     archive_parser.add_argument("value", nargs="?")
+    tile_history_parser = config_sub.add_parser(
+        "tile-history", help=_("Lines of each board shell tile's screen kept for a restart (no value: show; off: stop)")
+    )
+    tile_history_parser.add_argument("value", nargs="?")
+    tile_skip_parser = config_sub.add_parser(
+        "tile-resume-skip",
+        help=_("Programs a shell tile never offers again after a restart, comma separated (no value: show; default)"),
+    )
+    tile_skip_parser.add_argument("value", nargs="?")
     discord_test_parser = config_sub.add_parser("discord-test", help=_("Send a test notification to Discord"))
     discord_test_parser.set_defaults(value=None)
     language_parser = config_sub.add_parser(

@@ -105,6 +105,8 @@ name the default keys.
 | `Alt+B` | Layout mode: 1–9 jump, arrows focus, Shift+arrows size, Ctrl+arrows swap, z zoom |
 | `Ctrl+PgDn` | Next open board (also from a tile) |
 | `Ctrl+PgUp` | Previous open board (also from a tile) |
+| `Alt+R` | A shell tile after a restart (↻): run again what ran in it (in the tile, or the selected one) |
+| `Alt+D` | A shell tile after a restart (↻): dismiss the offer |
 
 ## Archive
 

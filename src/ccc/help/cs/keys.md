@@ -105,6 +105,8 @@ uvádějí výchozí klávesy.
 | `Alt+B` | Režim rozložení: 1–9 skok, šipky fokus, Shift+šipky velikost, Ctrl+šipky prohodit, z zvětšit |
 | `Ctrl+PgDn` | Další otevřený board (i z dlaždice) |
 | `Ctrl+PgUp` | Předchozí otevřený board (i z dlaždice) |
+| `Alt+R` | Shellová dlaždice po restartu (↻): znovu spustit, co v ní běželo (v dlaždici, nebo ve vybrané) |
+| `Alt+D` | Shellová dlaždice po restartu (↻): zahodit nabídku |
 
 ## Archiv
 

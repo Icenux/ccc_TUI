@@ -38,6 +38,7 @@ BAR_OPTION = "@ccc-board-bar"
 TILE_OPTION = "@ccc-tile"  # the tile id
 TILE_QUEUE_OPTION = "@ccc-tile-queue"  # its conversation ("" for a shell)
 TILE_NUMBER_OPTION = "@ccc-tile-number"  # 1…9 on the board
+TILE_RESUME_OPTION = "@ccc-tile-resume"  # "1": a shell tile offers what ran before a restart (#412)
 # The same options as the Claude Code pane's (tui.cli_pane).
 TITLE_OPTION = "@ccc-title"
 STRIP_OPTION = "@ccc-strip"
@@ -486,15 +487,17 @@ def _same_shape(a: dict | None, b: dict | None, tolerance: float = 0.03) -> bool
     return all(_same_shape(x, y, tolerance) for x, y in zip(a["c"], b["c"]))
 
 
-def set_titles(storage, board_id: int, titles: dict[int, str]) -> None:
+def set_titles(storage, board_id: int, titles: dict[int, str], offers: set[int] | frozenset[int] = frozenset()) -> None:
     """The tiles' title rows (ccc refreshes them: state, name, folder) — tmux text with styles (the
-    marker's colour); the caller doubles the '#' of the user's text (tui.board.tile_title)."""
+    marker's colour); the caller doubles the '#' of the user's text (tui.board.tile_title). `offers`: the
+    shell tiles offering what ran before a restart (#412) — their resume / dismiss keys act there."""
     window = board_windows().get(board_id)
     if window is None:
         return
     for tile_id, pane in tile_panes(window).items():
         if tile_id in titles:
             _tmux("set-option", "-p", "-t", pane, TITLE_OPTION, titles[tile_id])
+        _tmux("set-option", "-p", "-t", pane, TILE_RESUME_OPTION, "1" if tile_id in offers else "")
 
 
 # --- showing a board ------------------------------------------------------------
@@ -674,7 +677,8 @@ def key_bindings(main: str, keys: dict[str, str] | None = None) -> list[tuple[st
     - ccc ↔ board (Alt+0): from ccc into the tile used last, from a tile to ccc,
     - presets (Alt+1 … Alt+9) into the active tile's Claude Code,
     - Settings (Ctrl+P), screenshot (Alt+S), next waiting (Alt+N) → ccc,
-    - layout mode (Alt+B), previous / next board (Ctrl+PgUp / Ctrl+PgDn)."""
+    - layout mode (Alt+B), previous / next board (Ctrl+PgUp / Ctrl+PgDn),
+    - in a shell tile offering what ran before a restart: resume (Alt+R) / dismiss (Alt+D) it (#412)."""
     keys = keys or keymap.defaults()
 
     def key(action_id: str) -> str:
@@ -697,6 +701,11 @@ def key_bindings(main: str, keys: dict[str, str] | None = None) -> list[tuple[st
         select = f"select-pane -t {main} ; " if action == "app.settings" else ""
         bindings.append(("bind-key", "-n", pressed, "if-shell", "-F", in_ccc, f"send-keys {pressed}",
                          f"{select}send-keys -t {main} {pressed}"))
+    # Only in a shell tile offering what ran before a restart (#412); anywhere else the key goes on.
+    for action, command in (("board.resume", "resume"), ("board.dismiss_resume", "dismiss")):
+        pressed = key(action)
+        bindings.append(("bind-key", "-n", pressed, "if-shell", "-F", f"#{{{TILE_RESUME_OPTION}}}",
+                         run(command, "--pane", "#{pane_id}", "--client", "#{client_tty}"), f"send-keys {pressed}"))
     bindings.append(("bind-key", "-n", key("board.layout_mode"), run("layout-mode", "on")))
     bindings.append(("bind-key", "-n", key("board.next"), run("switch", "1")))
     bindings.append(("bind-key", "-n", key("board.prev"), run("switch", "-1")))
@@ -800,6 +809,16 @@ def tell(client: str | None, message: str) -> None:
     if client:
         args += ["-c", client]
     _tmux(*args, message)
+
+
+def pane_tile(pane: str) -> int | None:
+    value = _out("show-options", "-pqv", "-t", pane, TILE_OPTION)
+    return int(value) if value.isdigit() else None
+
+
+def clear_offer(pane: str) -> None:
+    """The tile's resume / dismiss keys are plain keys again (until ccc sets its titles next)."""
+    _tmux("set-option", "-p", "-t", pane, TILE_RESUME_OPTION, "")
 
 
 def pane_queue(pane: str) -> int | None:

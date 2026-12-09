@@ -360,6 +360,8 @@ class BoardTile:
     position: int  # 1…9: its number on the board
     queue_id: int | None = None
     folder: str | None = None
+    # A shell tile: what ran in it, to offer again after a restart (#412, ccc.tile_resume); None: nothing.
+    resume: dict | None = None
 
     @property
     def is_shell(self) -> bool:

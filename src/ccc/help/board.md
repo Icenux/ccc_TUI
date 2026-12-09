@@ -51,6 +51,41 @@ under) and looks at the bottom of the screen for a dialog that waits for
 you. Nothing is set up or installed for it. When Claude Code ends, the tile
 is a plain shell again (`$ CLI`).
 
+## A shell tile after a restart
+
+A shell tile survives ccc restarting, not the computer (or ccc's tmux)
+restarting: then the board opens with a fresh shell in the tile's folder.
+So the ccc daemon notes every 10 seconds what runs in each shell tile —
+also on boards in the background and while ccc's window is closed:
+Claude Code (its session and account) or the command in the foreground
+(`npm run dev`, a test watcher…). A program that ended by itself leaves
+nothing behind.
+
+After a restart the tile offers it: **↻** and its name in the title, and in
+**ON THE BOARD**. Nothing starts by itself:
+
+| Key | |
+|---|---|
+| `Alt+R` | run it again: the shell goes to its folder and runs it; Claude Code as `claude --resume <session>` under the account it ran under |
+| `Alt+D` | dismiss the offer |
+
+Running anything else in the tile dismisses it too. The keys act only in a
+tile offering something; anywhere else they are plain keys. In ccc's menu
+they act on the tile selected in **ON THE BOARD**.
+
+Never offered: `sudo`, `ssh`, editors, pagers and the like (the list is in
+Settings → General → *Board: shell tiles after a restart*, or
+`ccc config tile-resume-skip`), very long commands and commands that look
+like they hold a password or token.
+
+**The screen** (off by default — output can hold secrets): with *Keep the
+screen* on (Settings, or `ccc config tile-history 1000`) the daemon keeps
+the last lines of each shell tile every 30 seconds, in a file only you can
+read (`~/.local/state/ccc/tiles/`), passwords and tokens masked. A shell
+started again prints them above its prompt, under a line saying when they
+are from. Turning it off deletes the files; a removed tile's file goes
+with it.
+
 Only conversations that run Claude Code as an interactive CLI can go on a
 board (headless ones have nothing to show). In the Android app nothing
 changes: conversations on a board work there like any other.
@@ -92,6 +127,7 @@ They work in the tiles too (ccc binds them in its tmux):
 | `Alt+N` | the next conversation that needs you |
 | `Alt+B` | layout mode |
 | `Ctrl+PgUp` / `Ctrl+PgDn` | previous / next open board |
+| `Alt+R` / `Alt+D` | in a shell tile offering what ran before a restart (↻): run it again / dismiss it |
 
 In ccc's menu: `e` edit, `+` new board, `Del` take the tile off, `x`
 close the tab, `1`–`5` layout, `B` / `Esc` back to Conversations.

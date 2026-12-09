@@ -37,6 +37,7 @@ TOPICS: list[tuple[str, str]] = [
     ("command-line", N_("Command line")),
     ("agent-cli", N_("Agents driving ccc")),
     ("troubleshooting", N_("Troubleshooting & how it works")),
+    ("mouse", N_("Mouse")),
     ("keys", N_("Keyboard shortcuts")),
 ]
 

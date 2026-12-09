@@ -164,6 +164,8 @@ class TerminalPane(Widget, can_focus=True):
     """Runs `command` in a pty and shows it. While focused every key goes
     to the command, except the `passthrough` ones (ccc's own, such as Alt+0)."""
 
+    TAKES_RIGHT_CLICK = True  # the command in it gets the right button (context_menu.wants_mouse)
+
     DEFAULT_CSS = """
     TerminalPane {
         width: 1fr;

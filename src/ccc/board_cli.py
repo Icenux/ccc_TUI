@@ -10,7 +10,11 @@ more than one tmux command, so they can't be plain tmux bindings.
   swap left|right|up|down   swap the active tile with its neighbour (layout mode: Ctrl+arrows)
   relayout BOARD            lay the board out again (the window changed size)
   resume --pane P           run again what ran in shell tile P before a restart (Alt+R, #412)
-  dismiss --pane P          dismiss that offer (Alt+D)"""
+  dismiss --pane P          dismiss that offer (Alt+D)
+  capture                   keep the tiles' sizes after a border was dragged with the mouse (#414)
+  drag-swap FROM TO         swap two tiles: an Alt+drag from pane FROM let go over pane TO
+  tile-menu ACTION --pane P what the tile menu (right button on a title) chose: split-h, split-v,
+                            close, layout N"""
 from __future__ import annotations
 
 import argparse
@@ -44,6 +48,15 @@ def _parser() -> argparse.ArgumentParser:
         offer = sub.add_parser(name)
         offer.add_argument("--pane", required=True)
         offer.add_argument("--client", default=None)
+    sub.add_parser("capture")
+    drag = sub.add_parser("drag-swap")
+    drag.add_argument("source", nargs="?", default="")  # empty: the drag didn't start in a tile
+    drag.add_argument("target", nargs="?", default="")
+    menu = sub.add_parser("tile-menu")
+    menu.add_argument("action", choices=("split-h", "split-v", "close", "layout"))
+    menu.add_argument("preset", nargs="?", type=int)
+    menu.add_argument("--pane", required=True)
+    menu.add_argument("--client", default=None)
     return parser
 
 
@@ -88,6 +101,35 @@ def run(argv: list[str]) -> int:
     elif args.command == "swap" and window is not None:
         if board_tmux.swap(window, args.direction):
             board_tmux.capture(storage, board_id)
+    elif args.command == "capture":
+        board_tmux.capture(storage, board_id)
+    elif args.command == "drag-swap" and window is not None:
+        if board_tmux.swap_panes(window, args.source, args.target):
+            board_tmux.capture(storage, board_id)
+    elif args.command == "tile-menu":
+        return _tile_menu(storage, board_id, args)
+    return 0
+
+
+def _tile_menu(storage, board_id: int, args) -> int:
+    from ccc import board_layout
+
+    tile_id = board_tmux.pane_tile(args.pane)
+    if tile_id is None:
+        return 1
+    if args.action == "close":
+        board_tmux.remove_tile(storage, tile_id)
+    elif args.action == "layout":
+        if args.preset not in board_layout.PRESETS:
+            return 1
+        storage.update_board(board_id, preset=args.preset, shape=None)
+        board_tmux.relayout(storage, board_id)
+    else:
+        try:
+            board_tmux.split_tile(storage, tile_id, "h" if args.action == "split-h" else "v")
+        except ValueError as error:
+            board_tmux.tell(args.client, str(error))
+            return 1
     return 0
 
 

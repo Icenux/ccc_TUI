@@ -142,6 +142,34 @@ def remove_tile(shape: dict | None, tile: int) -> dict | None:
     return {**shape, "c": children}
 
 
+def insert_tile(shape: dict | None, beside: int, tile: int, kind: str) -> dict:
+    """The shape with a new tile next to `beside`: right of it ("h") or under it ("v"), the two sharing its
+    room (the tile menu's Split, #414). Inside a split of the same kind the new tile is one more child there;
+    else `beside` becomes a split of the two. Not on the board: the new tile at the end."""
+    if shape is None:
+        return leaf(tile)
+
+    def walk(node: dict) -> dict | None:
+        if "tile" in node:
+            if node["tile"] != beside:
+                return None
+            return split(kind, [leaf(beside, 1.0), leaf(tile, 1.0)], node.get("s", 1.0))
+        for index, child in enumerate(node["c"]):
+            if "tile" in child and child["tile"] == beside and node["t"] == kind:
+                half = float(child.get("s", 1.0)) / 2
+                children = [*node["c"][:index], {**child, "s": half}, leaf(tile, half), *node["c"][index + 1:]]
+                return {**node, "c": children}
+            changed = walk(child)
+            if changed is not None:
+                return {**node, "c": [*node["c"][:index], changed, *node["c"][index + 1:]]}
+        return None
+
+    found = walk(shape)
+    if found is not None:
+        return found
+    return split(kind, [shape, leaf(tile)]) if "tile" in shape else {**shape, "c": [*shape["c"], leaf(tile)]}
+
+
 # --- cells ------------------------------------------------------------------
 
 @dataclass

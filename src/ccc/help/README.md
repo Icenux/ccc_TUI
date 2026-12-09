@@ -31,4 +31,5 @@ the screen you're on.
 24. [Command line](command-line.md)
 25. [Agents driving ccc](agent-cli.md)
 26. [Troubleshooting & how it works](troubleshooting.md)
-27. [Keyboard shortcuts](keys.md)
+27. [Mouse](mouse.md)
+28. [Keyboard shortcuts](keys.md)

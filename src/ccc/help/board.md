@@ -175,7 +175,10 @@ frame turns yellow and:
 | `z` | the tile alone over the whole window (again: back) |
 | `Esc` / `Alt+B` | end the layout mode |
 
-You can also drag a border between tiles with the mouse. The board keeps
-the sizes and the order you give it.
+With the mouse: drag the border between two tiles to resize them, `Alt` +
+drag a tile onto another to swap them, click a tile's title to type into
+it, and the right button on a title gives the tile's menu (split, zoom,
+swap, take off, the layouts). The board keeps the sizes and the order you
+give it, also when the window changes. More in [Mouse](mouse.md).
 
 All of these keys can be changed in Settings → Keyboard shortcuts.

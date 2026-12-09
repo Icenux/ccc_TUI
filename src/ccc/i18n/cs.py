@@ -579,6 +579,19 @@ CS: dict[str, str] = {
     # --- Help window and key list (tui/help.py) -------------------------------
     "↑↓ topic  ·  Tab text / topics  ·  Esc close": "↑↓ téma  ·  Tab text / témata  ·  Esc zavřít",
     "Keyboard shortcuts": "Klávesové zkratky",
+    "Mouse": "Myš",
+    "Close the tile? (y/n)": "Zavřít dlaždici? (y/n)",
+    "Split: a shell beside it": "Rozdělit: shell vedle",
+    "Split: a shell under it": "Rozdělit: shell pod ní",
+    "Zoom (the whole window) / back": "Přes celé okno / zpět",
+    "Swap it with another (layout mode)": "Prohodit s jinou (režim rozložení)",
+    "Run again what ran before the restart": "Spustit znovu, co běželo před restartem",
+    "Board layout": "Rozložení boardu",
+    "That tile is no longer on the board.": "Ta dlaždice už na boardu není.",
+    "Close the shell tile": "Zavřít shellovou dlaždici",
+    "The board is full ({n} tiles).": "Board je plný ({n} dlaždic).",
+    "Take the conversation off the board": "Sundat konverzaci z boardu",
+    "Open": "Otevřít",
     "Keys without Ctrl or Alt don't work while you're typing in a text field;\n"
     "Ctrl and Alt keys work everywhere. The bar at the bottom of the window\n"
     "lists the keys of the screen you're on — click one to press it.":

@@ -709,7 +709,72 @@ def key_bindings(main: str, keys: dict[str, str] | None = None) -> list[tuple[st
     bindings.append(("bind-key", "-n", key("board.layout_mode"), run("layout-mode", "on")))
     bindings.append(("bind-key", "-n", key("board.next"), run("switch", "1")))
     bindings.append(("bind-key", "-n", key("board.prev"), run("switch", "-1")))
-    return bindings
+    return bindings + mouse_bindings()
+
+
+DRAG_OPTION = "@ccc-drag"  # the tile an Alt+drag started in (#414)
+
+
+def mouse_bindings() -> list[tuple[str, ...]]:
+    """The mouse on a board (#414), bound with its keys — so only while a board is shown; elsewhere ccc's
+    tmux keeps the mouse as tmux.conf has it (no border dragging, no menus):
+    - drag the border between two tiles: tmux resizes them; when let go the board keeps the new sizes
+      (`capture`: the weights of its shape), so the next relayout (the window resized) doesn't undo them,
+    - Alt + drag from one tile onto another: the two swap places (as Ctrl+arrows in layout mode); a plain
+      drag still selects text in Claude Code,
+    - a click on a tile's title: the keyboard into it; the right button there: the tile's menu (tile_menu).
+    The right button inside a tile stays the program's (tmux.conf)."""
+    tile = f"#{{{TILE_OPTION}}}"
+    run = _run
+    return [
+        ("bind-key", "-n", "MouseDown1Border", "if-shell", "-F", "-t", "=", tile, "select-pane -t ="),
+        ("bind-key", "-n", "MouseDrag1Border", "if-shell", "-F", "-t", "=", tile, "resize-pane -M"),
+        ("bind-key", "-n", "MouseDragEnd1Border", run("capture")),
+        ("bind-key", "-n", "M-MouseDown1Pane", "if-shell", "-F", "-t", "=", tile,
+         f"select-pane -t = ; set-option -sF {DRAG_OPTION} '#{{pane_id}}'", f"set-option -s {DRAG_OPTION} ''"),
+        # Bound so that the drag isn't a text selection; it does nothing until it ends.
+        ("bind-key", "-n", "M-MouseDrag1Pane", "set-option", "-s", "@ccc-dragging", "1"),
+        ("bind-key", "-n", "M-MouseDragEnd1Pane", _cli("drag-swap", f"'#{{{DRAG_OPTION}}}'", "'#{mouse_pane}'")),
+        ("bind-key", "-n", "MouseUp3Border", *tile_menu()),  # on release: a menu moved under the pointer stays open
+    ]
+
+
+def _cli(*args: str) -> str:
+    """run-shell of board_cli for a menu item: double quotes, so it can sit in single ones (confirm-before);
+    the args are words without spaces (actions, numbers, formats such as #{pane_id})."""
+    return f'run-shell -b "#{{{CLI_OPTION}}} {" ".join(args)}"'
+
+
+def tile_menu() -> tuple[str, ...]:
+    """The tmux menu of a tile (right button on its title or border): split it (a new shell tile beside /
+    under it, in its folder), zoom it, swap it (layout mode), run again what ran before a restart (#412),
+    take it off the board, and the board's five layouts. Formats in it are the tile's (-t =); on the border
+    of ccc's own column every item is greyed out."""
+    from ccc.tui.board_edit import PRESET_NAMES
+
+    def plain(text: str) -> str:  # inside #{?…,…,…}: a comma of a translation is a literal one
+        return text.replace(",", "#,").replace("'", "’")
+
+    only_tile = f"#{{?#{{{TILE_OPTION}}},,-}}"
+    pane = "--pane #{pane_id}"
+    close_question = plain(_("Close the tile? (y/n)"))
+    entries = [
+        only_tile + _("Split: a shell beside it"), "|", _cli("tile-menu", "split-h", pane),
+        only_tile + _("Split: a shell under it"), "-", _cli("tile-menu", "split-v", pane),
+        only_tile + _("Zoom (the whole window) / back"), "z", "resize-pane -Z -t '#{pane_id}'",
+        only_tile + _("Swap it with another (layout mode)"), "s",
+        "select-pane -t '#{pane_id}' ; " + _cli("layout-mode", "on"),
+        f"#{{?#{{{TILE_RESUME_OPTION}}},,-}}" + _("Run again what ran before the restart"), "r",
+        _cli("resume", pane, "--client", "#{client_tty}"),
+        only_tile + "#{?#{" + TILE_QUEUE_OPTION + "}," + plain(_("Take the conversation off the board")) + ","
+        + plain(_("Close the shell tile")) + "}", "x",
+        f"confirm-before -p '{close_question}' '{_cli('tile-menu', 'close', pane)}'",
+        "",
+        "-" + _("Board layout"), "", "",
+    ]
+    for preset in board_layout.PRESETS:
+        entries += [only_tile + "  " + PRESET_NAMES[preset], str(preset), _cli("tile-menu", "layout", str(preset), pane)]
+    return ("display-menu", "-O", "-t", "=", "-x", "M", "-y", "M", "-T", " #{" + TITLE_OPTION + "} ", *entries)
 
 
 def layout_bindings(keys: dict[str, str] | None = None) -> list[tuple[str, ...]]:
@@ -801,6 +866,47 @@ def swap(window: str, direction: str) -> bool:
         return False
     _tmux("select-pane", "-t", active[0])  # the moved tile keeps the keyboard: Ctrl+arrow again moves it on
     return True
+
+
+def swap_panes(window: str, source: str, target: str) -> bool:
+    """Swap two tiles of the window (an Alt+drag let go over another tile, #414): only tiles, never ccc, the
+    tabs or the bar; the moved tile keeps the keyboard."""
+    tiles = {pane["pane_id"] for pane in _panes(window) if pane[TILE_OPTION]}
+    if source == target or source not in tiles or target not in tiles:
+        return False
+    if _tmux("swap-pane", "-d", "-s", source, "-t", target).returncode != 0:
+        return False
+    _tmux("select-pane", "-t", source)
+    return True
+
+
+def split_tile(storage, tile_id: int, kind: str) -> int:
+    """A new shell tile beside ("h") or under ("v") a tile, in that tile's folder (a conversation's: its
+    project) — the tile menu's Split (#414). The board keeps the rest of its shape. The new tile's id;
+    ValueError when the board is full."""
+    tile = storage.find_board_tile(tile_id)
+    if tile is None:
+        raise ValueError(_("That tile is no longer on the board."))
+    board = storage.find_board(tile.board_id)
+    tiles = storage.board_tiles(tile.board_id)
+    if len(tiles) >= board_layout.MAX_TILES:
+        raise ValueError(_("The board is full ({n} tiles).").format(n=board_layout.MAX_TILES))
+    folder = tile.folder
+    if not tile.is_shell:
+        queue = storage.find_queue(tile.queue_id)
+        folder = queue.project_path if queue is not None else None
+    folder = folder or os.path.expanduser("~")
+    shape = shape_for(board, tiles)
+    before = {t.id for t in tiles}
+    saved = storage.set_board_tiles(tile.board_id, [*[(t.id, t.queue_id, t.folder) for t in tiles],
+                                                    (None, None, folder)])
+    new = next(t for t in saved if t.id not in before)
+    shape = board_layout.insert_tile(shape, tile_id, new.id, kind)
+    storage.order_board_tiles(tile.board_id, board_layout.shape_tiles(shape))
+    storage.update_board(tile.board_id, shape=board_layout.dump_shape(shape))
+    sync(storage, tile.board_id)
+    focus_tile(tile.board_id, tile_id=new.id)
+    return new.id
 
 
 def tell(client: str | None, message: str) -> None:

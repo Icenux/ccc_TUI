@@ -2071,6 +2071,8 @@ CS: dict[str, str] = {
     "Layout {n}": "Rozložení {n}",
     "Move to the board": "Přesunout do boardu",
     "needs approval": "čeká na schválení",
+    "needs you": "čeká na tebe",
+    "state unknown": "stav neznámý",
     "New board": "Nový board",
     "New board ({key})": "Nový board ({key})",
     "Next board": "Další board",

@@ -238,6 +238,32 @@ def ensure_shell(tile_id: int, folder: str) -> bool:
     return shell_running(tile_id)
 
 
+def shell_pids() -> dict[int, int]:
+    """{tile id: its shell's pid} of every running shell tile, in one tmux call. Empty when tmux fails:
+    the board's poll (a TUI worker, where an exception ends ccc) calls it."""
+    pids: dict[int, int] = {}
+    try:
+        result = _tmux("list-panes", "-a", "-F", "#{session_name} #{pane_pid}")
+    except (OSError, subprocess.SubprocessError):
+        return pids
+    if result.returncode != 0:
+        return pids
+    for line in result.stdout.splitlines():
+        name, _sep, pid = line.partition(" ")
+        if name.startswith("sh") and name[2:].isdigit() and pid.strip().isdigit():
+            pids.setdefault(int(name[2:]), int(pid))
+    return pids
+
+
+def capture_shell(tile_id: int) -> str:
+    """The shell tile's screen; "" when tmux fails (see shell_pids)."""
+    try:
+        result = _tmux("capture-pane", "-p", "-t", shell_exact(tile_id))
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout if result.returncode == 0 else ""
+
+
 def end_shell(tile_id: int) -> None:
     """The tile is gone: its shell ends too."""
     _tmux("kill-session", "-t", shell_exact(tile_id))

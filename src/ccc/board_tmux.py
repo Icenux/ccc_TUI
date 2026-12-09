@@ -487,14 +487,14 @@ def _same_shape(a: dict | None, b: dict | None, tolerance: float = 0.03) -> bool
 
 
 def set_titles(storage, board_id: int, titles: dict[int, str]) -> None:
-    """The tiles' title rows (ccc refreshes them: state, name, folder).
-    '#' is doubled — names are the user's, never a tmux style."""
+    """The tiles' title rows (ccc refreshes them: state, name, folder) — tmux text with styles (the
+    marker's colour); the caller doubles the '#' of the user's text (tui.board.tile_title)."""
     window = board_windows().get(board_id)
     if window is None:
         return
     for tile_id, pane in tile_panes(window).items():
         if tile_id in titles:
-            _tmux("set-option", "-p", "-t", pane, TITLE_OPTION, titles[tile_id].replace("#", "##"))
+            _tmux("set-option", "-p", "-t", pane, TITLE_OPTION, titles[tile_id])
 
 
 # --- showing a board ------------------------------------------------------------

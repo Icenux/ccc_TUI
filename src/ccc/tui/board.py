@@ -23,12 +23,13 @@ from textual.css.query import NoMatches
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
-from ccc import board_layout, board_tmux, keymap
-from ccc.i18n import _
+from ccc import board_layout, board_tmux, keymap, managed_sessions, tile_agents
+from ccc.i18n import N_, _
 from ccc.models import QueueStatus
 from ccc.tui.board_tabs import waiting_per_board
 from ccc.tui.board_edit import PRESET_NAMES, PRESET_PICTURES, EditBoardModal, short_path
-from ccc.tui.layout import ConfirmModal, SidebarButton, SidebarScreen, panel, queue_marker, status_text
+from ccc.tui.layout import (ATTENTION_STYLE, DONE_STYLE, WORKING_STYLE, ConfirmModal, SidebarButton, SidebarScreen,
+                            panel, queue_marker, status_text, working_frame)
 from ccc.tui.prompt_presets import ALT_ZERO_CHAR
 
 REFRESH_SECONDS = 1.0
@@ -43,12 +44,62 @@ CLOSE_BOARD_BUTTON = SidebarButton("sidebar-board-close", _("Close tab ({key})")
                                    "board.close")
 
 
-def tile_title(number: int, queue, waiting: bool, unseen: bool, folder: str | None = None) -> str:
-    """A tile's title row (plain text: tmux draws it): its number, state
-    and name; the folder."""
+def agent_marker(found: tile_agents.AgentState) -> tuple[str, str]:
+    """(icon, style) of an agent in a shell tile (#410): the same marks as a conversation's (queue_marker)."""
+    if found.state == tile_agents.BLOCKED:
+        return "●", ATTENTION_STYLE
+    if found.state == tile_agents.WORKING:
+        return working_frame(), WORKING_STYLE
+    if found.state == tile_agents.DONE:
+        return "●", DONE_STYLE
+    if found.state == tile_agents.UNKNOWN:
+        return "?", "dim"
+    return "○", "dim"
+
+
+AGENT_STATES = {
+    tile_agents.WORKING: N_("working"),
+    tile_agents.BLOCKED: N_("needs you"),
+    tile_agents.DONE: N_("done"),
+    tile_agents.UNKNOWN: N_("state unknown"),
+}
+
+
+def tmux_style(style: str) -> str:
+    """A Rich style of the markers ("bold #ffd700", "bold dodger_blue1", "dim") as a tmux one."""
+    parts = []
+    for word in style.split():
+        if word in ("bold", "dim"):
+            parts.append(word)
+        else:
+            parts.append("fg=" + {"dodger_blue1": "colour33"}.get(word, word))
+    return ",".join(parts)
+
+
+def _marked(marker: str, style: str) -> str:
+    """The marker in its colour, in a tmux title."""
+    return f"#[{tmux_style(style)}]{marker}#[default]" if style else marker
+
+
+def _escaped(text: str) -> str:
+    """The user's text (names, folders) in a tmux title: never a style."""
+    return text.replace("#", "##")
+
+
+def tile_title(number: int, queue, waiting: bool, unseen: bool, folder: str | None = None,
+               agent: tile_agents.AgentState | None = None) -> str:
+    """A tile's title row as tmux draws it (a format: the marker in its colour): its number, state
+    and name; the folder. A shell tile with an agent in it (#410) shows the agent and its state."""
     if queue is None:
-        return f"{number} $ CLI · {short_path(folder or '~', 40)}"
-    marker, _style = queue_marker(queue, unseen, waiting)
+        where = _escaped(short_path(folder or "~", 40))
+        if agent is None:
+            return f"{number} $ CLI · {where}"
+        parts = [f"{number} {_marked(*agent_marker(agent))} {agent.agent}"]
+        if agent.state in AGENT_STATES:
+            parts.append(_(AGENT_STATES[agent.state]))
+        parts.append(where)
+        return " · ".join(parts)
+    marker, style = queue_marker(queue, unseen, waiting)
     if waiting:
         state = _("needs approval")
     elif queue.status == QueueStatus.RUNNING or queue.live_busy:
@@ -57,10 +108,10 @@ def tile_title(number: int, queue, waiting: bool, unseen: bool, folder: str | No
         state = status_text(queue.status)
     else:
         state = ""
-    parts = [f"{number} {marker} {queue.name}"]
+    parts = [f"{number} {_marked(marker, style)} {_escaped(queue.name)}"]
     if state:
         parts.append(state)
-    parts.append(short_path(queue.project_path, 40))
+    parts.append(_escaped(short_path(queue.project_path, 40)))
     return " · ".join(parts)
 
 
@@ -166,6 +217,9 @@ class BoardScreen(SidebarScreen):
         self._tmux = board_tmux.available()
         self._open_ids: set[int] = set()  # the boards tmux has a window for
         self._polling = False
+        # Agents the user runs in shell tiles (#410): {tile id: state} of the board shown, as the last poll saw.
+        self._tile_states = tile_agents.TileStates()
+        self._agents: dict[int, tile_agents.AgentState] = {}
 
     # --- frame ------------------------------------------------------------------
 
@@ -269,6 +323,7 @@ class BoardScreen(SidebarScreen):
             windows = board_tmux.board_windows()
             if shown is not None:
                 board_tmux.tidy(self.storage, shown)
+                self._agents = self._shell_agents(shown, windows.get(shown))
                 board_tmux.set_titles(self.storage, shown, self._titles(shown))
             return shown, set(windows)
 
@@ -297,8 +352,27 @@ class BoardScreen(SidebarScreen):
         for tile in self.storage.board_tiles(board_id):
             queue = self.storage.find_queue(tile.queue_id) if tile.queue_id is not None else None
             titles[tile.id] = tile_title(tile.position, queue, tile.queue_id in waiting, tile.queue_id in unseen,
-                                         tile.folder)
+                                         tile.folder, self._agents.get(tile.id) if queue is None else None)
         return titles
+
+    def _shell_agents(self, board_id: int, window: str | None) -> dict[int, tile_agents.AgentState]:
+        """What the agents in the board's shell tiles do (#410). Runs in the poll's worker."""
+        shells = [tile.id for tile in self.storage.board_tiles(board_id) if tile.is_shell]
+        if not shells:
+            return {}
+        pids = managed_sessions.shell_pids()
+        processes = tile_agents.read_processes()
+        active = board_tmux.active_tile(window) if window else None
+        agents = {}
+        for tile_id in shells:
+            found = None
+            if tile_id in pids:
+                found = tile_agents.detect(pids[tile_id], lambda t=tile_id: managed_sessions.capture_shell(t),
+                                           processes)
+            shown = self._tile_states.update(tile_id, found, tile_id == active)
+            if shown is not None:
+                agents[tile_id] = shown
+        return agents
 
     # --- the lists ------------------------------------------------------------------
 
@@ -332,8 +406,13 @@ class BoardScreen(SidebarScreen):
         tile_rows = []
         for tile in tiles:
             if tile.queue_id is None:
-                text = Text.assemble((f"{tile.position} ", "dim"), ("$ ", "bold"), "CLI · ",
-                                     (short_path(tile.folder or "~", 18), "dim"))
+                agent = self._agents.get(tile.id)
+                if agent is None:
+                    text = Text.assemble((f"{tile.position} ", "dim"), ("$ ", "bold"), "CLI · ",
+                                         (short_path(tile.folder or "~", 18), "dim"))
+                else:
+                    text = Text.assemble((f"{tile.position} ", "dim"), agent_marker(agent), " ",
+                                         (agent.agent, "bold"), " · ", (short_path(tile.folder or "~", 18), "dim"))
             else:
                 queue = self.storage.find_queue(tile.queue_id)
                 if queue is None:

@@ -84,6 +84,11 @@ def _no_real_state_dir(tmp_path_factory, monkeypatch):
     # The shell tiles' saved screens (ccc.tile_resume) live under XDG_STATE_HOME: a test must never write or
     # delete the developer's own.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path_factory.mktemp("xdg-state")))
+    # …nor what Claude Code's hooks said about a tile (ccc.tile_hooks, in the runtime folder).
+    from ccc import tile_hooks
+
+    hooks = tmp_path_factory.mktemp("tile-hooks")
+    monkeypatch.setattr(tile_hooks, "state_dir", lambda: hooks)
 
 
 @pytest.fixture(autouse=True)

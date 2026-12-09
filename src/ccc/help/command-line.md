@@ -65,6 +65,7 @@ ccc-tui`); changed in Settings they work right away.
 | `ccc workflow secrets list` / `set NAME` / `remove NAME` | secrets for `{{secrets.NAME}}` (the value is asked for or read from standard input; never shown) |
 | `ccc conversation list` / `state` / `send` / `wait` / `read` / `new` | conversations from the shell, also for [agents](agent-cli.md): send a prompt and wait for the answer, start one |
 | `ccc tile list` / `new` / `run` / `read` / `wait-output` / `wait` / `resume` / `dismiss` | a [board](board.md)'s tiles from the shell: run a command in a shell tile and wait for its output |
+| `ccc integration install` / `uninstall` / `status claude [--account NAME\|--all]` | Claude Code's hooks that tell a [board](board.md#sharper-claude-codes-hooks-optional)'s shell tile exactly what Claude Code in it does (optional) |
 | `ccc agent-guide` | the guide for an agent: [Agents driving ccc](agent-cli.md) |
 | `ccc api serve [--port N]` | run the [API for the Android app](android-api.md) (normally run by `ccc-api.service`) |
 | `ccc api token [--new]` | make the token the app signs in with (shown only then); `--new` = a new one, every device is signed out |

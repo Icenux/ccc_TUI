@@ -65,6 +65,7 @@ ccc-tui`); změněné v Nastavení platí hned.
 | `ccc workflow secrets list` / `set NÁZEV` / `remove NÁZEV` | tajemství pro `{{secrets.NAZEV}}` (na hodnotu se zeptá nebo ji přečte ze standardního vstupu; nikdy se neukáže) |
 | `ccc conversation list` / `state` / `send` / `wait` / `read` / `new` | konverzace z shellu, i pro [agenty](agent-cli.md): poslat prompt a počkat na odpověď, založit konverzaci |
 | `ccc tile list` / `new` / `run` / `read` / `wait-output` / `wait` / `resume` / `dismiss` | dlaždice [boardu](board.md) z shellu: spustit příkaz ve shellové dlaždici a počkat na jeho výstup |
+| `ccc integration install` / `uninstall` / `status claude [--account NÁZEV\|--all]` | hooky Claude Code, které shellové dlaždici [boardu](board.md#přesněji-hooky-claude-code-volitelné) přesně řeknou, co v ní Claude Code dělá (volitelné) |
 | `ccc agent-guide` | návod pro agenta: [Agenti řídí ccc](agent-cli.md) |
 | `ccc api serve [--port N]` | spustí [API pro aplikaci pro Android](android-api.md) (normálně ho spouští `ccc-api.service`) |
 | `ccc api token [--new]` | vytvoří token, kterým se aplikace přihlásí (ukáže se jen tehdy); `--new` = nový, všechna zařízení se odhlásí |

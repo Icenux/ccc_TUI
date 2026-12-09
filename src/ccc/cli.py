@@ -227,6 +227,11 @@ def config_command(db_path: str, setting: str, value: str | None) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    if (sys.argv[1:] if argv is None else argv) == ["tile-hook"]:
+        # Claude Code's hook in a shell tile (ccc integration): as little as possible before it returns.
+        from ccc import integration_cli
+
+        sys.exit(integration_cli.hook(sys.stdin.read()))
     parser = argparse.ArgumentParser(prog="ccc")
     subparsers = parser.add_subparsers(dest="command")
 
@@ -268,8 +273,8 @@ def main(argv: list[str] | None = None) -> None:
         "archive-analytics", help=_("Archive finished months into the analytics folder now (the daemon does it hourly)")
     )
 
-    from ccc import (api_cli, connect_cli, conversation_cli, goals_cli, keys_cli, notifications_cli, pipelines_cli,
-                     profiles_cli, reviews_cli, routines_cli, tile_cli, workflows_cli)
+    from ccc import (api_cli, connect_cli, conversation_cli, goals_cli, integration_cli, keys_cli, notifications_cli,
+                     pipelines_cli, profiles_cli, reviews_cli, routines_cli, tile_cli, workflows_cli)
 
     statusline_parser = subparsers.add_parser(
         "statusline",
@@ -291,6 +296,7 @@ def main(argv: list[str] | None = None) -> None:
     connect_cli.add_parser(subparsers)
     conversation_cli.add_parser(subparsers)
     tile_cli.add_parser(subparsers)
+    integration_cli.add_parser(subparsers)
     subparsers.add_parser(
         "agent-guide", help=_("How an agent drives ccc: ccc conversation and ccc tile, with examples"))
 
@@ -413,6 +419,12 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.command == "tile":
         sys.exit(tile_cli.run(Storage(str(default_db_path())), args))
+
+    if args.command == "integration":
+        sys.exit(integration_cli.run(args))
+
+    if args.command == "tile-hook":
+        sys.exit(integration_cli.hook(sys.stdin.read()))
 
     if args.command == "conversation":
         sys.exit(conversation_cli.run(Storage(str(default_db_path())), args))

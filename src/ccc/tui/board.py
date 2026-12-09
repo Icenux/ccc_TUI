@@ -392,7 +392,7 @@ class BoardScreen(SidebarScreen):
             found = None
             if tile_id in pids:
                 found = tile_agents.detect(pids[tile_id], lambda t=tile_id: managed_sessions.capture_shell(t),
-                                           processes)
+                                           processes, tile_id=tile_id)
             shown = self._tile_states.update(tile_id, found, tile_id == active)
             if shown is not None:
                 agents[tile_id] = shown

@@ -51,6 +51,30 @@ under) and looks at the bottom of the screen for a dialog that waits for
 you. Nothing is set up or installed for it. When Claude Code ends, the tile
 is a plain shell again (`$ CLI`).
 
+### Sharper: Claude Code's hooks (optional)
+
+```
+ccc integration install claude            # the account ccc runs with
+ccc integration install claude --all      # every Claude account ccc knows
+ccc integration status claude
+ccc integration uninstall claude
+```
+
+adds four [hooks](https://code.claude.com/docs/en/hooks) to the account's
+`settings.json` — `UserPromptSubmit` (working), `PermissionRequest` (a tool
+waits for your approval: needs you, the moment the dialog opens),
+`Notification` for a question of an MCP server (needs you) and for waiting
+idle, `Stop` (the turn ended) — and prints what it changed; your own hooks and settings stay. Each
+runs `ccc tile-hook`, but only in a board's shell tile: ccc starts a tile's
+shell with `CCC_TILE=<tile id>`, and anywhere else the hook is a test of
+that variable and nothing more. ccc then takes the tile's last hook event
+over what it reads elsewhere, while it is fresh: from the same session, at
+most 30 minutes old and newer than what Claude Code last wrote about itself.
+
+Claude Code reads hooks when it starts: start it again in a tile where it
+already runs. A tile's shell started by an older ccc gets `CCC_TILE` when it
+starts again: type `exit` in it and the tile starts a new shell.
+
 ## A shell tile after a restart
 
 A shell tile survives ccc restarting, not the computer (or ccc's tmux)

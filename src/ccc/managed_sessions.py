@@ -245,18 +245,21 @@ _RESTORE_SCRIPT = 'cat -- "$1"; printf "\\033[2m— %s —\\033[0m\\n" "$2"; exe
 
 def shell_command(tile_id: int) -> list[str]:
     """What a shell tile's session runs: the user's shell — after its saved screen when there is one (#412,
-    tile_resume: kept only when that's turned on)."""
+    tile_resume: kept only when that's turned on). CCC_TILE=<tile id> in its environment tells ccc's hooks
+    in Claude Code which tile they run in (tile_hooks)."""
     from datetime import datetime
 
-    from ccc import tile_resume
+    from ccc import tile_hooks, tile_resume
 
+    tile_hooks.clear(tile_id)  # a new shell: what an agent in the old one said is over
+    env = ["env", f"{tile_hooks.ENV}={tile_id}"]
     shell = os.environ.get("SHELL") or "/bin/sh"
     saved = tile_resume.history_file(tile_id)
     try:
         when = datetime.fromtimestamp(saved.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
     except OSError:
-        return [shell]
-    return ["/bin/sh", "-c", _RESTORE_SCRIPT, "ccc-restore", str(saved),
+        return [*env, shell]
+    return [*env, "/bin/sh", "-c", _RESTORE_SCRIPT, "ccc-restore", str(saved),
             _("restored from {time}").format(time=when), shell]
 
 
@@ -330,9 +333,10 @@ def capture_text(target: str, last: int = 0, since: int | None = None) -> str:
 
 def end_shell(tile_id: int) -> None:
     """The tile is gone: its shell ends too, its saved screen goes."""
-    from ccc import tile_resume
+    from ccc import tile_hooks, tile_resume
 
     tile_resume.forget_history(tile_id)
+    tile_hooks.clear(tile_id)
     _tmux("kill-session", "-t", shell_exact(tile_id))
 
 

@@ -17,6 +17,10 @@ processes under the tile's shell decides. Claude Code:
    a dialog that waits for you is "blocked" whatever else the file says —
    the folder-trust dialog comes before the file exists at all.
 
+Above all of these, when `ccc integration install claude` added Claude
+Code's hooks (opt-in, tile_hooks): the tile's last hook event, while it is
+fresh — newer than the sessions file, same session (tile_hooks.fresh).
+
 "done" (finished while you weren't in the tile) isn't the agent's state but
 whether you have seen it: tui.board decides that (TileStates)."""
 from __future__ import annotations
@@ -57,7 +61,8 @@ class Detector(Protocol):
 
     def owns(self, process: Process, proc: Path) -> bool: ...
 
-    def state(self, process: Process, proc: Path, screen: Callable[[], str]) -> AgentState: ...
+    def state(self, process: Process, proc: Path, screen: Callable[[], str],
+              hook: dict | None = None) -> AgentState: ...
 
 
 # --- processes -------------------------------------------------------------------
@@ -194,15 +199,28 @@ class ClaudeCode:
         return Path(env.get("HOME") or Path.home()) / ".claude"
 
     def own_report(self, process: Process, proc: Path) -> dict | None:
-        try:
-            data = json.loads((self.config_dir(process, proc) / "sessions" / f"{process.pid}.json").read_text())
-        except (OSError, ValueError):
-            return None
-        return data if isinstance(data, dict) else None
+        return self._report(process, proc)[0]
 
-    def state(self, process: Process, proc: Path, screen: Callable[[], str]) -> AgentState:
-        report = self.own_report(process, proc)
+    def _report(self, process: Process, proc: Path) -> tuple[dict | None, float | None]:
+        """The sessions file's JSON and when it was written (None, None when there's none)."""
+        path = self.config_dir(process, proc) / "sessions" / f"{process.pid}.json"
+        try:
+            written = path.stat().st_mtime
+            data = json.loads(path.read_text())
+        except (OSError, ValueError):
+            return None, None
+        return (data, written) if isinstance(data, dict) else (None, None)
+
+    def state(self, process: Process, proc: Path, screen: Callable[[], str],
+              hook: dict | None = None) -> AgentState:
+        report, written = self._report(process, proc)
         status = report.get("status") if report is not None else None
+        session_id = report.get("sessionId") if report is not None else None
+        from ccc import tile_hooks
+
+        if tile_hooks.fresh(hook, session_id if isinstance(session_id, str) else None, written):
+            found = {tile_hooks.WORKING: WORKING, tile_hooks.BLOCKED: BLOCKED, tile_hooks.IDLE: IDLE}[hook["state"]]
+            return AgentState(self.name, found, f"hook: {hook.get('event')}")
         if status == "waiting":
             return AgentState(self.name, BLOCKED, "sessions: waiting")
         dialog = waiting_dialog(screen())  # only read when the file doesn't already say so
@@ -232,14 +250,20 @@ DETECTORS: tuple[Detector, ...] = (ClaudeCode(),)
 
 
 def detect(shell_pid: int, screen: Callable[[], str], processes: dict[int, Process] | None = None,
-           proc: Path = PROC) -> AgentState | None:
+           proc: Path = PROC, tile_id: int | None = None) -> AgentState | None:
     """The state of the agent under the tile's shell (`shell_pid`); None when none of DETECTORS' agents runs
-    there. `screen` gives the tile's screen — called only when an agent is found."""
+    there. `screen` gives the tile's screen — called only when an agent is found. With `tile_id`, the
+    tile's last hook event (tile_hooks) is the first source while it is fresh."""
     processes = read_processes(proc) if processes is None else processes
     for process in descendants(processes, shell_pid):
         for detector in DETECTORS:
             if detector.owns(process, proc):
-                return detector.state(process, proc, screen)
+                hook = None
+                if tile_id is not None:
+                    from ccc import tile_hooks
+
+                    hook = tile_hooks.read(tile_id)
+                return detector.state(process, proc, screen, hook)
     return None
 
 

@@ -698,6 +698,11 @@ class ConversationsScreen(SidebarScreen):
                 self.call_after_refresh(self._sync_cli_pane)
                 return
             want = cli_pane.open(queue.id, queue.name, self.storage.db_path) is not None
+        elif not self._is_visible() and self._cli_open_for is None:
+            # Another view is on top and the pane isn't this screen's: it is that view's (Archive → Enter
+            # restores and opens Conversations, whose pane a refresh of the Archive started a moment before
+            # closed — it came back a second later).
+            pass
         elif shown is not None or (probe.bar if probe is not None else cli_pane.find_bar()) is not None:
             # Also when Claude's pane ended by itself (archived: its
             # session was stopped): the bar under it would stay

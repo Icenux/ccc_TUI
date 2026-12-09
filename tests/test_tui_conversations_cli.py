@@ -297,6 +297,43 @@ async def test_restore_from_archive_keeps_the_claude_pane_open(storage, pane):
 
 
 @pytest.mark.asyncio
+async def test_a_view_under_another_does_not_close_that_views_pane(storage, pane):
+    # A refresh of the Archive that started before Conversations came on top finished after it opened its
+    # pane: the Archive (no longer shown) closed it, and it came back a second later.
+    from ccc.tui.archive import ArchiveScreen
+
+    ids = _ids(storage)
+    app = _host(ArchiveScreen(storage))
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        archive = app.screen
+        await app.push_screen(ConversationsScreen(storage, select_queue_id=ids["cli"]))
+        for _ in range(3):
+            await pilot.pause()
+        assert pane.shown == ids["cli"]
+        archive._sync_cli_pane()
+        assert pane.shown == ids["cli"] and pane.closed == 0
+
+
+@pytest.mark.asyncio
+async def test_the_archive_never_opens_claudes_pane(storage, pane):
+    # Enter restores the conversation before Conversations takes over: the Archive opened its pane in between
+    # and closed it on leaving.
+    from ccc.tui.archive import ArchiveScreen
+
+    ids = _ids(storage)
+    storage.set_queue_archived(ids["cli"], True)
+    app = _host(ArchiveScreen(storage, select_queue_id=ids["cli"]))
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        storage.set_queue_archived(ids["cli"], False)
+        app.screen._sync_cli_pane()
+        await pilot.pause()
+        app.screen._sync_cli_pane()
+        assert pane.shown is None
+
+
+@pytest.mark.asyncio
 async def test_claude_keys_are_in_the_key_strip_while_claude_is_open(storage, pane, monkeypatch):
     from ccc.tui.footer_strip import footer_items
 

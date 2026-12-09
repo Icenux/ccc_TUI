@@ -35,7 +35,9 @@ on the right the selected node — its id, type, what it waits for and the
 fields of its type. Saving checks the whole workflow and says what is
 wrong. `E` edits it as JSON in your editor instead. `r` runs it (asks
 for its inputs), Space turns its schedule and events off and on, `i` imports a
-file (showing everything it does first), `o` exports it, Del deletes it.
+file (showing everything it does first), `f` installs workflows from a git
+repository and `F` updates the selected one from it ([Sharing workflows](#sharing-workflows-git)),
+`o` exports it, Del deletes it.
 
 ## A workflow
 
@@ -142,6 +144,78 @@ events are written one JSON trigger per line:
 
 The first look at a source only remembers what is there: issues, files
 or tasks from before don't start runs.
+
+### Events of ccc
+
+`{"type": "ccc", "on": "worktree.created"}` starts a run when ccc itself
+does something — `on` is one event, a list of them or a group
+(`"conversation.*"`, `"*"`). `conversation`, `folder` and `board` narrow
+it down: `{"type": "ccc", "on": "task.failed", "conversation": "shop"}`
+(its name or id), `"folder": "~/projekty"` (that folder and everything
+in it).
+
+| `on` | when | `{{event.…}}` |
+|---|---|---|
+| `conversation.created` | a conversation was made (TUI, `ccc conversation new`, the API) | `conversation_id`, `conversation`, `folder`, `mode`, `account`, `parent_id` |
+| `conversation.archived` / `conversation.deleted` | archived / deleted | `conversation_id`, `conversation`, `folder` |
+| `approval.waiting` | a conversation waits for you to [approve](approvals.md) a tool | `conversation_id`, `conversation`, `folder`, `request_id`, `tool`, `input` |
+| `limit.hit` | a conversation stopped at a usage [limit](limits.md) | `conversation_id`, `conversation`, `folder`, `window` (`5h` / `week`), `reset_at`, `waits` (`auto` / `you`) |
+| `limit.reset` | it goes on by itself after the reset | `conversation_id`, `conversation`, `folder` |
+| `task.failed` | a task ended with an error | `conversation_id`, `conversation`, `folder`, `item_id`, `prompt`, `error` |
+| `worktree.created` | ccc made a conversation's own git worktree | `path`, `branch`, `repo`, `conversation_id`, `conversation` |
+| `worktree.removed` | that worktree's folder is gone (`git worktree remove`) | the same |
+| `tile.state` | the agent in a [board](board.md)'s shell tile changed its state: `working`, `blocked`, `idle`, `unknown` or `none` (no agent) | `tile`, `board_id`, `board`, `folder`, `state`, `previous`, `agent` |
+| `notification` | ccc made a [notification](notifications.md) | `id`, `category`, `text` |
+| `ccc.started` / `ccc.updated` | ccc's daemon started / runs a new version | `version` (`previous`) |
+
+Every event also has `on` (its name) and `at`. A typical one is a
+**bootstrap** of a new worktree:
+
+```json
+{"name": "bootstrap", "triggers": [{"type": "ccc", "on": "worktree.created"}],
+ "nodes": [{"id": "deps", "type": "shell", "folder": "{{event.path}}",
+            "command": "cp {{event.repo | quote}}/.env . && npm ci"}]}
+```
+
+Events are seen by the daemon within a few seconds, wherever they
+happen. An event that comes from a workflow's own run never starts that
+workflow again (nor any workflow deeper than 5 in such a chain — also
+through `ccc conversation …` in its Shell node), and one workflow starts
+at most 20 runs a minute from ccc's events. Events older than 10 minutes
+(while the workflow was off) start nothing.
+
+## Sharing workflows (git)
+
+A repository of workflows is a README and the workflows as JSON files in
+their usual format (what `ccc workflow export` writes) — in its top
+folder or in `workflows/`:
+
+```
+README.md
+workflows/bootstrap.ccc-workflow.json
+workflows/notify-approvals.ccc-workflow.json
+```
+
+```
+ccc workflow install https://git.example.ts.net/nekdo/proj           # shows everything first
+ccc workflow install https://git.example.ts.net/nekdo/proj#v1 --yes  # a branch, tag or commit
+ccc workflow install file:///home/user/projekty/flows --path ci --yes
+ccc workflow update bootstrap        # the change as a diff; --yes takes it
+ccc workflow list                    # shows where each one came from
+```
+
+The repository is cloned into ccc's cache. Before anything is saved you
+see what each workflow does: its triggers, every command, address and
+prompt, and the **secrets** it needs (marked *not set* when you don't
+have them). Installed workflows are **off** — they start nothing until
+you turn them on (Space, `ccc workflow enable`); installing the same
+repository again leaves on what you turned on. Secrets are never part of
+a workflow: set them with `ccc workflow secrets set NAME`. A workflow of
+yours with the same name is replaced only with `--replace`. ccc keeps
+where each came from (address, ref, file and commit): `update` fetches it
+again and shows what changed; whether it is on stays as it was. In the
+Workflow tab: `f` (Install from git…) and `F` (update); the graph shows
+where a workflow came from.
 
 ## Secrets
 

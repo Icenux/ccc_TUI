@@ -41,6 +41,8 @@ EDIT_BUTTON = SidebarButton("sidebar-workflow-edit", _("Edit ({key})"), "teal", 
 AI_BUTTON = SidebarButton("sidebar-workflow-ai", _("With Claude ({key})"), "warning", "ai", "workflows.ai")
 IMPORT_BUTTON = SidebarButton("sidebar-workflow-import", _("Import ({key})"), "teal", "import_workflow",
                               "workflows.import")
+INSTALL_BUTTON = SidebarButton("sidebar-workflow-install", _("Install from git… ({key})"), "teal", "install_git",
+                               "workflows.install")
 
 
 def layers(definition: dict) -> list[list[str]]:
@@ -117,6 +119,8 @@ class WorkflowsScreen(SidebarScreen):
         keymap.binding("workflows.delete", "delete", _("Delete"), show=False),
         keymap.binding("workflows.import", "import_workflow", _("Import")),
         keymap.binding("workflows.export", "export", _("Export"), show=False),
+        keymap.binding("workflows.install", "install_git", _("From git"), show=False),
+        keymap.binding("workflows.update", "update_git", _("Update"), show=False),
         keymap.binding("workflows.webhook", "webhook", _("Webhook"), show=False),
     ]
 
@@ -163,7 +167,7 @@ class WorkflowsScreen(SidebarScreen):
         self._select = select
 
     def sidebar_buttons(self) -> list[SidebarButton]:
-        return [NEW_BUTTON, AI_BUTTON, RUN_BUTTON, EDIT_BUTTON, IMPORT_BUTTON]
+        return [NEW_BUTTON, AI_BUTTON, RUN_BUTTON, EDIT_BUTTON, IMPORT_BUTTON, INSTALL_BUTTON]
 
     def compose_main(self):
         yield Static(id="workflows-head", classes="workflows-head")
@@ -280,6 +284,11 @@ class WorkflowsScreen(SidebarScreen):
         if run is not None:
             head.append("   " + _("run {id}: ").format(id=run.id), style=theme.TEXT_MUTED)
             head.append(_(pipelines.STATUS_LABELS[run.status]), style=RUN_STYLES[run.status])
+        from ccc import pipeline_install
+
+        origin = pipeline_install.origin_text(self.storage.pipeline_origin(name))
+        if origin:
+            head.append("\n" + _("Installed from {origin}").format(origin=origin), style=theme.TEXT_MUTED)
         try:
             drawing = graph(definition, node_states(self.storage, run))
         except (KeyError, ValueError):
@@ -443,6 +452,56 @@ class WorkflowsScreen(SidebarScreen):
     def action_import_workflow(self) -> None:
         self.app.push_screen(ImportModal(self.storage), self._saved)
 
+    def action_install_git(self) -> None:
+        self.app.push_screen(InstallModal(self.storage), self._saved)
+
+    def action_update_git(self) -> None:
+        from ccc import pipeline_install
+
+        pipeline = self._pipeline()
+        if pipeline is None:
+            return
+        if self.storage.pipeline_origin(pipeline.name) is None:
+            self.notify(_("“{name}” wasn't installed from git (ccc workflow install).").format(name=pipeline.name),
+                        severity="warning")
+            return
+        self.notify(_("Fetching {name}'s repository…").format(name=pipeline.name))
+        self.run_worker(lambda: self._fetch_update(pipeline.name), thread=True, exclusive=True, group="install")
+
+    def _fetch_update(self, name: str) -> None:
+        from ccc import pipeline_install
+
+        try:
+            update = pipeline_install.check_update(self.storage, name)
+        except ValueError as exc:
+            self.app.call_from_thread(self.notify, str(exc), severity="error")
+            return
+        self.app.call_from_thread(self._offer_update, update)
+
+    def _offer_update(self, update) -> None:
+        from ccc import pipeline_install
+
+        if update.definition is None:
+            self.notify(update.error, severity="error")
+            return
+        if not update.diff:
+            if update.source.commit != update.origin["commit"]:
+                pipeline_install.apply_update(self.storage, update)
+            self.notify(_("“{name}” is up to date ({commit}).").format(name=update.name,
+                                                                       commit=update.source.commit[:12]))
+            return
+        missing = pipeline_install.missing_secrets(update.definition)
+        text = update.diff + ("\n\n" + _("It needs secrets you haven't set: {names} — ccc workflow secrets set "
+                                          "NAME.").format(names=", ".join(missing)) if missing else "")
+
+        def answered(yes: bool | None) -> None:
+            if yes:
+                pipeline_install.apply_update(self.storage, update)
+                self._saved(update.name)
+
+        self.app.push_screen(ConfirmModal(_("Update {name}").format(name=update.name),
+                                          text + "\n\n" + _("Take this change?")), answered)
+
     def action_webhook(self) -> None:
         from ccc import api, pipeline_events
 
@@ -576,6 +635,85 @@ class ImportModal(CccModal):
 
         self.app.push_screen(ConfirmModal(_("Import a workflow"),
                                           pipelines.details(definition) + "\n\n" + question), answered)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class InstallModal(CccModal):
+    """Workflows from a git repository (pipeline_install): fetched, everything they do shown, installed — off —
+    only when confirmed."""
+
+    DEFAULT_CSS = MODAL_CSS.format(cls="InstallModal")
+    BINDINGS = [keymap.binding("window.cancel", "cancel", _("Cancel"))]
+
+    def __init__(self, storage):
+        super().__init__()
+        self.storage = storage
+
+    def compose(self):
+        box = Container(
+            Static(_("Git repository (URL, #branch, tag or commit)"), classes="modal-label"),
+            Input(placeholder="https://git.example.ts.net/nekdo/proj#main", id="install-url"),
+            Static(_("Folder in it (empty: its top folder and workflows/)"), classes="modal-label"),
+            Input(id="install-path"),
+            Static("", id="install-error", classes="modal-error"),
+        )
+        box.border_title = _("Install workflows from git")
+        yield box
+
+    def on_mount(self) -> None:
+        self.query_one("#install-url", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        from ccc import pipeline_install  # Enter in either field fetches (the folder is optional)
+
+        try:
+            url, ref = pipeline_install.split_source(self.query_one("#install-url", Input).value)
+        except ValueError as exc:
+            self.query_one("#install-error", Static).update(Text(str(exc)))
+            return
+        path = self.query_one("#install-path", Input).value.strip()
+        self.query_one("#install-error", Static).update(Text(_("Fetching {url}…").format(url=url)))
+        self.run_worker(lambda: self._fetch(url, ref, path), thread=True, exclusive=True, group="install")
+
+    def _fetch(self, url: str, ref: str, path: str) -> None:
+        from ccc import pipeline_install
+
+        try:
+            source = pipeline_install.fetch(url, ref, path)
+        except ValueError as exc:
+            self.app.call_from_thread(self.query_one("#install-error", Static).update, Text(str(exc)))
+            return
+        self.app.call_from_thread(self._offer, source)
+
+    def _offer(self, source) -> None:
+        from ccc import pipeline_install
+
+        found = pipeline_install.workflows(source)
+        if not found:
+            self.query_one("#install-error", Static).update(Text(_(
+                "No workflow in {url} — a repository keeps them as JSON files in its top folder or in workflows/ "
+                "(or say which folder).").format(url=source.url)))
+            return
+        self.query_one("#install-error", Static).update("")
+        question = _("Install {n} workflow(s), off? They run commands on this machine, connect to the addresses in "
+                     "them and tell AI what to do, with full permissions.").format(n=len(found))
+        taken = pipeline_install.conflicts(self.storage, source)
+        if taken:
+            question += "\n" + _("They replace your workflows {names}.").format(names=", ".join(taken))
+
+        def answered(yes: bool | None) -> None:
+            if yes:
+                names = pipeline_install.install(self.storage, source)
+                missing = sorted({m for one in found for m in pipeline_install.missing_secrets(one.definition)})
+                if missing:
+                    self.notify(_("They need secrets you haven't set: {names} — ccc workflow secrets set NAME.")
+                                .format(names=", ".join(missing)), severity="warning", timeout=15)
+                self.dismiss(names[0])
+
+        self.app.push_screen(ConfirmModal(_("Install workflows from git"),
+                                          pipeline_install.describe_source(source) + "\n\n" + question), answered)
 
     def action_cancel(self) -> None:
         self.dismiss(None)

@@ -222,6 +222,8 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("workflows.delete", N_("Delete the workflow (its runs stay)")),
         ("workflows.import", N_("Import a workflow from a file (shows everything it does first)")),
         ("workflows.export", N_("Export the workflow as NAME.ccc-workflow.json")),
+        ("workflows.install", N_("Install workflows from a git repository (shows them first, installed off)")),
+        ("workflows.update", N_("Update the workflow from its git repository (shows the diff first)")),
         ("workflow_run.rerun", N_("In a run: start it again from the selected node")),
         ("workflow_run.stop", N_("In a run: stop it")),
         ("workflow_run.explain", N_("In a failed run: Claude explains why and proposes a fix")),

@@ -183,6 +183,8 @@ uvádějí výchozí klávesy.
 | `Del` | Smazat workflow (běhy zůstanou) |
 | `i` | Importovat workflow ze souboru (nejdřív ukáže všechno, co dělá) |
 | `o` | Exportovat workflow jako NÁZEV.ccc-workflow.json |
+| `f` | Nainstalovat workflow z git repozitáře (nejdřív je ukáže, nainstalují se vypnutá) |
+| `F` | Aktualizovat workflow z jeho git repozitáře (nejdřív ukáže rozdíl) |
 | `r` | V běhu: spustit znovu od vybraného uzlu |
 | `x` | V běhu: zastavit ho |
 | `a` | V neprošlém běhu: Claude vysvětlí proč a navrhne opravu |

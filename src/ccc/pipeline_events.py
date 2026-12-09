@@ -11,6 +11,12 @@ schedule (ccc.pipelines):
 - file          a file or folder that changed ({{event.changed}}).
 - conversation  a task of a conversation (or of any) that ended.
 - workflow      a run of another workflow that ended.
+- ccc           something ccc itself did (#415, ccc.ccc_events): a
+                conversation created / archived / deleted, an approval
+                that waits, a usage limit hit or reset, a failed task, a
+                worktree created or removed, a shell tile's agent state,
+                a notification, the daemon started or updated —
+                {{event.…}} is what the event says of it.
 
 The first look at a source only remembers what is there: what existed
 before you turned the workflow on doesn't start runs. Only workflows that
@@ -35,11 +41,12 @@ from ccc.models import PipelineRun, PipelineStatus
 
 logger = logging.getLogger(__name__)
 
-WATCHED = ("poll", "github", "forgejo", "file", "conversation", "workflow")
+WATCHED = ("poll", "github", "forgejo", "file", "conversation", "workflow", "ccc")
 SEEN_KEEP = 500  # ids of items a poll remembers
 FIRE_AT_ONCE = 20  # runs one check may start (a flood of new items waits for the next check)
 FILES_MAX = 5000  # files of a watched folder that are compared
 WEBHOOK_BODY_MAX = 1024 * 1024
+CCC_STALE = timedelta(minutes=10)  # an event of ccc older than this starts nothing
 _REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
@@ -91,6 +98,18 @@ def validate_trigger(raw: dict, own_name: str) -> dict:
         if on not in ("succeeded", "failed", "any"):
             raise ValueError(_("{where}: “on” is succeeded, failed or any.").format(where=where))
         clean["on"] = on
+    elif kind == "ccc":
+        from ccc import ccc_events
+
+        on = raw.get("on")
+        names = [on] if isinstance(on, str) else on
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) and ccc_events.valid_on(n.strip())
+                                                                for n in names):
+            raise ValueError(_("{where}: “on” is one of {events} (or a list of them; “conversation.*” for a "
+                               "group).").format(where=where, events=", ".join(ccc_events.EVENTS)))
+        clean["on"] = [n.strip() for n in names]
+        for key in ("conversation", "folder", "board"):
+            clean[key] = pipelines._str(raw, key, where)
     return clean
 
 
@@ -110,6 +129,10 @@ def describe(trigger: dict) -> str:
             conversation=trigger["conversation"] or _("any conversation"), on=trigger["on"])
     if kind == "workflow":
         return _("a run of {workflow} ended ({on})").format(workflow=trigger["workflow"], on=trigger["on"])
+    if kind == "ccc":
+        limits = [f"{key} {trigger[key]}" for key in ("conversation", "folder", "board") if trigger.get(key)]
+        return _("ccc: {events}").format(events=", ".join(trigger["on"])) + (
+            f" ({', '.join(limits)})" if limits else "")
     return kind
 
 
@@ -291,6 +314,66 @@ def check_workflow(storage, trigger: dict, state: dict) -> tuple[list[dict], dic
     return events[:FIRE_AT_ONCE], {**state, "last_run": max(newest, last)}
 
 
+def _ccc_match(trigger: dict, event: dict) -> bool:
+    """Does an event of ccc (its name and data) pass the trigger's `on` and filters?"""
+    from ccc import ccc_events
+
+    if not ccc_events.matches(trigger["on"], event["name"]):
+        return False
+    data = event["data"]
+    wanted = trigger.get("conversation")
+    if wanted and wanted not in (str(data.get("conversation", "")), str(data.get("conversation_id", ""))):
+        return False
+    wanted = trigger.get("board")
+    if wanted and wanted not in (str(data.get("board", "")), str(data.get("board_id", ""))):
+        return False
+    wanted = trigger.get("folder")
+    if wanted:
+        folder = data.get("folder") or data.get("path") or ""
+        top = str(Path(wanted).expanduser()).rstrip("/")
+        if not folder or not (folder == top or folder.startswith(top + "/")):
+            return False
+    return True
+
+
+def check_ccc(storage, name: str, trigger: dict, state: dict, now: datetime) -> tuple[list[dict], dict]:
+    """New events of ccc for this workflow — never one its own runs led to (the chain), no chain deeper than
+    pipelines.MAX_DEPTH, and at most ccc_events.PER_MINUTE runs a minute."""
+    from ccc import ccc_events
+
+    last = state.get("last_event")
+    if last is None:
+        return [], {**state, "last_event": storage.last_ccc_event_id()}
+    minute = now.strftime("%Y-%m-%dT%H:%M")
+    fired = state.get("fired", 0) if state.get("minute") == minute else 0
+    events = []
+    for event in storage.ccc_events_after(last):
+        last = event["id"]
+        chain = [n for n in event["chain"] if isinstance(n, str)]
+        if not _ccc_match(trigger, event):
+            continue
+        if datetime.fromisoformat(event["at"]) < now - CCC_STALE:
+            continue  # kept while the workflow was off (or the daemon down): that moment is gone
+        if name in chain:
+            logger.info("workflow %s: %s skipped — it comes from the workflow's own run", name, event["name"])
+            continue
+        if len(chain) >= pipelines.MAX_DEPTH:
+            logger.warning("workflow %s: %s skipped — workflows led to each other deeper than %d", name,
+                           event["name"], pipelines.MAX_DEPTH)
+            continue
+        if fired >= ccc_events.PER_MINUTE:
+            logger.warning("workflow %s: %s skipped — more than %d runs from ccc's events this minute", name,
+                           event["name"], ccc_events.PER_MINUTE)
+            continue
+        fired += 1
+        data = dict(event["data"])
+        if event["name"] == "conversation.created" and "parent_id" not in data:
+            queue = storage.find_queue(data.get("conversation_id"))
+            data["parent_id"] = getattr(queue, "parent_id", None) if queue else None
+        events.append({**data, "on": event["name"], "at": event["at"], "chain": chain})
+    return events, {**state, "last_event": last, "minute": minute, "fired": fired}
+
+
 async def fire(storage, now: datetime | None = None) -> list[PipelineRun]:
     """Look at every watched source that's due and start a run per event. A source that can't be read is
     logged and tried again at its next time."""
@@ -316,6 +399,8 @@ async def fire(storage, now: datetime | None = None) -> list[PipelineRun]:
                     events, state = await asyncio.to_thread(check_file, trigger, state)
                 elif kind == "conversation":
                     events, state = check_conversation(storage, trigger, state)
+                elif kind == "ccc":
+                    events, state = check_ccc(storage, pipeline.name, trigger, state, now)
                 else:
                     events, state = check_workflow(storage, trigger, state)
                 state.pop("error", None)

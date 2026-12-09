@@ -10,7 +10,7 @@ import getpass
 import sys
 import time
 
-from ccc import loops_cli, pipeline_secrets, pipelines
+from ccc import loops_cli, pipeline_install, pipeline_secrets, pipelines
 from ccc.i18n import _
 from ccc.models import PipelineStatus
 
@@ -28,6 +28,15 @@ def add_parser(subparsers) -> None:
     imp.add_argument("--yes", action="store_true",
                      help=_("save it — after reading what it runs, where it connects and what it tells AI"))
     imp.add_argument("--replace", action="store_true", help=_("replace your workflow of the same name"))
+    inst = sub.add_parser("install", help=_("Show the workflows of a git repository; install them (off) with --yes"))
+    inst.add_argument("source", metavar="URL[#REF]", help=_("the repository's address, # a branch, tag or commit"))
+    inst.add_argument("--path", default="", help=_("the folder in the repository with the workflows"))
+    inst.add_argument("--yes", action="store_true",
+                      help=_("install them — after reading what they run, where they connect and what they tell AI"))
+    inst.add_argument("--replace", action="store_true", help=_("replace your workflows of the same names"))
+    upd = sub.add_parser("update", help=_("Show what changed in a workflow's git repository; take it with --yes"))
+    upd.add_argument("name")
+    upd.add_argument("--yes", action="store_true", help=_("take the change — after reading it"))
     exp = sub.add_parser("export", help=_("Write a workflow to FOLDER/<name>.ccc-workflow.json"))
     exp.add_argument("name")
     exp.add_argument("folder")
@@ -173,6 +182,7 @@ def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
     command = args.workflow_command
     if command == "list":
         found = storage.list_pipelines()
+        origins = storage.pipeline_origins()
         if not found:
             print(_("No workflows yet — import one: ccc workflow import FILE"))
         for pipeline in found:
@@ -182,12 +192,18 @@ def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
             print(f"{pipeline.name:<24} {state:<8} {_triggers(pipeline.definition):<24} {_('next')} {when}  "
                   f"{_('last')} {_(pipelines.STATUS_LABELS[last[0].status]) if last else '—'}")
             print(f"    {pipelines.describe(pipeline.definition)}")
+            origin = pipeline_install.origin_text(origins.get(pipeline.name))
+            if origin:
+                print("    " + _("from {origin}").format(origin=origin))
         return 0
     if command == "show":
         pipeline = storage.find_pipeline(args.name)
         if pipeline is None:
             raise ValueError(_("No workflow “{name}”.").format(name=args.name))
         print(pipelines.details(pipeline.definition))
+        origin = pipeline_install.origin_text(storage.pipeline_origin(pipeline.name))
+        if origin:
+            print(_("Installed from {origin}").format(origin=origin))
         return 0
     if command == "import":
         definition = pipelines.read_definition(args.path)
@@ -203,6 +219,10 @@ def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
         pipelines.save(storage, definition)
         print(_("Workflow “{name}” saved.").format(name=definition["name"]))
         return 0
+    if command == "install":
+        return _install(storage, args)
+    if command == "update":
+        return _update(storage, args)
     if command == "export":
         print(_("Exported to {path}").format(path=pipelines.export(storage, args.name, args.folder)))
         return 0
@@ -249,6 +269,65 @@ def run(storage, args: argparse.Namespace, sleep=time.sleep) -> int | None:
     if command == "explain":
         return _explain(storage, args)
     return None
+
+
+def _confirmed(yes: bool, question: str) -> bool:
+    """--yes, or asked here when a person is at the terminal."""
+    if yes:
+        return True
+    if not sys.stdin.isatty():
+        return False
+    return input(question + " [y/N] ").strip().lower() in ("y", "yes", "a", "ano")
+
+
+def _install(storage, args) -> int:
+    url, ref = pipeline_install.split_source(args.source)
+    source = pipeline_install.fetch(url, ref, args.path)
+    print(pipeline_install.describe_source(source))
+    found = pipeline_install.workflows(source)
+    if not found:
+        raise ValueError(_("No workflow in {url} — a repository keeps them as JSON files in its top folder or in "
+                           "workflows/ (or say where with --path).").format(url=url))
+    taken = pipeline_install.conflicts(storage, source)
+    if taken and not args.replace:
+        raise ValueError(_("You have workflows called {names} already: --replace to overwrite them.").format(
+            names=", ".join(taken)))
+    print()
+    if not _confirmed(args.yes, _("Install {n} workflow(s), off?").format(n=len(found))):
+        print(_("Not installed. A workflow runs commands on this machine, connects to the addresses above and "
+                "tells AI what to do, with full permissions — read the above; install with --yes."))
+        return 1
+    names = pipeline_install.install(storage, source)
+    print(_("Installed: {names}. A new one is off: turn it on with ccc workflow enable NAME.").format(
+        names=", ".join(f"{n} ({_('on') if storage.find_pipeline(n).enabled else _('off')})" for n in names)))
+    missing = sorted({m for one in found for m in pipeline_install.missing_secrets(one.definition)})
+    if missing:
+        print(_("They need secrets you haven't set: {names} — ccc workflow secrets set NAME.").format(
+            names=", ".join(missing)))
+    return 0
+
+
+def _update(storage, args) -> int:
+    update = pipeline_install.check_update(storage, args.name)
+    if update.definition is None:
+        raise ValueError(update.error)
+    if not update.diff:
+        print(_("“{name}” is up to date ({commit}).").format(name=args.name, commit=update.source.commit[:12]))
+        if update.source.commit != update.origin["commit"]:
+            pipeline_install.apply_update(storage, update)
+        return 0
+    print(update.diff)
+    missing = pipeline_install.missing_secrets(update.definition)
+    if missing:
+        print(_("It needs secrets you haven't set: {names} — ccc workflow secrets set NAME.").format(
+            names=", ".join(missing)))
+    print()
+    if not _confirmed(args.yes, _("Take this change?")):
+        print(_("Not changed: read the above; take it with --yes."))
+        return 1
+    pipeline_install.apply_update(storage, update)
+    print(_("“{name}” updated to {commit}.").format(name=args.name, commit=update.source.commit[:12]))
+    return 0
 
 
 def _webhook(storage, args) -> int:

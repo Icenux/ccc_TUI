@@ -34,8 +34,9 @@ pod tlačítky, `↑` `↓` posouvají, `✕` maže), vpravo vybraný uzel — i
 typ, na co čeká a pole jeho typu. Uložení zkontroluje celé workflow a
 řekne, co je špatně. `E` ho místo toho upraví jako JSON v editoru. `r`
 ho spustí (zeptá se na vstupy), mezerník vypne a zapne plán a události, `i`
-importuje soubor (nejdřív ukáže všechno, co dělá), `o` ho exportuje,
-Del ho smaže.
+importuje soubor (nejdřív ukáže všechno, co dělá), `f` nainstaluje
+workflow z repozitáře git a `F` vybrané z něj aktualizuje
+([Sdílení workflow](#sdílení-workflow-git)), `o` ho exportuje, Del ho smaže.
 
 ## Workflow
 
@@ -142,6 +143,77 @@ píšou jako jeden spouštěč JSON na řádek:
 
 První pohled na zdroj si jen zapamatuje, co tam je: issues, soubory
 nebo úkoly z dřívějška běhy nespustí.
+
+### Události ccc
+
+`{"type": "ccc", "on": "worktree.created"}` spustí běh, když něco udělá
+samo ccc — `on` je jedna událost, jejich seznam nebo skupina
+(`"conversation.*"`, `"*"`). `conversation`, `folder` a `board` ji zúží:
+`{"type": "ccc", "on": "task.failed", "conversation": "shop"}` (název nebo
+id), `"folder": "~/projekty"` (ta složka a všechno v ní).
+
+| `on` | kdy | `{{event.…}}` |
+|---|---|---|
+| `conversation.created` | vznikla konverzace (TUI, `ccc conversation new`, API) | `conversation_id`, `conversation`, `folder`, `mode`, `account`, `parent_id` |
+| `conversation.archived` / `conversation.deleted` | archivovaná / smazaná | `conversation_id`, `conversation`, `folder` |
+| `approval.waiting` | konverzace čeká, až [schválíš](approvals.md) nástroj | `conversation_id`, `conversation`, `folder`, `request_id`, `tool`, `input` |
+| `limit.hit` | konverzace se zastavila na [limitu](limits.md) | `conversation_id`, `conversation`, `folder`, `window` (`5h` / `week`), `reset_at`, `waits` (`auto` / `you`) |
+| `limit.reset` | po resetu pokračuje sama | `conversation_id`, `conversation`, `folder` |
+| `task.failed` | úkol skončil chybou | `conversation_id`, `conversation`, `folder`, `item_id`, `prompt`, `error` |
+| `worktree.created` | ccc založilo konverzaci vlastní git worktree | `path`, `branch`, `repo`, `conversation_id`, `conversation` |
+| `worktree.removed` | složka toho worktree zmizela (`git worktree remove`) | totéž |
+| `tile.state` | agent ve shellové dlaždici [boardu](board.md) změnil stav: `working`, `blocked`, `idle`, `unknown` nebo `none` (žádný agent) | `tile`, `board_id`, `board`, `folder`, `state`, `previous`, `agent` |
+| `notification` | ccc vytvořilo [notifikaci](notifications.md) | `id`, `category`, `text` |
+| `ccc.started` / `ccc.updated` | daemon ccc nastartoval / běží nová verze | `version` (`previous`) |
+
+Každá událost má navíc `on` (svůj název) a `at`. Typická je **příprava**
+nového worktree:
+
+```json
+{"name": "bootstrap", "triggers": [{"type": "ccc", "on": "worktree.created"}],
+ "nodes": [{"id": "deps", "type": "shell", "folder": "{{event.path}}",
+            "command": "cp {{event.repo | quote}}/.env . && npm ci"}]}
+```
+
+Události daemon uvidí do několika sekund, ať vzniknou kdekoli. Událost,
+která přišla z běhu workflow, to samé workflow znovu nespustí (ani žádné
+hlouběji než 5 v takovém řetězu — i přes `ccc conversation …` v jeho uzlu
+Shell), a jedno workflow spustí z událostí ccc nejvýš 20 běhů za minutu.
+Události starší než 10 minut (z doby, kdy bylo workflow vypnuté) nespustí
+nic.
+
+## Sdílení workflow (git)
+
+Repozitář workflow je README a workflow jako soubory JSON v obvyklém
+formátu (co zapíše `ccc workflow export`) — v jeho hlavní složce nebo ve
+`workflows/`:
+
+```
+README.md
+workflows/bootstrap.ccc-workflow.json
+workflows/notify-approvals.ccc-workflow.json
+```
+
+```
+ccc workflow install https://git.example.ts.net/nekdo/proj           # nejdřív všechno ukáže
+ccc workflow install https://git.example.ts.net/nekdo/proj#v1 --yes  # větev, tag nebo commit
+ccc workflow install file:///home/user/projekty/flows --path ci --yes
+ccc workflow update bootstrap        # změna jako diff; --yes ji převezme
+ccc workflow list                    # ukáže, odkud které je
+```
+
+Repozitář se naklonuje do mezipaměti ccc. Než se cokoli uloží, uvidíš,
+co každé workflow dělá: spouštěče, každý příkaz, adresu a prompt, a
+**tajemství**, která potřebuje (s poznámkou *nenastaveno*, když je
+nemáš). Nainstalovaná workflow jsou **vypnutá** — nic nespustí, dokud je
+nezapneš (mezerník, `ccc workflow enable`); nová instalace téhož
+repozitáře nechá zapnuté, co jsi zapnul. Tajemství nikdy nejsou součástí
+workflow: nastav je přes `ccc workflow secrets set NÁZEV`. Tvoje workflow
+stejného názvu se nahradí jen s `--replace`. ccc si pamatuje, odkud
+které je (adresa, ref, soubor a commit): `update` ho stáhne znovu a ukáže,
+co se změnilo; jestli je zapnuté, zůstane. V kartě Workflow: `f`
+(Instalovat z gitu…) a `F` (aktualizace); graf ukazuje, odkud workflow
+pochází.
 
 ## Tajemství
 

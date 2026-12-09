@@ -54,6 +54,7 @@ ccc-tui`); changed in Settings they work right away.
 | `ccc hooks stop CONVERSATION` | stop its hook |
 | `ccc hooks import FILE` / `export TEMPLATE FOLDER` / `delete TEMPLATE` | your own templates as JSON |
 | `ccc workflow import FILE [--yes] [--replace]` / `export NAME FOLDER` / `delete NAME` | your [workflows](workflow.md) as JSON; the import shows everything one does and saves it only with `--yes` |
+| `ccc workflow install URL[#REF] [--path FOLDER] [--yes] [--replace]` / `update NAME [--yes]` | [workflows from a git repository](workflow.md#sharing-workflows-git): shows everything first, installs them off, remembers where they came from; `update` shows the change as a diff |
 | `ccc workflow list` / `show NAME` | workflows (on/off, triggers, next and last run) / everything one does, node by node |
 | `ccc workflow run NAME [-i NAME=VALUE]…` | start one; `--wait` = wait until it ends (exit code 0 when it succeeded), `--now` = run it here instead of in the daemon |
 | `ccc workflow runs [NAME]` / `log RUN` / `stop RUN` | runs, newest first / what each node got and gave back / stop a run |

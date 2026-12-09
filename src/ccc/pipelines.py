@@ -85,10 +85,12 @@ FORGE_ACTIONS = ("comment", "create_issue", "close_issue", "add_labels", "create
 FILE_ACTIONS = ("read", "write", "append", "list")
 FILE_MAX_BYTES = 5 * 1024 * 1024
 LOOP_MAX_ITEMS = 1000
-TRIGGER_TYPES = ("manual", "schedule", "webhook", "poll", "github", "forgejo", "file", "conversation", "workflow")
+TRIGGER_TYPES = ("manual", "schedule", "webhook", "poll", "github", "forgejo", "file", "conversation", "workflow",
+                 "ccc")
 TRIGGER_LABELS = {"manual": N_("manually"), "schedule": N_("on schedule"), "webhook": N_("webhook"),
                   "poll": N_("new item"), "github": N_("GitHub"), "forgejo": N_("Forgejo"), "file": N_("file changed"),
-                  "conversation": N_("conversation"), "workflow": N_("after a workflow")}
+                  "conversation": N_("conversation"), "workflow": N_("after a workflow"),
+                  "ccc": N_("ccc event")}
 NODE_STATUS_LABELS = {"running": N_("running…"), "done": N_("done"), "skipped": N_("skipped"), "error": N_("error"),
                       "reused": N_("taken over"), "waiting": N_("waits for you"), "approved": N_("approved"),
                       "rejected": N_("rejected")}
@@ -760,7 +762,9 @@ async def run_ai(node: dict, ctx: _Context) -> dict:
     if agent_name and agent is None:
         raise NodeError(_("There's no agent profile “{name}” (ccc profile list).").format(name=agent_name))
     session = str(uuid.uuid4())
-    env = profiles.env_for(agent_name)
+    from ccc import ccc_events
+
+    env = ccc_events.chain_env(profiles.env_for(agent_name))  # what the agent runs knows its workflow (loops)
     if agent is not None and agent.is_command:
         argv = backends.run_command(agent, session, prompt, False, folder)
         refused = backends.too_long(argv)
@@ -789,7 +793,9 @@ async def run_ai(node: dict, ctx: _Context) -> dict:
 
 async def run_shell(node: dict, ctx: _Context) -> dict:
     command = ctx.render(node["command"])
-    env = {**os.environ, **{k: ctx.render(v) for k, v in node["env"].items()}}
+    from ccc import ccc_events
+
+    env = {**ccc_events.chain_env(), **{k: ctx.render(v) for k, v in node["env"].items()}}
     code, out, err = await _process(["/bin/sh", "-c", command], _folder(ctx.render(node["folder"])), env, None,
                                     node["timeout"])
     if code != 0 and not node["allow_failure"]:
@@ -1067,9 +1073,10 @@ class Executors:
         if depth > MAX_DEPTH:
             raise NodeError(_("Workflows run each other deeper than {n}.").format(n=MAX_DEPTH))
         values = {k: ctx.render(v) for k, v in node["inputs"].items()}
+        chain = [*(ctx.values["event"].get("chain") or []), ctx.values["run"]["workflow"]]
         try:
             child = start(self.storage, node["workflow"], values, trigger="workflow", here=True,
-                          event={"parent_run": ctx.values["run"]["id"], "depth": depth})
+                          event={"parent_run": ctx.values["run"]["id"], "depth": depth, "chain": chain})
         except ValueError as exc:
             raise NodeError(str(exc)) from None
         finished = await execute(self.storage, child, Executors(self.notifier, self.storage, self.poll,
@@ -1096,7 +1103,20 @@ def _shown_input(node: dict, ctx: _Context) -> str:
 
 async def execute(storage, run: PipelineRun, executors: Executors | None = None,
                   secrets: dict[str, str] | None = None, poll: float = 1.0) -> PipelineRun:
-    """Run every node of a run (in parallel where the graph lets them) and record what each did."""
+    """Run every node of a run (in parallel where the graph lets them) and record what each did. What ccc does
+    meanwhile on the run's behalf raises events that know they come from it (ccc_events: no loops)."""
+    from ccc import ccc_events
+
+    chain = [n for n in (run.event.get("chain") or []) if isinstance(n, str)]
+    token = ccc_events.set_chain([*chain, run.pipeline])
+    try:
+        return await _execute(storage, run, executors, secrets, poll)
+    finally:
+        ccc_events.reset_chain(token)
+
+
+async def _execute(storage, run: PipelineRun, executors: Executors | None, secrets: dict[str, str] | None,
+                   poll: float) -> PipelineRun:
     executors = executors or Executors()
     if executors.storage is None:
         executors.storage = storage

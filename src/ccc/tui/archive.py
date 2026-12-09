@@ -50,6 +50,11 @@ class ArchiveScreen(ConversationsScreen):
             return False
         return super().check_action(action, parameters)
 
+    def _cli_queue(self) -> Queue | None:
+        # No Claude Code runs next to the Archive — also not for the one just restored (Enter): until
+        # Conversations takes over, the Archive opened its pane, and closed it again on leaving.
+        return None
+
     def _shows_nothing(self, queue: Queue | None) -> bool:
         # An archived conversation's transcript is shown (read only).
         return queue is None

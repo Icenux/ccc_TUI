@@ -245,11 +245,12 @@ class CCContinueApp(App):
         return local_notify.over_ssh(os.environ)
 
     def show_notifications(self, rows: list[dict], toast: bool, terminal: bool) -> None:
+        from ccc.tui import notification_popup
+
         for row in rows:
             heading = local_notify.title(row["category"])
             if toast:
-                self.notify(row["text"], title=heading, timeout=8,
-                            severity="warning" if local_notify.urgent(row["category"]) else "information")
+                notification_popup.show(self.screen, heading, row["text"], row["category"])
             if terminal:
                 self.terminal_notification(heading, row["text"])
         refresh = getattr(self.screen, "notifications_changed", None)

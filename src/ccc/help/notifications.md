@@ -8,8 +8,10 @@ since you last looked is marked `●`; opening the view marks it read.
 
 ## Where you see them
 
-- **In ccc's window** — a short note in the corner, wherever you are in
-  ccc. Over SSH too: it is part of ccc's screen.
+- **In ccc's window** — ccc's own notification window in the top right
+  corner, wherever you are in ccc. Over SSH too: ccc draws it on its own
+  screen. It closes by itself after a while; a click on it opens this
+  view.
 - **On the desktop** of the computer ccc runs on — a system notification
   (`notify-send`) with ccc's own sound. The daemon shows it, so it comes
   with ccc's window closed too. Without a desktop (a server) nothing
@@ -41,10 +43,10 @@ ccc keeps the newest 500.
 
 ## The sound
 
-Two soft bell strokes a fifth apart, ccc's own: it is computed from
-nothing but arithmetic (`assets/sounds/make_notify_sound.py` in the source),
-no sample or recording. The [Android app](android-api.md) plays the same
-sound for its notifications.
+A warm synth chord that opens up, with two high pings on top — 1.5
+seconds, ccc's own: made in LMMS from its synthesizers alone, no preset
+and no sample (`assets/sounds/notify.mmp` in the source). The
+[Android app](android-api.md) plays the same sound for its notifications.
 
 ## On another computer, without ccc open
 

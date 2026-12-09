@@ -145,7 +145,7 @@ def test_the_first_player_there_is_plays_the_sound(monkeypatch):
 
 def test_the_sound_is_shipped_short_and_not_clipped():
     with wave.open(str(local_notify.sound_path())) as sound:
-        assert (sound.getnchannels(), sound.getsampwidth(), sound.getframerate()) == (1, 2, 44100)
+        assert sound.getnchannels() in (1, 2) and (sound.getsampwidth(), sound.getframerate()) == (2, 44100)
         assert 0.5 < sound.getnframes() / sound.getframerate() < 2
         frames = sound.readframes(sound.getnframes())
     samples = memoryview(frames).cast("h")
@@ -220,44 +220,72 @@ def _offline(monkeypatch, tmp_path):
     monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
 
 
+def _popups(app):
+    from ccc.tui.notification_popup import NotificationPopup
+
+    return [(p.border_title, p.text, p.has_class("-urgent")) for p in app.screen.query(NotificationPopup)]
+
+
 @pytest.mark.asyncio
-async def test_tui_shows_a_new_one_in_the_corner_and_lists_it_in_the_view(tmp_path, monkeypatch, _offline):
+async def test_tui_shows_its_own_window_and_lists_it_in_the_view(tmp_path, monkeypatch, _offline):
     from ccc.tui.app import CCContinueApp
     from ccc.tui.notifications_page import NotificationsScreen
 
     Storage(tmp_path / "history.db").add_notification("from before", CAT_QUEUE)
     app = CCContinueApp(str(tmp_path / "history.db"))
-    toasts, terminal = [], []
-    monkeypatch.setattr(app, "notify", lambda text, **kw: toasts.append((text, kw.get("title"))))
+    terminal = []
     monkeypatch.setattr(CCContinueApp, "_terminal_is_remote", staticmethod(lambda: True))
     monkeypatch.setattr(app, "terminal_notification", lambda heading, text: terminal.append(text))
     async with app.run_test(size=(140, 45)) as pilot:
         await pilot.pause()
         app.storage.add_notification("✋ approve", CAT_ATTENTION)
+        app.storage.add_notification("done", CAT_QUEUE)
         app.check_notifications()
         await app.workers.wait_for_complete()
         await pilot.pause()
-        assert toasts == [("✋ approve", "ccc · Needs you")] and terminal == ["✋ approve"]
+        # Newest on top, the urgent one marked.
+        assert _popups(app) == [("🔔 ccc · Queue", "done", False),
+                                ("🔔 ccc · Needs you", "✋ approve", True)]
+        assert terminal == ["✋ approve", "done"]
         await pilot.press("I")
         await pilot.pause()
         assert isinstance(app.screen, NotificationsScreen)
         table = app.screen.query_one("#notifications-table", DataTable)
-        assert table.row_count == 2
+        assert table.row_count == 3
         assert app.storage.unread_notifications() == 0
         await pilot.press("delete")
         await pilot.pause()
-        assert [r["text"] for r in app.storage.list_notifications()] == ["from before"]
+        assert [r["text"] for r in app.storage.list_notifications()] == ["✋ approve", "from before"]
 
 
 @pytest.mark.asyncio
-async def test_tui_in_the_corner_can_be_switched_off(tmp_path, monkeypatch, _offline):
+async def test_tui_window_keeps_three_and_a_click_opens_the_view(tmp_path, monkeypatch, _offline):
+    from ccc.tui.app import CCContinueApp
+    from ccc.tui.notification_popup import NotificationPopup
+    from ccc.tui.notifications_page import NotificationsScreen
+
+    app = CCContinueApp(str(tmp_path / "history.db"))
+    monkeypatch.setattr(CCContinueApp, "_terminal_is_remote", staticmethod(lambda: False))
+    async with app.run_test(size=(140, 45)) as pilot:
+        await pilot.pause()
+        for n in range(5):
+            app.storage.add_notification(f"n{n}", CAT_QUEUE)
+        app.check_notifications()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert [text for _t, text, _u in _popups(app)] == ["n4", "n3", "n2"]
+        await pilot.click(NotificationPopup)
+        await pilot.pause()
+        assert isinstance(app.screen, NotificationsScreen)
+
+
+@pytest.mark.asyncio
+async def test_tui_window_can_be_switched_off(tmp_path, monkeypatch, _offline):
     from ccc.tui.app import CCContinueApp
 
     storage = Storage(tmp_path / "history.db")
     local_notify.set_switch(storage, local_notify.TOAST_KEY, False)
     app = CCContinueApp(str(tmp_path / "history.db"))
-    toasts = []
-    monkeypatch.setattr(app, "notify", lambda text, **kw: toasts.append(text))
     monkeypatch.setattr(CCContinueApp, "_terminal_is_remote", staticmethod(lambda: False))
     async with app.run_test(size=(140, 45)) as pilot:
         await pilot.pause()
@@ -265,4 +293,4 @@ async def test_tui_in_the_corner_can_be_switched_off(tmp_path, monkeypatch, _off
         app.check_notifications()
         await app.workers.wait_for_complete()
         await pilot.pause()
-        assert toasts == []
+        assert _popups(app) == []

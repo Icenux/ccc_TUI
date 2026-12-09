@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass
 
 from ccc import mcp_servers, plugins, profiles, tmux
+from ccc.i18n import _
 from ccc.live_delivery import DeliveryResult
 from ccc.models import DeliveryMode, Queue
 from ccc.runner import SESSION_SELECTING_FLAGS
@@ -233,9 +234,41 @@ def ensure_shell(tile_id: int, folder: str) -> bool:
     if not os.path.isdir(folder):
         folder = os.path.expanduser("~")
     _tmux("new-session", "-d", "-s", shell_target(tile_id), "-x", "200", "-y", "50", "-c", folder,
-          os.environ.get("SHELL") or "/bin/sh")
+          *shell_command(tile_id))
     make_transparent()
     return shell_running(tile_id)
+
+
+# Prints the tile's saved screen, a line saying when it's from, then becomes the shell.
+_RESTORE_SCRIPT = 'cat -- "$1"; printf "\\033[2m— %s —\\033[0m\\n" "$2"; exec "$3"'
+
+
+def shell_command(tile_id: int) -> list[str]:
+    """What a shell tile's session runs: the user's shell — after its saved screen when there is one (#412,
+    tile_resume: kept only when that's turned on)."""
+    from datetime import datetime
+
+    from ccc import tile_resume
+
+    shell = os.environ.get("SHELL") or "/bin/sh"
+    saved = tile_resume.history_file(tile_id)
+    try:
+        when = datetime.fromtimestamp(saved.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+    except OSError:
+        return [shell]
+    return ["/bin/sh", "-c", _RESTORE_SCRIPT, "ccc-restore", str(saved),
+            _("restored from {time}").format(time=when), shell]
+
+
+def type_in_shell(tile_id: int, line: str) -> bool:
+    """Type a line into the shell tile and press Enter (it's at its prompt: tile_resume checks)."""
+    try:
+        typed = _tmux("send-keys", "-t", shell_exact(tile_id), "-l", line)
+        if typed.returncode != 0:
+            return False
+        return _tmux("send-keys", "-t", shell_exact(tile_id), "Enter").returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def shell_pids() -> dict[int, int]:
@@ -255,17 +288,22 @@ def shell_pids() -> dict[int, int]:
     return pids
 
 
-def capture_shell(tile_id: int) -> str:
-    """The shell tile's screen; "" when tmux fails (see shell_pids)."""
+def capture_shell(tile_id: int, history: int = 0) -> str:
+    """The shell tile's screen — with `history` lines above it, wrapped lines joined; "" when tmux fails
+    (see shell_pids)."""
+    more = ("-J", "-S", f"-{history}") if history > 0 else ()
     try:
-        result = _tmux("capture-pane", "-p", "-t", shell_exact(tile_id))
+        result = _tmux("capture-pane", "-p", *more, "-t", shell_exact(tile_id))
     except (OSError, subprocess.SubprocessError):
         return ""
     return result.stdout if result.returncode == 0 else ""
 
 
 def end_shell(tile_id: int) -> None:
-    """The tile is gone: its shell ends too."""
+    """The tile is gone: its shell ends too, its saved screen goes."""
+    from ccc import tile_resume
+
+    tile_resume.forget_history(tile_id)
     _tmux("kill-session", "-t", shell_exact(tile_id))
 
 
@@ -441,7 +479,7 @@ def confirm(queue_id: int, sleep=time.sleep) -> bool:
     """Accept the folder-trust dialog: move the cursor to the "yes" choice
     and press Enter only once the screen shows it selected — Enter on a
     pre-selected "No, exit" would quit Claude. True if confirmed."""
-    for _ in range(TRUST_SELECT_ATTEMPTS):
+    for _attempt in range(TRUST_SELECT_ATTEMPTS):
         selected = trust_choice_selected(capture(queue_id))
         if selected is None:
             return False

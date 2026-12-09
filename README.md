@@ -126,7 +126,9 @@ phone via Remote Control.
   by side, each the real Claude Code / shell in its own tile; named boards
   as tabs that keep running in the background, five layouts and a layout
   mode (`Alt+B`) to resize and swap tiles; Claude Code started by hand in a
-  shell tile shows in its title whether it works, needs you or is done.
+  shell tile shows in its title whether it works, needs you or is done;
+  after a restart a shell tile offers to run again what ran in it (Claude
+  Code via `--resume`, or the last command), and can show its old screen.
 - **Your own keyboard shortcuts** — every key can be changed (Settings or
   `ccc keys`), each new one is checked for collisions with ccc, Claude
   Code and the terminal first; export / import them as `ccc-keys.json`.

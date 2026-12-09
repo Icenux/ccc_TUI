@@ -425,6 +425,8 @@ class Storage:
             self._add_column(conn, "pipeline_runs", "resume", "TEXT NOT NULL DEFAULT '{}'")
             # What started a run (#396): the webhook's body, the new issue, the file that changed…
             self._add_column(conn, "pipeline_runs", "event", "TEXT NOT NULL DEFAULT '{}'")
+            # What ran in a board's shell tile (#412, ccc.tile_resume): JSON, NULL = nothing to offer.
+            self._add_column(conn, "board_tiles", "resume", "TEXT")
         make_private(self.db_path)
 
 
@@ -1007,8 +1009,15 @@ class Storage:
 
     @staticmethod
     def _row_to_tile(row: sqlite3.Row) -> BoardTile:
+        resume = None
+        if row["queue_id"] is None and row["resume"]:
+            try:
+                resume = json.loads(row["resume"])
+            except ValueError:
+                resume = None  # written by something else: nothing to offer
         return BoardTile(id=row["id"], board_id=row["board_id"], position=row["position"],
-                         queue_id=row["queue_id"], folder=row["folder"])
+                         queue_id=row["queue_id"], folder=row["folder"],
+                         resume=resume if isinstance(resume, dict) else None)
 
     def list_boards(self) -> list[Board]:
         with closing(self._connect()) as conn:
@@ -1114,6 +1123,19 @@ class Storage:
             self._renumber_tiles(conn)
             conn.commit()
         return tile
+
+    def shell_tiles(self) -> list[BoardTile]:
+        """Every board's shell tiles."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute("SELECT * FROM board_tiles WHERE queue_id IS NULL ORDER BY id").fetchall()
+            return [self._row_to_tile(r) for r in rows]
+
+    def set_tile_resume(self, tile_id: int, resume: dict | None) -> None:
+        """What ran in the shell tile (ccc.tile_resume); None: nothing to offer."""
+        with closing(self._connect()) as conn:
+            conn.execute("UPDATE board_tiles SET resume = ? WHERE id = ? AND queue_id IS NULL",
+                         (json.dumps(resume) if resume is not None else None, tile_id))
+            conn.commit()
 
     def boarded_queues(self) -> dict[int, int]:
         """{conversation id: board id} of every conversation on a board."""

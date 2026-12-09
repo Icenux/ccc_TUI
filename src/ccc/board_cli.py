@@ -8,7 +8,9 @@ more than one tmux command, so they can't be plain tmux bindings.
   layout-mode on|off        the layout mode (Alt+B)
   jump N                    the keyboard into tile N (layout mode: 1–9)
   swap left|right|up|down   swap the active tile with its neighbour (layout mode: Ctrl+arrows)
-  relayout BOARD            lay the board out again (the window changed size)"""
+  relayout BOARD            lay the board out again (the window changed size)
+  resume --pane P           run again what ran in shell tile P before a restart (Alt+R, #412)
+  dismiss --pane P          dismiss that offer (Alt+D)"""
 from __future__ import annotations
 
 import argparse
@@ -38,6 +40,10 @@ def _parser() -> argparse.ArgumentParser:
     swap.add_argument("direction", choices=("left", "right", "up", "down"))
     relayout = sub.add_parser("relayout")
     relayout.add_argument("board", type=int)
+    for name in ("resume", "dismiss"):
+        offer = sub.add_parser(name)
+        offer.add_argument("--pane", required=True)
+        offer.add_argument("--client", default=None)
     return parser
 
 
@@ -52,6 +58,8 @@ def run(argv: list[str]) -> int:
     if args.command == "relayout":
         board_tmux.relayout(storage, args.board)
         return 0
+    if args.command in ("resume", "dismiss"):
+        return _offer(storage, args)
     board_id = board_tmux.shown_board()
     if board_id is None:
         return 0
@@ -80,6 +88,24 @@ def run(argv: list[str]) -> int:
     elif args.command == "swap" and window is not None:
         if board_tmux.swap(window, args.direction):
             board_tmux.capture(storage, board_id)
+    return 0
+
+
+def _offer(storage, args) -> int:
+    from ccc import tile_resume
+
+    tile_id = board_tmux.pane_tile(args.pane)
+    if tile_id is None:
+        return 1
+    board_tmux.clear_offer(args.pane)  # pressed twice quickly: the second one is a plain key again
+    if args.command == "dismiss":
+        tile_resume.dismiss(storage, tile_id)
+        return 0
+    try:
+        tile_resume.resume(storage, tile_id)
+    except tile_resume.ResumeError as error:
+        board_tmux.tell(args.client, str(error))
+        return 1
     return 0
 
 

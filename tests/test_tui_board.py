@@ -207,3 +207,36 @@ def test_a_conversation_title_keeps_its_name_out_of_tmux_styles(storage, tmp_pat
 
     queue = storage.create_queue("#[fg=red]x", str(tmp_path / "p"), "s-x", delivery_mode=DeliveryMode.INTERACTIVE)
     assert "##[fg=red]x" in tile_title(1, queue, False, False)
+
+
+def test_title_of_a_shell_tile_offering_what_ran_before_a_restart():
+    # #412: ↻ and what it would run again, the keys taking it, the folder.
+    from ccc.tui.board import tile_title
+
+    title = tile_title(4, None, False, False, "/srv/web", offer="npm run dev #1", offer_keys="Alt+R run again")
+    assert title == "4 #[bold,fg=yellow]↻#[default] npm run dev ##1 · Alt+R run again · /srv/web"
+
+
+def test_the_resume_keys_of_a_board_tile(storage, tmp_path, monkeypatch):
+    """board_cli resume / dismiss (#412): the tile under the pane, its offer taken or dropped; a refusal is
+    told to the client."""
+    from ccc import board_cli, board_tmux, tile_resume
+
+    board = storage.create_board("B", 2)
+    tile = storage.set_board_tiles(board.id, [(None, None, "/srv")])[0]
+    storage.set_tile_resume(tile.id, {"kind": "command", "argv": ["make"], "shell": "old/1/1"})
+    cleared, told, resumed = [], [], []
+    monkeypatch.setattr(board_tmux, "pane_tile", lambda pane: tile.id if pane == "%7" else None)
+    monkeypatch.setattr(board_tmux, "clear_offer", cleared.append)
+    monkeypatch.setattr(board_tmux, "tell", lambda client, message: told.append(message))
+
+    def refuse(storage, tile_id):
+        resumed.append(tile_id)
+        raise tile_resume.ResumeError("Something runs in the tile already.")
+
+    monkeypatch.setattr(tile_resume, "resume", refuse)
+    db = storage.db_path
+    assert board_cli.run(["--db", db, "resume", "--pane", "%7", "--client", "/dev/pts/1"]) == 1
+    assert resumed == [tile.id] and told == ["Something runs in the tile already."] and cleared == ["%7"]
+    assert board_cli.run(["--db", db, "dismiss", "--pane", "%7"]) == 0
+    assert storage.find_board_tile(tile.id).resume is None

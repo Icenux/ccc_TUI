@@ -2073,6 +2073,67 @@ CS: dict[str, str] = {
     "needs approval": "čeká na schválení",
     "needs you": "čeká na tebe",
     "state unknown": "stav neznámý",
+    # Shell tiles after a restart (#412, ccc.tile_resume)
+    "Run again what ran in the shell tile before the restart (↻)":
+        "Znovu spustit, co ve shellové dlaždici běželo před restartem (↻)",
+    "Dismiss the shell tile's offer to run it again (↻)": "Zahodit nabídku shellové dlaždice spustit to znovu (↻)",
+    "Run again": "Spustit znovu",
+    "A shell tile after a restart (↻): run again what ran in it (in the tile, or the selected one)":
+        "Shellová dlaždice po restartu (↻): znovu spustit, co v ní běželo (v dlaždici, nebo ve vybrané)",
+    "A shell tile after a restart (↻): dismiss the offer": "Shellová dlaždice po restartu (↻): zahodit nabídku",
+    "Dismiss": "Zahodit",
+    "{resume} run again · {dismiss} dismiss": "{resume} spustit znovu · {dismiss} zahodit",
+    "The selected tile has nothing to run again (↻).": "Vybraná dlaždice nemá co spustit znovu (↻).",
+    "There is nothing to resume in this tile.": "V této dlaždici není co obnovit.",
+    "The tile's shell isn't running.": "Shell dlaždice neběží.",
+    "Something runs in the tile already.": "V dlaždici už něco běží.",
+    "Can't type into the tile's shell.": "Do shellu dlaždice nejde psát.",
+    "restored from {time}": "obnoveno z {time}",
+    "Board: shell tiles after a restart": "Board: shellové dlaždice po restartu",
+    "After the computer (or ccc's tmux) restarts, a shell tile offers what ran in it — Claude Code or the last "
+    "command (↻ in its title): {resume} runs it again, {dismiss} dismisses it. Nothing starts by itself.":
+        "Po restartu počítače (nebo tmuxu ccc) nabídne shellová dlaždice, co v ní běželo – Claude Code nebo "
+        "poslední příkaz (↻ v titulku): {resume} to spustí znovu, {dismiss} nabídku zahodí. Samo se nespustí nic.",
+    "Never offer": "Nikdy nenabízet",
+    "empty = {programs}": "prázdné = {programs}",
+    "Programs never offered again, separated by commas (empty: sudo, ssh, editors, pagers…). Commands that look "
+    "like they hold a password or token are never kept.":
+        "Programy, které se znovu nenabízejí, oddělené čárkou (prázdné: sudo, ssh, editory, prohlížeče…). Příkazy, "
+        "které vypadají, že obsahují heslo nebo token, se neukládají nikdy.",
+    "Keep the screen": "Uchovat obrazovku",
+    "{n} lines": "{n} řádků",
+    "The last lines of each shell tile, shown again above its prompt after a restart. Kept in a file only you can "
+    "read, with passwords and tokens masked — still, output can hold secrets: off by default.":
+        "Poslední řádky každé shellové dlaždice, po restartu znovu vypsané nad promptem. Uložené v souboru, který "
+        "smíš číst jen ty, hesla a tokeny zamaskované – výstup přesto může obsahovat tajemství: proto ve výchozím "
+        "stavu vypnuto.",
+    "Lines of each board shell tile's screen kept for a restart (no value: show; off: stop)":
+        "Počet řádků obrazovky každé shellové dlaždice boardu uchovaných pro restart (bez hodnoty: ukázat; off: vypnout)",
+    "Programs a shell tile never offers again after a restart, comma separated (no value: show; default)":
+        "Programy, které shellová dlaždice po restartu znovu nenabídne, oddělené čárkou (bez hodnoty: ukázat; default)",
+    "tile-history off: the shell tiles' saved screens are deleted.":
+        "tile-history vypnuto: uložené obrazovky shellových dlaždic jsou smazané.",
+    "tile-history: the last {n} lines of each shell tile are kept for a restart.":
+        "tile-history: posledních {n} řádků každé shellové dlaždice se uchová pro restart.",
+    "ccc: tile-history takes off or a number of lines (1-50000)": "ccc: tile-history bere off nebo počet řádků (1-50000)",
+    "tile-resume-skip back to the default list.": "tile-resume-skip zpět na výchozí seznam.",
+    "tile-resume-skip set: {programs}": "tile-resume-skip nastaveno: {programs}",
+    "A board's tiles: list them, run again what ran in a shell tile":
+        "Dlaždice boardu: vypsat je, znovu spustit, co běželo ve shellové dlaždici",
+    "Every board's tiles (or one board's)": "Dlaždice všech boardů (nebo jednoho)",
+    "the board: its id or name": "board: jeho id nebo název",
+    "as JSON (ids as numbers)": "jako JSON (id jako čísla)",
+    "Run again what ran in the shell tile before a restart (as Alt+R)":
+        "Znovu spustit, co ve shellové dlaždici běželo před restartem (jako Alt+R)",
+    "the tile's id (ccc tile list)": "id dlaždice (ccc tile list)",
+    "Dismiss the shell tile's offer to run it again (as Alt+D)":
+        "Zahodit nabídku shellové dlaždice spustit to znovu (jako Alt+D)",
+    "Dismissed.": "Zahozeno.",
+    "ccc: no board “{name}” (ccc tile list shows them all)": "ccc: board „{name}“ neexistuje (ccc tile list ukáže všechny)",
+    "ccc: no tile {id} (ccc tile list shows them all)": "ccc: dlaždice {id} neexistuje (ccc tile list ukáže všechny)",
+    "No tiles — make a board in ccc (B in Conversations).": "Žádné dlaždice — založ board v ccc (B v Konverzacích).",
+    "Typed into tile {id}: {line}": "Napsáno do dlaždice {id}: {line}",
+    "Tile {id} offers nothing to run again.": "Dlaždice {id} nenabízí nic ke spuštění.",
     "New board": "Nový board",
     "New board ({key})": "Nový board ({key})",
     "Next board": "Další board",

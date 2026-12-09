@@ -144,6 +144,25 @@ async def archive_loop(storage: Storage, interval: float = ARCHIVE_CHECK_SECONDS
         await asyncio.sleep(interval)
 
 
+async def tiles_loop(storage: Storage, interval: float | None = None) -> None:
+    """Every 10 s: what runs in the boards' shell tiles, to offer it again after a restart (#412); every
+    30 s their screens, when that's turned on. Here, not in the TUI: also for boards in the background and
+    while the TUI is closed."""
+    from ccc import tile_resume
+
+    interval = interval or tile_resume.TICK_SECONDS
+    next_history = 0.0
+    while True:
+        try:
+            await asyncio.to_thread(tile_resume.tick, storage)
+            if time.monotonic() >= next_history:
+                next_history = time.monotonic() + tile_resume.HISTORY_SECONDS
+                await asyncio.to_thread(tile_resume.save_histories, storage)
+        except Exception:
+            logger.exception("looking at the shell tiles failed")
+        await asyncio.sleep(interval)
+
+
 ROUTINE_CHECK_SECONDS = 20.0
 
 
@@ -341,6 +360,7 @@ async def _run(db_path: str, run_fn: RunFn = execute) -> bool:
         _watched(update_loop(storage, notifier), "updates"),
         _watched(watch_loop(storage, notifier, db_path), "watch"),
         _watched(api_loop(), "api"),
+        _watched(tiles_loop(storage), "shell tiles"),
     ]
     upgrades = _watched(upgrade_loop(storage, stop_event), "upgrades")
     await stop_event.wait()

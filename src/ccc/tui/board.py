@@ -23,7 +23,7 @@ from textual.css.query import NoMatches
 from textual.screen import ModalScreen
 from textual.widgets import DataTable, Static
 
-from ccc import board_layout, board_tmux, keymap, managed_sessions, tile_agents
+from ccc import board_layout, board_tmux, keymap, managed_sessions, tile_agents, tile_resume
 from ccc.i18n import N_, _
 from ccc.models import QueueStatus
 from ccc.tui.board_tabs import waiting_per_board
@@ -86,12 +86,24 @@ def _escaped(text: str) -> str:
     return text.replace("#", "##")
 
 
+OFFER_MARKER = "↻"
+OFFER_STYLE = "bold yellow"
+
+
 def tile_title(number: int, queue, waiting: bool, unseen: bool, folder: str | None = None,
-               agent: tile_agents.AgentState | None = None) -> str:
+               agent: tile_agents.AgentState | None = None, offer: str | None = None,
+               offer_keys: str = "") -> str:
     """A tile's title row as tmux draws it (a format: the marker in its colour): its number, state
-    and name; the folder. A shell tile with an agent in it (#410) shows the agent and its state."""
+    and name; the folder. A shell tile with an agent in it (#410) shows the agent and its state; one
+    started again after a restart, what ran there before (`offer`, #412) and the keys taking it."""
     if queue is None:
         where = _escaped(short_path(folder or "~", 40))
+        if agent is None and offer:
+            parts = [f"{number} {_marked(OFFER_MARKER, OFFER_STYLE)} {_escaped(offer)}"]
+            if offer_keys:
+                parts.append(offer_keys)
+            parts.append(where)
+            return " · ".join(parts)
         if agent is None:
             return f"{number} $ CLI · {where}"
         parts = [f"{number} {_marked(*agent_marker(agent))} {agent.agent}"]
@@ -139,6 +151,8 @@ class BoardScreen(SidebarScreen):
         keymap.binding("board.layout_mode", "layout_mode", _("Layout mode"), key_display="Alt+B"),
         keymap.binding("board.next", "switch(1)", _("Next board"), show=False),
         keymap.binding("board.prev", "switch(-1)", _("Previous board"), show=False),
+        keymap.binding("board.resume", "resume_tile", _("Run again"), show=False),
+        keymap.binding("board.dismiss_resume", "dismiss_resume", _("Dismiss"), show=False),
         Binding(ALT_ZERO_CHAR, "focus_tile", _("ccc ↔ board"), show=False, priority=True),
     ]
 
@@ -220,6 +234,7 @@ class BoardScreen(SidebarScreen):
         # Agents the user runs in shell tiles (#410): {tile id: state} of the board shown, as the last poll saw.
         self._tile_states = tile_agents.TileStates()
         self._agents: dict[int, tile_agents.AgentState] = {}
+        self._offers: dict[int, str] = {}  # shell tile → what it offers to run again (#412)
 
     # --- frame ------------------------------------------------------------------
 
@@ -324,7 +339,7 @@ class BoardScreen(SidebarScreen):
             if shown is not None:
                 board_tmux.tidy(self.storage, shown)
                 self._agents = self._shell_agents(shown, windows.get(shown))
-                board_tmux.set_titles(self.storage, shown, self._titles(shown))
+                board_tmux.set_titles(self.storage, shown, self._titles(shown), set(self._offers))
             return shown, set(windows)
 
         self.run_worker(work, thread=True, group="board-poll", name="board-poll")
@@ -348,19 +363,28 @@ class BoardScreen(SidebarScreen):
     def _titles(self, board_id: int) -> dict[int, str]:
         unseen = self.storage.unseen_queue_ids()
         waiting = self.storage.queues_waiting_for_approval()
+        keys = keymap.current(self.storage)
+        offer_keys = _("{resume} run again · {dismiss} dismiss").format(
+            resume=keymap.pretty(keys["board.resume"]), dismiss=keymap.pretty(keys["board.dismiss_resume"]))
         titles = {}
         for tile in self.storage.board_tiles(board_id):
             queue = self.storage.find_queue(tile.queue_id) if tile.queue_id is not None else None
             titles[tile.id] = tile_title(tile.position, queue, tile.queue_id in waiting, tile.queue_id in unseen,
-                                         tile.folder, self._agents.get(tile.id) if queue is None else None)
+                                         tile.folder, self._agents.get(tile.id) if queue is None else None,
+                                         self._offers.get(tile.id), offer_keys)
         return titles
 
     def _shell_agents(self, board_id: int, window: str | None) -> dict[int, tile_agents.AgentState]:
-        """What the agents in the board's shell tiles do (#410). Runs in the poll's worker."""
-        shells = [tile.id for tile in self.storage.board_tiles(board_id) if tile.is_shell]
+        """What the agents in the board's shell tiles do (#410), and which tiles offer what ran in them before
+        a restart (#412, self._offers). Runs in the poll's worker."""
+        tiles = [tile for tile in self.storage.board_tiles(board_id) if tile.is_shell]
+        shells = [tile.id for tile in tiles]
         if not shells:
+            self._offers = {}
             return {}
         pids = managed_sessions.shell_pids()
+        self._offers = {tile.id: tile_resume.label(tile.resume) for tile in tiles
+                        if tile_resume.offered(tile, pids.get(tile.id))}
         processes = tile_agents.read_processes()
         active = board_tmux.active_tile(window) if window else None
         agents = {}
@@ -407,7 +431,11 @@ class BoardScreen(SidebarScreen):
         for tile in tiles:
             if tile.queue_id is None:
                 agent = self._agents.get(tile.id)
-                if agent is None:
+                offer = self._offers.get(tile.id)
+                if agent is None and offer:
+                    text = Text.assemble((f"{tile.position} ", "dim"), (OFFER_MARKER, OFFER_STYLE), " ",
+                                         (offer, "bold"), " · ", (short_path(tile.folder or "~", 18), "dim"))
+                elif agent is None:
                     text = Text.assemble((f"{tile.position} ", "dim"), ("$ ", "bold"), "CLI · ",
                                          (short_path(tile.folder or "~", 18), "dim"))
                 else:
@@ -524,6 +552,42 @@ class BoardScreen(SidebarScreen):
                 _("Close shell"), _("Close this shell? Whatever is running in it ends.")), answered)
             return
         self._remove_tile(tile_id)
+
+    def _offered_tile(self) -> int | None:
+        """The selected tile in ON THE BOARD, when it offers what ran in it before a restart (#412)."""
+        tile_id = self._selected("#board-tiles", self._tile_rows)
+        if tile_id is None or tile_id not in self._offers:
+            self.notify(_("The selected tile has nothing to run again (↻)."), severity="warning")
+            return None
+        return tile_id
+
+    def action_resume_tile(self) -> None:
+        tile_id = self._offered_tile()
+        if tile_id is None:
+            return
+
+        def work() -> None:
+            try:
+                tile_resume.resume(self.storage, tile_id)
+            except tile_resume.ResumeError as error:
+                self.app.call_from_thread(self.notify, str(error), severity="warning")
+                return
+            self._offers.pop(tile_id, None)
+            self.app.call_from_thread(self._after_tmux)
+
+        self.run_worker(work, thread=True, group="board-resume")
+
+    def action_dismiss_resume(self) -> None:
+        tile_id = self._offered_tile()
+        if tile_id is None:
+            return
+        tile_resume.dismiss(self.storage, tile_id)
+        self._offers.pop(tile_id, None)
+        self._signature = None
+        if self._tmux:
+            self._after_tmux()
+        else:
+            self._refresh_lists()
 
     def _remove_tile(self, tile_id: int) -> None:
         if self._tmux:

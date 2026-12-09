@@ -134,6 +134,11 @@ ACTIONS: tuple[KeyAction, ...] = (
               ("board", CLAUDE), tmux=True),
     KeyAction("board.next", "ctrl+pagedown", N_("Next open board"), ("board", CLAUDE), tmux=True),
     KeyAction("board.prev", "ctrl+pageup", N_("Previous open board"), ("board", CLAUDE), tmux=True),
+    # A shell tile after a restart offers what ran in it (↻, #412): only there the keys do this.
+    KeyAction("board.resume", "alt+r", N_("Run again what ran in the shell tile before the restart (↻)"),
+              ("board",), tmux=True),
+    KeyAction("board.dismiss_resume", "alt+d", N_("Dismiss the shell tile's offer to run it again (↻)"),
+              ("board",), tmux=True),
     KeyAction("archive.delete", "delete", N_("Delete the conversation (asks first)"), _CONVERSATIONS),
     KeyAction("tasks.add", "a", N_("Add a task"), ("tasks",)),
     KeyAction("tasks.edit", "e", N_("Edit the task"), ("tasks",)),

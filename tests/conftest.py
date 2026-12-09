@@ -77,3 +77,10 @@ def _no_real_claude_config(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("CCC_MCP_DIR", str(tmp_path_factory.mktemp("ccc-mcp")))
     # Nor the developer's own Claude accounts (ccc.profiles).
     monkeypatch.setenv("CCC_PROFILES_FILE", str(tmp_path_factory.mktemp("ccc-profiles") / "profiles.json"))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_state_dir(tmp_path_factory, monkeypatch):
+    # The shell tiles' saved screens (ccc.tile_resume) live under XDG_STATE_HOME: a test must never write or
+    # delete the developer's own.
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path_factory.mktemp("xdg-state")))

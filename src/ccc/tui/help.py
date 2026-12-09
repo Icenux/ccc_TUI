@@ -161,6 +161,8 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("board.layout_mode", N_("Layout mode: 1–9 jump, arrows focus, Shift+arrows size, Ctrl+arrows swap, z zoom")),
         ("board.next", N_("Next open board (also from a tile)")),
         ("board.prev", N_("Previous open board (also from a tile)")),
+        ("board.resume", N_("A shell tile after a restart (↻): run again what ran in it (in the tile, or the selected one)")),
+        ("board.dismiss_resume", N_("A shell tile after a restart (↻): dismiss the offer")),
     ]),
     (N_("Archive"), [
         ("conversations.archive", N_("Restore the conversation")),

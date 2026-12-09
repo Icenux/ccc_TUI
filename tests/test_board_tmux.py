@@ -249,3 +249,25 @@ def test_a_key_runs_board_cli_whatever_is_in_its_paths(server, tmp_path, monkeyp
             break
         time.sleep(0.1)
     assert seen.read_text().splitlines() == ["-m", "ccc.board_cli", "--db", NASTY, "focus"]
+
+
+def test_the_resume_keys_act_only_in_a_tile_that_offers_something(server, storage):
+    """#412: Alt+R / Alt+D run board_cli in a shell tile offering what ran before a restart; anywhere else
+    (ccc, a Claude Code tile, a shell without an offer) they go on as plain keys."""
+    main, _strip = server
+    board = storage.create_board("shells", board_layout.BIG)
+    first, second = storage.set_board_tiles(board.id, [(None, None, "/srv/a"), (None, None, "/srv/b")])
+    board_tmux.show(storage, board.id, storage.db_path)
+    window = board_tmux.board_windows()[board.id]
+    panes = board_tmux.tile_panes(window)
+    board_tmux.set_titles(storage, board.id, {first.id: "1", second.id: "2"}, {second.id})
+    assert tmux("show-options", "-pqv", "-t", panes[second.id], board_tmux.TILE_RESUME_OPTION) == "1"
+    assert tmux("show-options", "-pqv", "-t", panes[first.id], board_tmux.TILE_RESUME_OPTION) == ""
+    assert board_tmux.pane_tile(panes[second.id]) == second.id
+    board_tmux.clear_offer(panes[second.id])
+    assert tmux("show-options", "-pqv", "-t", panes[second.id], board_tmux.TILE_RESUME_OPTION) == ""
+    bindings = {b[2]: b for b in board_tmux.key_bindings(main)}
+    for key, command in (("M-r", "resume"), ("M-d", "dismiss")):
+        binding = bindings[key]
+        assert binding[3:6] == ("if-shell", "-F", f"#{{{board_tmux.TILE_RESUME_OPTION}}}")
+        assert command in binding[6] and binding[7] == f"send-keys {key}"

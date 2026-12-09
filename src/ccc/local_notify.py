@@ -6,8 +6,8 @@
 - on the desktop of the machine ccc runs on — `notify-send` (the daemon, DesktopDelivery) with ccc's own sound;
 - in the terminal you are logged in from over SSH — an OSC 777 desktop notification the terminal on your
   computer shows (foot, kitty, WezTerm, Ghostty, Konsole, iTerm2 …), handed through ccc's tmux to it;
-- ccc's sound on the computer you are logged in from over SSH — through a socket that ssh forwards to that
-  computer's sound server (RemoteForward in its ~/.ssh/config, SSH_SOUND_GLOB), played with paplay;
+- ccc's sound on the computer you are logged in from with `ccc connect` — through a socket that ssh forwards
+  to that computer's sound server (ccc.connect_cli, SSH_SOUND_GLOB), played with paplay;
 - anywhere else with `ccc notifications --follow` (help: settings.md).
 
 Which kinds of message are kept is the "ccc" channel's choice (ccc.notify.category_states); each of the
@@ -45,7 +45,7 @@ SWITCHES = (
     (DESKTOP_KEY, N_("On this computer's desktop"), N_("a system notification where ccc runs (notify-send)")),
     (SOUND_KEY, N_("Sound"), N_("ccc's own sound with the desktop notification")),
     (TERMINAL_KEY, N_("In the terminal over SSH"), N_("your terminal shows a notification on your computer")),
-    (SSH_SOUND_KEY, N_("Sound over SSH"), N_("ccc's sound on your computer, through the SSH tunnel (help: Notifications)")),
+    (SSH_SOUND_KEY, N_("Sound over SSH"), N_("ccc's sound on your computer when you log in with ccc connect")),
 )
 
 POLL_SECONDS = 2.0
@@ -138,10 +138,9 @@ def play_sound(spawn=subprocess.Popen) -> bool:
 
 # --- the sound on the computer you are logged in from over SSH -------------------------------------------------------
 #
-# That computer's ~/.ssh/config forwards its PulseAudio / PipeWire socket to this one:
-#     RemoteForward /tmp/ccc-sound-%r-%l.sock /run/user/%i/pulse/native
-# (%r this machine's user, %l that computer's name, %i its user id), so each computer logged in has a socket of
-# its own while it is connected. paplay with PULSE_SERVER set to that socket plays on that computer.
+# `ccc connect SERVER` on that computer (ccc.connect_cli) logs in with its PulseAudio / PipeWire socket forwarded
+# to /tmp/ccc-sound-<user>-<that computer>-<pid>.sock here, a socket of its own for each login while it lasts.
+# paplay with PULSE_SERVER set to that socket plays on that computer.
 
 SSH_SOUND_DIR = Path("/tmp")
 SWEEP_TICKS = 5  # every 10 s
@@ -167,8 +166,7 @@ def _alive(path: Path) -> bool:
 
 def ssh_sound_sockets(directory: Path | None = None, alive=_alive) -> list[Path]:
     """The forwarded sound sockets of the computers logged in now: only this user's own sockets. One left over
-    from a connection that has ended (sshd without StreamLocalBindUnlink keeps it) is removed, so the next
-    connection from that computer can forward again."""
+    from a login that has ended (sshd keeps the file) is removed."""
     directory = SSH_SOUND_DIR if directory is None else directory
     found = []
     for path in sorted(directory.glob(SSH_SOUND_GLOB.format(user=_user()))):
@@ -224,7 +222,7 @@ class DesktopDelivery:
         """What it showed now."""
         self.ticks += 1
         if self.ticks % SWEEP_TICKS == 0:
-            self.sweep()  # a socket left from a login that ended goes, so the next login can forward again
+            self.sweep()  # sockets left from logins that ended go
         new = self.storage.list_notifications(after=self.last)
         if not new:
             return []

@@ -21,9 +21,9 @@ jako přečtené.
   ccc ji předá dál. Jen když je ccc v tom terminálu otevřené a jen přes
   SSH — terminál na stejném počítači dostane místo toho notifikaci na
   ploše výše.
-- **Zvuk ccc na vašem počítači přes SSH** — spojením SSH, jakmile je
-  nastavené (níže). Přehrává ho démon, takže zazní, kdykoli jste
-  přihlášeni, i se zavřeným oknem ccc.
+- **Zvuk ccc na vašem počítači přes SSH** — když se přihlásíte přes
+  `ccc connect server` (níže). Přehrává ho démon, takže zazní, kdykoli
+  jste přihlášeni, i se zavřeným oknem ccc.
 
 Každé z nich jde vypnout: `e` v pohledu Notifikace, nebo Nastavení
 (`Ctrl+P`) → Notifikace → *Co a kde…*. Ve stejném okně vyberete, které
@@ -52,27 +52,25 @@ notifikací stejný zvuk.
 
 ### Na vašem počítači přes SSH
 
-Terminál vlastní zvuk zahrát neumí, proto ho přenese ssh: váš počítač
-po dobu přihlášení půjčí serveru svůj zvukový server (PipeWire nebo
-PulseAudio) a ccc na něm zahraje svůj zvuk. Jednou, na **vašem
-počítači**, v `~/.ssh/config`:
+Terminál vlastní zvuk zahrát neumí, proto se místo obyčejného ssh
+přihlaste přes ccc — na **vašem počítači**, kde je ccc také
+nainstalované:
 
-```
-Host server
-    RemoteForward /tmp/ccc-sound-%r-%l.sock /run/user/%i/pulse/native
+```sh
+ccc connect server          # místo: ssh -t server ccc
 ```
 
-`server` je název serveru, na kterém ccc běží; zbytek doplní ssh (`%r`
-váš uživatel na serveru, `%l` název vašeho počítače, `%i` vaše ID
-uživatele). Přihlaste se znovu — každá notifikace pak zahraje zvuk ccc na
-vašem počítači. Dostane ho každý počítač, který je zrovna přihlášený.
+Přihlásí se, otevře ccc na serveru a po dobu přihlášení serveru půjčí
+zvukový server vašeho počítače (PipeWire nebo PulseAudio): každá
+notifikace zahraje zvuk ccc na vašem počítači. Nic se nenastavuje.
+`server` je to, co dáváte ssh (`uživatel@host` nebo `Host` z
+`~/.ssh/config`); volby pro ssh patří za `--`
+(`ccc connect server -- -p 2222`).
 
-- **Váš počítač:** Linux s PipeWire (`pipewire-pulse`, běžný případ) nebo
-  PulseAudio — musí existovat `/run/user/<id>/pulse/native`.
+- **Váš počítač:** PipeWire (`pipewire-pulse`, běžný případ) nebo
+  PulseAudio. Bez nich se ccc otevře také, jen bez zvuku.
 - **Server:** `paplay` (v `libpulse` / `pulseaudio-utils`).
-- Po skončení spojení může na serveru zůstat soubor socketu; ccc ho samo
-  smaže, takže další přihlášení funguje. Rychlejší a čistší je
-  `StreamLocalBindUnlink yes` v `/etc/ssh/sshd_config` serveru.
+- Zvuk dostane každý počítač, který je zrovna přihlášený.
 - Vyzkoušíte tlačítkem *Přehrát zvuk* v Nastavení → Notifikace → *Co a
   kde…*; vypnete tamtéž volbou *Zvuk přes SSH*.
 

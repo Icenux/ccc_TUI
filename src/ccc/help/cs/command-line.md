@@ -24,6 +24,7 @@ ccc-tui`); změněné v Nastavení platí hned.
 | `ccc config discord-webhook [URL\|off]` | ukáže (zamaskovaný) / nastaví / odebere webhook Discordu |
 | `ccc config discord-test` | pošle testovací zprávu na Discord |
 | `ccc notifications [--follow] [--json]` | [notifikace](notifications.md) ccc: nejnovějších 20 (`-n N`), pak každá nová, jak přijde; `--sound` zapíše zvuk ccc (WAV) na standardní výstup |
+| `ccc connect SERVER [-- VOLBY SSH]` | na vašem počítači: přihlásí se na server a otevře tam ccc, se [zvukem notifikací](notifications.md) ccc na vašem počítači |
 | `ccc keys list` | všechny [klávesové zkratky](settings.md#klávesové-zkratky): id akce, klávesa (`*` = změněná), co dělá |
 | `ccc keys check KLÁVESA [AKCE]` | je klávesa volná? (kdo ji má, nebo proč nejde použít); s id akce: volná pro tu akci — při kolizi návratový kód 1 |
 | `ccc keys set AKCE KLÁVESA` | dá akci novou klávesu — při kolizi odmítne (návratový kód 1) |

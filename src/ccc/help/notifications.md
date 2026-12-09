@@ -22,9 +22,9 @@ since you last looked is marked `●`; opening the view marks it read.
   ccc's tmux hands it on. Only while ccc is open in that terminal, and only
   when it is over SSH — a terminal on the same computer gets the desktop
   notification above instead.
-- **ccc's sound on your computer over SSH** — through the SSH connection,
-  once it is set up (below). The daemon plays it, so it comes while you
-  are logged in, with ccc's window closed too.
+- **ccc's sound on your computer over SSH** — when you log in with
+  `ccc connect server` (below). The daemon plays it, so it comes while
+  you are logged in, with ccc's window closed too.
 
 Each of them can be switched off: `e` in the Notifications view, or
 Settings (`Ctrl+P`) → Notifications → *What and where…*. The same window
@@ -53,27 +53,24 @@ and no sample (`assets/sounds/notify.mmp` in the source). The
 
 ### On your computer over SSH
 
-A terminal can't play a sound of its own, so ssh brings it: your
-computer lends its sound server (PipeWire or PulseAudio) to the server
-for as long as you are logged in, and ccc plays its sound there. Once, on
-**your computer**, in `~/.ssh/config`:
+A terminal can't play a sound of its own, so log in with ccc instead of
+plain ssh — on **your computer**, with ccc installed there too:
 
-```
-Host server
-    RemoteForward /tmp/ccc-sound-%r-%l.sock /run/user/%i/pulse/native
+```sh
+ccc connect server          # instead of: ssh -t server ccc
 ```
 
-`server` is how you call the server ccc runs on; ssh fills in the rest
-(`%r` your user on the server, `%l` your computer's name, `%i` your user
-id). Log in again — every notification then plays ccc's sound on your
-computer. Several computers logged in at once each get it.
+It logs in, opens ccc on the server and lends the server your
+computer's sound server (PipeWire or PulseAudio) for as long as you are
+logged in: every notification plays ccc's sound on your computer.
+Nothing to set up. `server` is what you give ssh (`user@host` or a
+`Host` from `~/.ssh/config`); ssh options go after `--`
+(`ccc connect server -- -p 2222`).
 
-- **Your computer:** Linux with PipeWire (`pipewire-pulse`, the usual
-  case) or PulseAudio — `/run/user/<id>/pulse/native` must exist.
+- **Your computer:** PipeWire (`pipewire-pulse`, the usual case) or
+  PulseAudio. Without either ccc still opens, only without the sound.
 - **The server:** `paplay` (in `libpulse` / `pulseaudio-utils`).
-- When a connection ends, its socket file can stay behind on the server;
-  ccc removes it itself, so the next login works. Faster and cleaner is
-  `StreamLocalBindUnlink yes` in the server's `/etc/ssh/sshd_config`.
+- Several computers logged in at once each get the sound.
 - Test it with *Play the sound* in Settings → Notifications → *What and
   where…*; switch it off there with *Sound over SSH*.
 

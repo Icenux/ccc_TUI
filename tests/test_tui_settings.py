@@ -416,6 +416,11 @@ async def _wait_for(pilot, condition, seconds=10.0):
         waited += 0.1
 
 
+def _text(screen, selector: str) -> str:
+    """What a widget of the screen shows; "" while it isn't composed yet (a window is on top a moment before)."""
+    return "".join(str(widget.render()) for widget in screen.query(selector))
+
+
 async def _open_connection_tab(pilot, app):
     from textual.widgets import TabbedContent
 
@@ -447,7 +452,7 @@ async def test_devices_are_listed_in_the_tab_with_pairing_above_them(tmp_path, m
         assert pair.region.y < table.region.y
         assert table.row_count == 2  # the signed-out one is only in the history
         pair.press()
-        await _wait_for(pilot, lambda: isinstance(app.screen, PairModal) and "Address:" in str(app.screen.query_one("#pair-info").render()))
+        await _wait_for(pilot, lambda: isinstance(app.screen, PairModal) and "Address:" in _text(app.screen, "#pair-info"))
         assert isinstance(app.screen, PairModal)
         assert app.storage.get_setting(pairing.CODE_KEY)
         assert "Address: https://git.example.ts.net:8737" in str(app.screen.query_one("#pair-info").render())
@@ -486,7 +491,7 @@ async def test_pair_window_without_a_running_api_shows_no_qr_but_a_way_to_start_
     async with app.run_test(size=(100, 30)) as pilot:
         settings = await _open_connection_tab(pilot, app)
         settings.query_one("#devices-pair", Button).press()
-        await _wait_for(pilot, lambda: isinstance(app.screen, PairModal) and "doesn't answer" in str(app.screen.query_one("#pair-info").render()))
+        await _wait_for(pilot, lambda: isinstance(app.screen, PairModal) and "doesn't answer" in _text(app.screen, "#pair-info"))
         assert not str(app.screen.query_one("#pair-qr", Static).render()).strip()
         assert app.storage.get_setting(pairing.CODE_KEY) is None  # no code for a phone that cannot use it
         start = app.screen.query_one("#pair-start-api", Button)
@@ -510,7 +515,7 @@ async def test_pair_window_closes_by_itself_once_the_phone_has_paired(tmp_path, 
     async with app.run_test(size=(100, 30)) as pilot:
         settings = await _open_connection_tab(pilot, app)
         settings.query_one("#devices-pair", Button).press()
-        await _wait_for(pilot, lambda: isinstance(app.screen, PairModal) and str(app.screen.query_one("#pair-qr", Static).render()).strip())
+        await _wait_for(pilot, lambda: isinstance(app.screen, PairModal) and _text(app.screen, "#pair-qr").strip())
         assert isinstance(app.screen, PairModal)
         assert str(app.screen.query_one("#pair-qr", Static).render()).strip()
         # The phone scans: the code is traded for a device.

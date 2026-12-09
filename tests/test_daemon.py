@@ -100,7 +100,7 @@ def test_both_daemon_units_leave_the_tmux_server_alive_on_restart():
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent
-    for unit in ("deploy/systemd/ccc.service", "packaging/files/ccc.service"):
+    for unit in ("src/ccc/service/ccc.service", "packaging/files/ccc.service"):
         assert "\nKillMode=process\n" in (root / unit).read_text(), unit
 
 

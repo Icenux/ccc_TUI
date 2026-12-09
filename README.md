@@ -134,6 +134,8 @@ phone via Remote Control.
   (sharper with Claude Code's hooks: `ccc integration install claude`);
   after a restart a shell tile offers to run again what ran in it (Claude
   Code via `--resume`, or the last command), and can show its old screen.
+  With the mouse: drag a border between tiles, `Alt` + drag a tile onto
+  another to swap them, the right button on a tile's title for its menu.
 - **Agents driving ccc** (`ccc conversation`, `ccc tile`) — an agent (or a
   script) sends another conversation a task and waits for its answer,
   starts a conversation for a reviewer, runs the tests in a shell tile and
@@ -143,6 +145,9 @@ phone via Remote Control.
 - **Your own keyboard shortcuts** — every key can be changed (Settings or
   `ccc keys`), each new one is checked for collisions with ccc, Claude
   Code and the terminal first; export / import them as `ccc-keys.json`.
+- **The mouse as well as the keys** — the right button on any list gives a
+  menu of what can be done there with each item's key (your own keys
+  included), a double click opens, a click on a key in a hint presses it.
 - Search across conversations, Markdown export, archive/delete, daily
   database backups, and a built-in guide: `?` on any screen.
 
@@ -330,6 +335,7 @@ Language):
 - [Command line](src/ccc/help/command-line.md)
 - [Agents driving ccc](src/ccc/help/agent-cli.md)
 - [Troubleshooting & how it works](src/ccc/help/troubleshooting.md)
+- [Mouse](src/ccc/help/mouse.md)
 - [Keyboard shortcuts](src/ccc/help/keys.md)
 
 ## Updating

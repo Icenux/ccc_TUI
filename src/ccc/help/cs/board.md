@@ -172,7 +172,10 @@ zežloutne rámeček boardu a:
 | `z` | dlaždice sama přes celé okno (znovu: zpět) |
 | `Esc` / `Alt+B` | konec režimu rozložení |
 
-Hranici mezi dlaždicemi jde táhnout i myší. Board si pamatuje velikosti
-a pořadí, které mu dáš.
+Myší: tažením hranice mezi dlaždicemi změníš jejich velikost, `Alt` +
+tažením dlaždice na jinou je prohodíš, klik na titulek dlaždice do ní
+pošle klávesnici a pravé tlačítko na titulku dá menu dlaždice (rozdělit,
+přes celé okno, prohodit, sundat, rozložení). Board si pamatuje velikosti
+a pořadí, které mu dáš, i když se okno změní. Víc v kapitole [Myš](mouse.md).
 
 Všechny tyhle klávesy jde změnit v Nastavení → Klávesové zkratky.

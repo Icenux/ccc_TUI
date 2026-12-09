@@ -80,7 +80,37 @@ class CCContinueApp(App):
         if isinstance(event, (events.Key, events.MouseDown, events.MouseScrollDown, events.MouseScrollUp,
                               events.Paste)):
             self._last_input = time.monotonic()
+        if await self._right_click(event):
+            return
         await super().on_event(event)
+
+    async def on_click(self, event: events.Click) -> None:
+        """A click on a key in a dialog's or panel's hint line presses that key (#414)."""
+        from ccc.tui import context_menu
+
+        widget = event.widget
+        if event.button == 1 and context_menu.is_hint(widget):
+            offset = event.get_content_offset(widget)
+            if offset is not None and await context_menu.click_hint(self, widget, offset.x, offset.y):
+                event.stop()
+
+    async def _right_click(self, event: events.Event) -> bool:
+        """The right button is the context menu's (#414): handled here, before any widget sees it — a widget
+        would take it for a left click and open the row. A widget that hands the mouse to a program keeps
+        it (context_menu.wants_mouse). True when it was the menu's."""
+        if not isinstance(event, (events.MouseDown, events.MouseUp)) or event.button != 3 or event.is_forwarded:
+            return False
+        from ccc.tui import context_menu
+
+        try:
+            widget, _region = self.get_widget_at(event.x, event.y)
+        except Exception:  # noqa: BLE001 — NoWidget
+            widget = None
+        if context_menu.wants_mouse(widget):
+            return False
+        if isinstance(event, events.MouseUp):
+            await context_menu.open_menu(self, event.x, event.y)
+        return True
 
     def busy_for_restart(self) -> bool:
         """You are in the middle of something a restart would throw away: input in the last minute, a window

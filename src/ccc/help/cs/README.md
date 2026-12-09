@@ -31,4 +31,5 @@ na obrazovce, kde právě jsi.
 24. [Příkazová řádka](command-line.md)
 25. [Agenti řídí ccc](agent-cli.md)
 26. [Řešení potíží a jak to funguje](troubleshooting.md)
-27. [Klávesové zkratky](keys.md)
+27. [Myš](mouse.md)
+28. [Klávesové zkratky](keys.md)

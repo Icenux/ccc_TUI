@@ -678,6 +678,10 @@ class BoardScreen(SidebarScreen):
     def on_screen_suspend(self) -> None:
         if not self._tmux:
             return
+        from ccc.tui.context_menu import ContextMenu
+
+        if isinstance(self.app.screen_stack[-1], ContextMenu):
+            return  # the right button's menu fits ccc's column: the board stays as it is
         if self._covered_by_dialog():
             # A dialog needs more than the menu's columns: ccc gets the whole window meanwhile.
             self._zoomed = board_tmux.zoom_main(True) or self._zoomed

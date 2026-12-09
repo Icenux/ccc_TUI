@@ -183,6 +183,8 @@ name the default keys.
 | `Del` | Delete the workflow (its runs stay) |
 | `i` | Import a workflow from a file (shows everything it does first) |
 | `o` | Export the workflow as NAME.ccc-workflow.json |
+| `f` | Install workflows from a git repository (shows them first, installed off) |
+| `F` | Update the workflow from its git repository (shows the diff first) |
 | `r` | In a run: start it again from the selected node |
 | `x` | In a run: stop it |
 | `a` | In a failed run: Claude explains why and proposes a fix |

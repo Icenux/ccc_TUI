@@ -173,6 +173,8 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("workflows.delete", "delete", N_("Delete the workflow"), ("workflows",)),
     KeyAction("workflows.import", "i", N_("Import a workflow from a file"), ("workflows",)),
     KeyAction("workflows.export", "o", N_("Export the workflow to a folder"), ("workflows",)),
+    KeyAction("workflows.install", "f", N_("Install workflows from a git repository"), ("workflows",)),
+    KeyAction("workflows.update", "F", N_("Update the workflow from its git repository"), ("workflows",)),
     KeyAction("workflows.ai", "A", N_("Claude writes a workflow from your words, or changes the selected one"),
               ("workflows",)),
     KeyAction("workflow_run.explain", "a", N_("Claude explains why the run failed and proposes a fix"),

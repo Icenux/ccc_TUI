@@ -54,8 +54,13 @@ def decide(storage: Storage, queue_id: int, tool_name: str, tool_input: dict,
     if storage.is_tool_always_allowed(queue_id, tool_name):
         return {"behavior": "allow", "updatedInput": tool_input}
     request = storage.create_permission_request(queue_id, tool_name, tool_input, pid=os.getpid())
+    from ccc import ccc_events
+
+    queue = storage.find_queue(queue_id)
+    ccc_events.emit(storage, "approval.waiting", {
+        **(ccc_events.conversation_data(queue) if queue else {"conversation_id": queue_id}),
+        "request_id": request.id, "tool": tool_name, "input": _preview(tool_input)})
     if notifier is not None:
-        queue = storage.find_queue(queue_id)
         name = queue.name if queue else _("queue {id}").format(id=queue_id)
         notifier.send_now(
             _("✋ {name} needs you: Claude wants to use {tool} — {preview}\n"

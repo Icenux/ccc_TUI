@@ -163,6 +163,23 @@ async def tiles_loop(storage: Storage, interval: float | None = None) -> None:
         await asyncio.sleep(interval)
 
 
+EVENTS_CHECK_SECONDS = 3.0
+
+
+async def events_loop(storage: Storage, interval: float = EVENTS_CHECK_SECONDS) -> None:
+    """Events of ccc nothing in ccc does (#415, ccc_events.Watcher): a conversation's worktree that is gone, the
+    agent in a shell tile that changed its state — for the workflows with a `ccc` trigger."""
+    from ccc import ccc_events
+
+    watcher = ccc_events.Watcher()
+    while True:
+        try:
+            await asyncio.to_thread(watcher.tick, storage)
+        except Exception:
+            logger.exception("looking for ccc's events failed")
+        await asyncio.sleep(interval)
+
+
 ROUTINE_CHECK_SECONDS = 20.0
 
 
@@ -340,6 +357,9 @@ async def _run(db_path: str, run_fn: RunFn = execute) -> bool:
     orchestrator = Orchestrator(storage, run_fn=run_fn, notifier=notifier)
     await orchestrator.start_all()
     logger.info("ccc daemon started, db=%s, queues=%d", db_path, len(orchestrator.runtimes))
+    from ccc import ccc_events, updates
+
+    ccc_events.daemon_started(storage, updates.installed_version())
 
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -361,6 +381,7 @@ async def _run(db_path: str, run_fn: RunFn = execute) -> bool:
         _watched(watch_loop(storage, notifier, db_path), "watch"),
         _watched(api_loop(), "api"),
         _watched(tiles_loop(storage), "shell tiles"),
+        _watched(events_loop(storage), "ccc events"),
     ]
     upgrades = _watched(upgrade_loop(storage, stop_event), "upgrades")
     await stop_event.wait()

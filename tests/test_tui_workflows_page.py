@@ -256,3 +256,67 @@ async def test_secrets_in_settings_show_names_only(tmp_path):
         assert pipeline_secrets.load() == {"TOKEN": "abc"}
         assert "TOKEN" in str(panel.query_one("#workflow-secrets-names").render())
         assert panel.query_one("#workflow-secret-value", Input).value == ""
+
+
+def _shared_repo(tmp_path, command="npm ci"):
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+    repo = tmp_path / "shared"
+    repo.mkdir(exist_ok=True)
+    if not (repo / ".git").exists():
+        git("init", "-q")
+        git("config", "user.email", "user@user.abc")
+        git("config", "user.name", "User")
+    (repo / "bootstrap.json").write_text(json.dumps({
+        "name": "bootstrap", "triggers": [{"type": "ccc", "on": "worktree.created"}],
+        "nodes": [{"id": "deps", "type": "shell", "command": command}]}))
+    git("add", ".")
+    git("commit", "-qm", command)
+    return repo
+
+
+@pytest.mark.asyncio
+async def test_install_from_git_shows_everything_and_installs_it_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    repo = _shared_repo(tmp_path)
+    app, storage = _app(tmp_path, FLOW)
+    async with app.run_test(size=(150, 50)) as pilot:
+        await _open(app, pilot)
+        await pilot.press("f")
+        await pilot.pause()
+        from ccc.tui.workflows_page import InstallModal
+
+        assert isinstance(app.screen, InstallModal)
+        app.screen.query_one("#install-url", Input).value = f"file://{repo}"
+        await pilot.press("enter")
+        for _ in range(50):
+            await pilot.pause(0.05)
+            if isinstance(app.screen, ConfirmModal):
+                break
+        assert isinstance(app.screen, ConfirmModal)
+        shown = str(app.screen.query_one("#confirm-text").render())
+        assert "npm ci" in shown and "off" in shown
+        await pilot.press("y")
+        await pilot.pause()
+        assert storage.find_pipeline("bootstrap").enabled is False
+        from io import StringIO
+
+        from rich.console import Console
+
+        console = Console(width=150, file=StringIO())
+        console.print(app.screen.query_one("#workflows-graph").content)
+        assert "Installed from file://" in console.file.getvalue()
+        # F: what changed in the repository, taken only when confirmed
+        _shared_repo(tmp_path, "pnpm install")
+        await pilot.press("F")
+        for _ in range(50):
+            await pilot.pause(0.05)
+            if isinstance(app.screen, ConfirmModal):
+                break
+        assert "+" in str(app.screen.query_one("#confirm-text").render())
+        await pilot.press("y")
+        await pilot.pause()
+    assert storage.find_pipeline("bootstrap").definition["nodes"][0]["command"] == "pnpm install"

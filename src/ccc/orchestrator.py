@@ -140,7 +140,20 @@ SESSION_ID_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z_-]{0,99}")
 PULL_REQUEST_RE = re.compile(r"\d{1,9}|https?://[^\s]+")
 
 
-def start_conversation(
+def start_conversation(storage, project_path, selection, **options) -> Queue:
+    """See _start_conversation. A conversation in a worktree of its own raises worktree.created (#415)."""
+    queue = _start_conversation(storage, project_path, selection, **options)
+    if options.get("worktree") and queue.project_path != project_path:
+        from ccc import ccc_events
+
+        path = queue.project_path
+        ccc_events.emit(storage, "worktree.created", {
+            "path": path, "branch": f"worktree-{Path(path).name}", "repo": gitops.work_tree_root(project_path) or "",
+            "conversation_id": queue.id, "conversation": queue.name})
+    return queue
+
+
+def _start_conversation(
     storage, project_path, selection, *, name=None, session_id=None, pr=None, auto_continue=True,
     remote_control=False, interactive=True, worktree=False, profile=None,
 ) -> Queue:
@@ -466,6 +479,10 @@ class QueueRuntime:
                     self._hold_for_limit(queue, until)
                     continue
                 self.storage.update_queue_status(queue.id, QueueStatus.IDLE)
+                if not (queue.last_error or "").startswith("usage reserve "):  # a limit, not the user's reserve
+                    from ccc import ccc_events
+
+                    ccc_events.emit(self.storage, "limit.reset", ccc_events.conversation_data(queue))
                 if self.storage.next_pending_item(queue.id) is not None:
                     self._notify(_("▶ {name}: usage limit reset — continuing.").format(name=queue.name), CAT_LIMITS)
                 continue
@@ -581,6 +598,13 @@ class QueueRuntime:
         self.storage.update_queue_status(queue.id, status, next_retry_at=until)
         if queue.status == status:
             return  # still the same wait (e.g. re-checked at reset time)
+        from ccc import ccc_events
+
+        # The 5-hour window resets within 5 hours; a reset further away is the weekly one.
+        window = "week" if until - datetime.now() > timedelta(hours=5, minutes=30) else "5h"
+        ccc_events.emit(self.storage, "limit.hit", {**ccc_events.conversation_data(queue), "window": window,
+                                                    "reset_at": until.isoformat(timespec="minutes"),
+                                                    "waits": "auto" if queue.auto_continue else "you"})
         if status == QueueStatus.WAITING_RETRY:
             self._notify(_("⏸ {name}: usage limit — waiting until {time}, then it continues by itself.").format(
                 name=queue.name, time=f"{until:%H:%M}"), CAT_LIMITS)
@@ -953,6 +977,10 @@ class QueueRuntime:
     def _fail_item(self, queue: Queue, item: QueueItem, error_text: str | None) -> None:
         self.storage.set_item_status(item.id, ItemStatus.FAILED)
         self.storage.update_queue_status(queue.id, QueueStatus.BLOCKED_ERROR, last_error=error_text)
+        from ccc import ccc_events
+
+        ccc_events.emit(self.storage, "task.failed", {**ccc_events.conversation_data(queue), "item_id": item.id,
+                                                      "prompt": item.prompt_text, "error": error_text or ""})
         self._notify(_("✖ {name}: stopped on an error — {error}").format(
             name=queue.name, error=(error_text or _("unknown error"))[:300]), CAT_QUEUE)
 

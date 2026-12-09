@@ -17,7 +17,7 @@ import json
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
-from ccc import pipeline_secrets, pipelines
+from ccc import ccc_events, pipeline_secrets, pipelines
 from ccc.i18n import _
 from ccc.models import RunStatus
 
@@ -70,12 +70,15 @@ Types and what they give back:
 Event triggers (the workflow must be on): {"type": "webhook"}, {"type": "github", "repo": "owner/name", "what":
 "issues" or "pulls", "token_secret"}, {"type": "forgejo", "server", "repo", "what"}, {"type": "poll", "url",
 "items", "key", "every"}, {"type": "file", "path"}, {"type": "conversation", "conversation", "on": "done"},
-{"type": "workflow", "workflow", "on": "succeeded"}; what started a run is {{event.…}}.
+{"type": "workflow", "workflow", "on": "succeeded"}, {"type": "ccc", "on": "<event>" or a list, "conversation",
+"folder", "board"} — something ccc did: {ccc_events}; what started a run is {{event.…}}.
 Values: {{node.field}} (deeper: {{node.json.items.0.title}}) — only of nodes the node (indirectly) waits for —,
 {{input.name}}, {{secrets.NAME}}, {{run.id}}. "| quote" quotes a value for the shell ({{x.stdout | quote}}):
 use it for every value put into a shell command. "| json" writes a value as JSON. Never put a key or token
 into the workflow itself: use {{secrets.NAME}}.
 """
+FORMAT = FORMAT.replace("{ccc_events}", "; ".join(f"{name} ({{{{event.…}}}}: {fields})"
+                                                   for name, fields in ccc_events.EVENTS.items()))
 
 
 def _available() -> str:

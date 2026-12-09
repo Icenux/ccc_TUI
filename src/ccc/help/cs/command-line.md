@@ -54,6 +54,7 @@ ccc-tui`); změněné v Nastavení platí hned.
 | `ccc hooks stop KONVERZACE` | zastaví její hook |
 | `ccc hooks import SOUBOR` / `export ŠABLONA SLOŽKA` / `delete ŠABLONA` | vlastní šablony jako JSON |
 | `ccc workflow import SOUBOR [--yes] [--replace]` / `export NÁZEV SLOŽKA` / `delete NÁZEV` | tvá [workflow](workflow.md) jako JSON; import ukáže všechno, co dělá, a uloží ho až s `--yes` |
+| `ccc workflow install URL[#REF] [--path SLOŽKA] [--yes] [--replace]` / `update NÁZEV [--yes]` | [workflow z repozitáře git](workflow.md#sdílení-workflow-git): nejdřív všechno ukáže, nainstaluje je vypnutá, pamatuje si, odkud jsou; `update` ukáže změnu jako diff |
 | `ccc workflow list` / `show NÁZEV` | workflow (zapnuto/vypnuto, spouštěče, další a poslední běh) / všechno, co jedno dělá, uzel po uzlu |
 | `ccc workflow run NÁZEV [-i NÁZEV=HODNOTA]…` | spustí ho; `--wait` = počkat do konce (návratový kód 0, když prošlo), `--now` = spustit tady místo v daemonu |
 | `ccc workflow runs [NÁZEV]` / `log BĚH` / `stop BĚH` | běhy od nejnovějšího / co který uzel dostal a vrátil / zastavit běh |

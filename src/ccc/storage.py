@@ -211,6 +211,26 @@ CREATE TABLE IF NOT EXISTS pipeline_trigger_state (
     PRIMARY KEY (pipeline, trigger)
 );
 
+-- Events of ccc itself (#415, ccc.ccc_events): what happened, for the workflows with a `ccc` trigger.
+CREATE TABLE IF NOT EXISTS ccc_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    data TEXT NOT NULL DEFAULT '{}',
+    chain TEXT NOT NULL DEFAULT '[]',
+    at TEXT NOT NULL
+);
+
+-- Where a workflow was installed from (#415, ccc workflow install): its git repository, ref, path and commit.
+CREATE TABLE IF NOT EXISTS pipeline_origins (
+    pipeline TEXT PRIMARY KEY,
+    url TEXT NOT NULL,
+    ref TEXT NOT NULL DEFAULT '',
+    path TEXT NOT NULL DEFAULT '',
+    file TEXT NOT NULL DEFAULT '',
+    commit_sha TEXT NOT NULL DEFAULT '',
+    installed_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS pipeline_node_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id INTEGER NOT NULL REFERENCES pipeline_runs(id),
@@ -672,7 +692,14 @@ class Storage:
             )
             conn.commit()
             queue_id = cur.lastrowid
-        return self.get_queue(queue_id)
+        queue = self.get_queue(queue_id)
+        from ccc import ccc_events
+
+        # The conversation that started it (parent_id, set right after by `ccc conversation new`) is looked up
+        # when the daemon reads the event (pipeline_events.check_ccc).
+        ccc_events.emit(self, "conversation.created", {**ccc_events.conversation_data(queue),
+                                                        "mode": delivery_mode.value, "account": profile})
+        return queue
 
     def get_queue_by_path(self, project_path: str) -> Queue | None:
         """The single queue for a bare directory (the plain `ccc
@@ -915,7 +942,12 @@ class Storage:
         self._set_queue_flag(queue_id, "paused", value)
 
     def set_queue_archived(self, queue_id: int, value: bool) -> None:
+        before = self.get_queue(queue_id)
         self._set_queue_flag(queue_id, "archived", value)
+        if value and before is not None and not before.archived:
+            from ccc import ccc_events
+
+            ccc_events.emit(self, "conversation.archived", ccc_events.conversation_data(before))
         if value:  # archived: off its board (#264) — restored, it is back in Conversations
             with closing(self._connect()) as conn:
                 conn.execute("DELETE FROM board_tiles WHERE queue_id = ?", (queue_id,))
@@ -984,6 +1016,11 @@ class Storage:
             self._renumber_tiles(conn)
             conn.execute("DELETE FROM queues WHERE id = ?", (queue_id,))
             conn.commit()
+        if row is not None:
+            from ccc import ccc_events
+
+            ccc_events.emit(self, "conversation.deleted", {"conversation_id": queue_id, "conversation": row["name"],
+                                                           "folder": row["project_path"]})
 
     # --- groups in the list (ccc.groups) -----------------------------------------
 
@@ -1573,6 +1610,7 @@ class Storage:
         """The workflow goes; its runs stay in the history."""
         with closing(self._connect()) as conn:
             cur = conn.execute("DELETE FROM pipelines WHERE name = ?", (name,))
+            conn.execute("DELETE FROM pipeline_origins WHERE pipeline = ?", (name,))
             conn.commit()
             return cur.rowcount > 0
 
@@ -1658,6 +1696,59 @@ class Storage:
             conn.execute("UPDATE pipeline_node_runs SET status = ?, output = ?, error = ?, finished_at = ? WHERE id = ?",
                          (status, output, error, datetime.now().isoformat(), node_run_id))
             conn.commit()
+
+    CCC_EVENTS_KEEP = 1000
+
+    def add_ccc_event(self, name: str, data: dict, chain: list[str]) -> int | None:
+        """Keep an event of ccc (ccc.ccc_events.emit) — only while a workflow that is on has a `ccc` trigger:
+        its id, None when nobody listens."""
+        with closing(self._connect()) as conn:
+            listening = conn.execute("SELECT 1 FROM pipelines WHERE enabled AND definition LIKE ? LIMIT 1",
+                                     ('%"type": "ccc"%',)).fetchone()
+            if listening is None:
+                return None
+            cursor = conn.execute("INSERT INTO ccc_events (name, data, chain, at) VALUES (?, ?, ?, ?)",
+                                  (name, json.dumps(data, ensure_ascii=False, default=str),
+                                   json.dumps(chain), datetime.now().isoformat(timespec="seconds")))
+            conn.execute("DELETE FROM ccc_events WHERE id NOT IN (SELECT id FROM ccc_events ORDER BY id DESC "
+                         "LIMIT ?)", (self.CCC_EVENTS_KEEP,))
+            conn.commit()
+            return int(cursor.lastrowid)
+
+    def ccc_events_after(self, after: int, limit: int = 200) -> list[dict]:
+        """Events newer than id `after`, oldest first: {id, name, data, chain, at}."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute("SELECT * FROM ccc_events WHERE id > ? ORDER BY id LIMIT ?", (after, limit)).fetchall()
+        return [{"id": r["id"], "name": r["name"], "data": json.loads(r["data"]), "chain": json.loads(r["chain"]),
+                 "at": r["at"]} for r in rows]
+
+    def last_ccc_event_id(self) -> int:
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT MAX(id) FROM ccc_events").fetchone()
+        return int(row[0] or 0)
+
+    def set_pipeline_origin(self, pipeline: str, url: str, ref: str, path: str, file: str, commit: str) -> None:
+        with closing(self._connect()) as conn:
+            conn.execute("INSERT INTO pipeline_origins (pipeline, url, ref, path, file, commit_sha, installed_at) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(pipeline) DO UPDATE SET url = excluded.url, "
+                         "ref = excluded.ref, path = excluded.path, file = excluded.file, "
+                         "commit_sha = excluded.commit_sha, installed_at = excluded.installed_at",
+                         (pipeline, url, ref, path, file, commit, datetime.now().isoformat(timespec="seconds")))
+            conn.commit()
+
+    def pipeline_origin(self, pipeline: str) -> dict | None:
+        """{url, ref, path, file, commit, installed_at} of a workflow installed from git; None otherwise."""
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT * FROM pipeline_origins WHERE pipeline = ?", (pipeline,)).fetchone()
+        if row is None:
+            return None
+        return {"url": row["url"], "ref": row["ref"], "path": row["path"], "file": row["file"],
+                "commit": row["commit_sha"], "installed_at": row["installed_at"]}
+
+    def pipeline_origins(self) -> dict[str, dict]:
+        with closing(self._connect()) as conn:
+            names = [r[0] for r in conn.execute("SELECT pipeline FROM pipeline_origins")]
+        return {name: self.pipeline_origin(name) for name in names}
 
     def get_trigger_state(self, pipeline: str, trigger: int) -> dict:
         with closing(self._connect()) as conn:
@@ -1970,7 +2061,11 @@ class Storage:
             conn.execute("DELETE FROM notifications WHERE id NOT IN "
                          "(SELECT id FROM notifications ORDER BY id DESC LIMIT ?)", (self.NOTIFICATIONS_KEEP,))
             conn.commit()
-            return int(cursor.lastrowid)
+            found = int(cursor.lastrowid)
+        from ccc import ccc_events
+
+        ccc_events.emit(self, "notification", {"id": found, "category": category or "", "text": text})
+        return found
 
     def list_notifications(self, after: int | None = None, limit: int = 200) -> list[dict]:
         """With `after`: the ones newer than that id, oldest first. Without: the newest `limit`, newest first."""

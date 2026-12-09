@@ -106,6 +106,11 @@ class UpdateModal(CccModal):
         if generation != self._generation:
             return
         self._reason, self._reason_known = reason, True
+        if self._installing is not None and not self._busy and not updates.load(self.storage).install_running:
+            # The install ended while git was asked (a slow machine): its outcome replaces "Installing …" now —
+            # shown again under it, the window said both "Installing" in green and "failed" in red.
+            self._follow_install()
+            return
         self._show(self._message)
 
     def _show(self, message: Text | None = None) -> None:

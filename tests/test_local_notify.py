@@ -6,6 +6,7 @@ import asyncio
 import io
 import json
 import wave
+from pathlib import Path
 
 import pytest
 from textual.widgets import DataTable
@@ -79,10 +80,12 @@ def test_storage_lists_after_an_id_marks_read_deletes_and_keeps_the_newest(stora
 # --- the desktop -----------------------------------------------------------------------------------------------
 
 
-def _delivery(storage, available=True):
+def _delivery(storage, available=True, remote=None):
     shown, played = [], []
     delivery = local_notify.DesktopDelivery(storage, show=lambda *a: shown.append(a), sound=lambda: played.append(1),
-                                            available=lambda: available)
+                                            available=lambda: available,
+                                            remote_sound=(lambda: remote.append(1)) if remote is not None else lambda: 0,
+                                            sweep=lambda: [])
     return delivery, shown, played
 
 
@@ -115,6 +118,77 @@ def test_desktop_and_sound_can_be_switched_off_and_nothing_without_a_desktop(sto
     assert shown == []
 
 
+def test_the_sound_goes_over_ssh_once_a_batch_also_without_a_desktop(storage):
+    remote = []
+    delivery, shown, played = _delivery(storage, available=False, remote=remote)
+    storage.add_notification("a", CAT_QUEUE)
+    storage.add_notification("b", CAT_QUEUE)
+    delivery.tick()
+    assert remote == [1] and shown == [] and played == []
+    local_notify.set_switch(storage, local_notify.SSH_SOUND_KEY, False)
+    storage.add_notification("c", CAT_QUEUE)
+    delivery.tick()
+    assert remote == [1]
+
+
+def test_left_over_sockets_are_swept_every_few_seconds_without_notifications(storage):
+    swept = []
+    delivery = local_notify.DesktopDelivery(storage, show=lambda *a: None, sound=lambda: None,
+                                            available=lambda: True, remote_sound=lambda: 0,
+                                            sweep=lambda: swept.append(1))
+    for _ in range(local_notify.SWEEP_TICKS * 2):
+        delivery.tick()
+    assert swept == [1, 1]
+
+
+def _socket(path):
+    import socket
+
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(path))
+    server.listen(1)
+    return server
+
+
+@pytest.fixture
+def short_dir():
+    """AF_UNIX paths are short (108 bytes): pytest's tmp_path can be too long."""
+    import shutil
+    import tempfile
+
+    path = Path(tempfile.mkdtemp(prefix="ccc-", dir="/tmp"))
+    yield path
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def test_ssh_sound_sockets_are_this_users_live_ones_and_a_stale_one_is_removed(short_dir, monkeypatch):
+    monkeypatch.setattr(local_notify, "_user", lambda: "user")
+    live = _socket(short_dir / "ccc-sound-user-pc.sock")
+    _socket(short_dir / "ccc-sound-user-old.sock").close()  # the connection has ended, the file stays
+    other = _socket(short_dir / "ccc-sound-someone-pc.sock")
+    (short_dir / "ccc-sound-user-file.sock").write_text("not a socket")
+    try:
+        assert [p.name for p in local_notify.ssh_sound_sockets(short_dir)] == ["ccc-sound-user-pc.sock"]
+        assert not (short_dir / "ccc-sound-user-old.sock").exists()
+        assert (short_dir / "ccc-sound-user-file.sock").exists()
+    finally:
+        live.close()
+        other.close()
+
+
+def test_play_over_ssh_plays_on_each_computer_with_paplay(monkeypatch):
+    calls = []
+    monkeypatch.setattr(local_notify.shutil, "which", lambda name: "/usr/bin/" + name)
+    sockets = [Path("/tmp/ccc-sound-user-a.sock"), Path("/tmp/ccc-sound-user-b.sock")]
+    assert local_notify.play_over_ssh(sockets, spawn=lambda command, **kw: calls.append((command, kw["env"]))) == 2
+    assert [c[0][0] for c in calls] == ["paplay", "paplay"]
+    assert [c[1]["PULSE_SERVER"] for c in calls] == ["unix:/tmp/ccc-sound-user-a.sock",
+                                                      "unix:/tmp/ccc-sound-user-b.sock"]
+    monkeypatch.setattr(local_notify.shutil, "which", lambda name: None)
+    assert local_notify.play_over_ssh(sockets, spawn=lambda *a, **kw: calls.append(a)) == 0
+    assert local_notify.play_over_ssh([], spawn=lambda *a, **kw: calls.append(a)) == 0
+
+
 def test_notify_send_gets_the_text_after_a_double_dash(monkeypatch):
     calls = []
 
@@ -145,7 +219,7 @@ def test_the_first_player_there_is_plays_the_sound(monkeypatch):
 
 def test_the_sound_is_shipped_short_and_not_clipped():
     with wave.open(str(local_notify.sound_path())) as sound:
-        assert (sound.getnchannels(), sound.getsampwidth(), sound.getframerate()) == (1, 2, 44100)
+        assert sound.getnchannels() in (1, 2) and (sound.getsampwidth(), sound.getframerate()) == (2, 44100)
         assert 0.5 < sound.getnframes() / sound.getframerate() < 2
         frames = sound.readframes(sound.getnframes())
     samples = memoryview(frames).cast("h")
@@ -220,44 +294,72 @@ def _offline(monkeypatch, tmp_path):
     monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
 
 
+def _popups(app):
+    from ccc.tui.notification_popup import NotificationPopup
+
+    return [(p.border_title, p.text, p.has_class("-urgent")) for p in app.screen.query(NotificationPopup)]
+
+
 @pytest.mark.asyncio
-async def test_tui_shows_a_new_one_in_the_corner_and_lists_it_in_the_view(tmp_path, monkeypatch, _offline):
+async def test_tui_shows_its_own_window_and_lists_it_in_the_view(tmp_path, monkeypatch, _offline):
     from ccc.tui.app import CCContinueApp
     from ccc.tui.notifications_page import NotificationsScreen
 
     Storage(tmp_path / "history.db").add_notification("from before", CAT_QUEUE)
     app = CCContinueApp(str(tmp_path / "history.db"))
-    toasts, terminal = [], []
-    monkeypatch.setattr(app, "notify", lambda text, **kw: toasts.append((text, kw.get("title"))))
+    terminal = []
     monkeypatch.setattr(CCContinueApp, "_terminal_is_remote", staticmethod(lambda: True))
     monkeypatch.setattr(app, "terminal_notification", lambda heading, text: terminal.append(text))
     async with app.run_test(size=(140, 45)) as pilot:
         await pilot.pause()
         app.storage.add_notification("✋ approve", CAT_ATTENTION)
+        app.storage.add_notification("done", CAT_QUEUE)
         app.check_notifications()
         await app.workers.wait_for_complete()
         await pilot.pause()
-        assert toasts == [("✋ approve", "ccc · Needs you")] and terminal == ["✋ approve"]
+        # Newest on top, the urgent one marked.
+        assert _popups(app) == [("🔔 ccc · Queue", "done", False),
+                                ("🔔 ccc · Needs you", "✋ approve", True)]
+        assert terminal == ["✋ approve", "done"]
         await pilot.press("I")
         await pilot.pause()
         assert isinstance(app.screen, NotificationsScreen)
         table = app.screen.query_one("#notifications-table", DataTable)
-        assert table.row_count == 2
+        assert table.row_count == 3
         assert app.storage.unread_notifications() == 0
         await pilot.press("delete")
         await pilot.pause()
-        assert [r["text"] for r in app.storage.list_notifications()] == ["from before"]
+        assert [r["text"] for r in app.storage.list_notifications()] == ["✋ approve", "from before"]
 
 
 @pytest.mark.asyncio
-async def test_tui_in_the_corner_can_be_switched_off(tmp_path, monkeypatch, _offline):
+async def test_tui_window_keeps_three_and_a_click_opens_the_view(tmp_path, monkeypatch, _offline):
+    from ccc.tui.app import CCContinueApp
+    from ccc.tui.notification_popup import NotificationPopup
+    from ccc.tui.notifications_page import NotificationsScreen
+
+    app = CCContinueApp(str(tmp_path / "history.db"))
+    monkeypatch.setattr(CCContinueApp, "_terminal_is_remote", staticmethod(lambda: False))
+    async with app.run_test(size=(140, 45)) as pilot:
+        await pilot.pause()
+        for n in range(5):
+            app.storage.add_notification(f"n{n}", CAT_QUEUE)
+        app.check_notifications()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert [text for _t, text, _u in _popups(app)] == ["n4", "n3", "n2"]
+        await pilot.click(NotificationPopup)
+        await pilot.pause()
+        assert isinstance(app.screen, NotificationsScreen)
+
+
+@pytest.mark.asyncio
+async def test_tui_window_can_be_switched_off(tmp_path, monkeypatch, _offline):
     from ccc.tui.app import CCContinueApp
 
     storage = Storage(tmp_path / "history.db")
     local_notify.set_switch(storage, local_notify.TOAST_KEY, False)
     app = CCContinueApp(str(tmp_path / "history.db"))
-    toasts = []
-    monkeypatch.setattr(app, "notify", lambda text, **kw: toasts.append(text))
     monkeypatch.setattr(CCContinueApp, "_terminal_is_remote", staticmethod(lambda: False))
     async with app.run_test(size=(140, 45)) as pilot:
         await pilot.pause()
@@ -265,4 +367,4 @@ async def test_tui_in_the_corner_can_be_switched_off(tmp_path, monkeypatch, _off
         app.check_notifications()
         await app.workers.wait_for_complete()
         await pilot.pause()
-        assert toasts == []
+        assert _popups(app) == []

@@ -2499,13 +2499,25 @@ CS: dict[str, str] = {
     "Delete every notification (asks first)": "Smazat všechny notifikace (nejdřív se zeptá)",
     "Which notifications ccc keeps and where it shows them": "Které notifikace ccc uchová a kde je ukáže",
     "In ccc's window": "V okně ccc",
-    "a short note in the corner of ccc": "krátké oznámení v rohu ccc",
+    "ccc's own notification window in the corner of ccc": "vlastní okénko notifikace v rohu ccc",
     "On this computer's desktop": "Na ploše tohoto počítače",
     "a system notification where ccc runs (notify-send)": "systémová notifikace tam, kde ccc běží (notify-send)",
     "Sound": "Zvuk",
     "ccc's own sound with the desktop notification": "vlastní zvuk ccc s notifikací na ploše",
     "In the terminal over SSH": "V terminálu přes SSH",
     "your terminal shows a notification on your computer": "váš terminál ukáže notifikaci na vašem počítači",
+    "Sound over SSH": "Zvuk přes SSH",
+    "ccc's sound on your computer when you log in with ccc connect":
+        "zvuk ccc na vašem počítači, když se přihlásíte přes ccc connect",
+    "On your computer: log in to the server ccc runs on and open ccc, with ccc's sound here":
+        "Na vašem počítači: přihlásit se na server s ccc a otevřít ccc, se zvukem ccc tady",
+    "the server, as for ssh (user@host or a Host from ~/.ssh/config)":
+        "server jako pro ssh (uživatel@host nebo Host z ~/.ssh/config)",
+    "anything after -- goes to ssh as it is (e.g. -- -p 2222)": "vše za -- dostane ssh beze změny (např. -- -p 2222)",
+    "No PipeWire / PulseAudio here: ccc opens without its sound on this computer.":
+        "Tady není PipeWire / PulseAudio: ccc se otevře bez zvuku na tomto počítači.",
+    "ssh is not installed.": "ssh není nainstalované.",
+    "I · all notifications": "I · všechny notifikace",
     "ccc's notifications: the newest ones, or every new one as it comes (--follow)": "Notifikace ccc: ty nejnovější, nebo každou novou, jak přijde (--follow)",
     "how many of the newest (default 20)": "kolik nejnovějších (výchozí 20)",
     "then wait and print every new one": "pak čekat a vypsat každou novou",

@@ -8,8 +8,10 @@ since you last looked is marked `●`; opening the view marks it read.
 
 ## Where you see them
 
-- **In ccc's window** — a short note in the corner, wherever you are in
-  ccc. Over SSH too: it is part of ccc's screen.
+- **In ccc's window** — ccc's own notification window in the top right
+  corner, wherever you are in ccc. Over SSH too: ccc draws it on its own
+  screen. It closes by itself after a while; a click on it opens this
+  view.
 - **On the desktop** of the computer ccc runs on — a system notification
   (`notify-send`) with ccc's own sound. The daemon shows it, so it comes
   with ccc's window closed too. Without a desktop (a server) nothing
@@ -20,6 +22,9 @@ since you last looked is marked `●`; opening the view marks it read.
   ccc's tmux hands it on. Only while ccc is open in that terminal, and only
   when it is over SSH — a terminal on the same computer gets the desktop
   notification above instead.
+- **ccc's sound on your computer over SSH** — when you log in with
+  `ccc connect server` (below). The daemon plays it, so it comes while
+  you are logged in, with ccc's window closed too.
 
 Each of them can be switched off: `e` in the Notifications view, or
 Settings (`Ctrl+P`) → Notifications → *What and where…*. The same window
@@ -41,10 +46,33 @@ ccc keeps the newest 500.
 
 ## The sound
 
-Two soft bell strokes a fifth apart, ccc's own: it is computed from
-nothing but arithmetic (`assets/sounds/make_notify_sound.py` in the source),
-no sample or recording. The [Android app](android-api.md) plays the same
-sound for its notifications.
+A warm synth chord that opens up, with two high pings on top — 1.5
+seconds, ccc's own: made in LMMS from its synthesizers alone, no preset
+and no sample (`assets/sounds/notify.mmp` in the source). The
+[Android app](android-api.md) plays the same sound for its notifications.
+
+### On your computer over SSH
+
+A terminal can't play a sound of its own, so log in with ccc instead of
+plain ssh — on **your computer**, with ccc installed there too:
+
+```sh
+ccc connect server          # instead of: ssh -t server ccc
+```
+
+It logs in, opens ccc on the server and lends the server your
+computer's sound server (PipeWire or PulseAudio) for as long as you are
+logged in: every notification plays ccc's sound on your computer.
+Nothing to set up. `server` is what you give ssh (`user@host` or a
+`Host` from `~/.ssh/config`); ssh options go after `--`
+(`ccc connect server -- -p 2222`).
+
+- **Your computer:** PipeWire (`pipewire-pulse`, the usual case) or
+  PulseAudio. Without either ccc still opens, only without the sound.
+- **The server:** `paplay` (in `libpulse` / `pulseaudio-utils`).
+- Several computers logged in at once each get the sound.
+- Test it with *Play the sound* in Settings → Notifications → *What and
+  where…*; switch it off there with *Sound over SSH*.
 
 ## On another computer, without ccc open
 

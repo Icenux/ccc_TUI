@@ -24,6 +24,7 @@ ccc-tui`); changed in Settings they work right away.
 | `ccc config discord-webhook [URL\|off]` | show (masked) / set / remove the Discord webhook |
 | `ccc config discord-test` | send a test message to Discord |
 | `ccc notifications [--follow] [--json]` | ccc's [notifications](notifications.md): the newest 20 (`-n N`), then every new one as it comes; `--sound` writes ccc's sound (WAV) to stdout |
+| `ccc connect SERVER [-- SSH OPTIONS]` | on your computer: log in to the server and open ccc there, with ccc's [notification sound](notifications.md) on your computer |
 | `ccc keys list` | every [keyboard shortcut](settings.md#keyboard-shortcuts): action id, key (`*` = changed), what it does |
 | `ccc keys check KEY [ACTION]` | is the key free? (who has it, or why it can't be used); with an action id: free for that action — exit code 1 when it isn't |
 | `ccc keys set ACTION KEY` | give the action a new key — refused (exit code 1) when it collides |

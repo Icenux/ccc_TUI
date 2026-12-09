@@ -9,8 +9,9 @@ jako přečtené.
 
 ## Kde je uvidíte
 
-- **V okně ccc** — krátké oznámení v rohu, ať jste v ccc kdekoli. I přes
-  SSH: je součástí obrazovky ccc.
+- **V okně ccc** — vlastní okénko notifikace v pravém horním rohu, ať
+  jste v ccc kdekoli. I přes SSH: ccc ho kreslí na své obrazovce. Po
+  chvíli se samo zavře; kliknutím na něj otevřete tento pohled.
 - **Na ploše** počítače, na kterém ccc běží — systémová notifikace
   (`notify-send`) s vlastním zvukem ccc. Ukazuje ji démon, takže přijde i
   se zavřeným oknem ccc. Bez plochy (na serveru) se nic nestane.
@@ -20,6 +21,9 @@ jako přečtené.
   ccc ji předá dál. Jen když je ccc v tom terminálu otevřené a jen přes
   SSH — terminál na stejném počítači dostane místo toho notifikaci na
   ploše výše.
+- **Zvuk ccc na vašem počítači přes SSH** — když se přihlásíte přes
+  `ccc connect server` (níže). Přehrává ho démon, takže zazní, kdykoli
+  jste přihlášeni, i se zavřeným oknem ccc.
 
 Každé z nich jde vypnout: `e` v pohledu Notifikace, nebo Nastavení
 (`Ctrl+P`) → Notifikace → *Co a kde…*. Ve stejném okně vyberete, které
@@ -40,10 +44,35 @@ ccc uchová nejnovějších 500.
 
 ## Zvuk
 
-Dva jemné údery zvonku o kvintu výš, vlastní zvuk ccc: je spočítaný jen
-z aritmetiky (`assets/sounds/make_notify_sound.py` ve zdrojích), žádný
-vzorek ani nahrávka. [Aplikace pro Android](android-api.md) přehrává
-u svých notifikací stejný zvuk.
+Teplý syntezátorový akord, který se otevře, a nad ním dvě vysoká
+cinknutí — 1,5 sekundy, vlastní zvuk ccc: vytvořený v LMMS jen z jeho
+syntezátorů, bez předvoleb a vzorků (`assets/sounds/notify.mmp` ve
+zdrojích). [Aplikace pro Android](android-api.md) přehrává u svých
+notifikací stejný zvuk.
+
+### Na vašem počítači přes SSH
+
+Terminál vlastní zvuk zahrát neumí, proto se místo obyčejného ssh
+přihlaste přes ccc — na **vašem počítači**, kde je ccc také
+nainstalované:
+
+```sh
+ccc connect server          # místo: ssh -t server ccc
+```
+
+Přihlásí se, otevře ccc na serveru a po dobu přihlášení serveru půjčí
+zvukový server vašeho počítače (PipeWire nebo PulseAudio): každá
+notifikace zahraje zvuk ccc na vašem počítači. Nic se nenastavuje.
+`server` je to, co dáváte ssh (`uživatel@host` nebo `Host` z
+`~/.ssh/config`); volby pro ssh patří za `--`
+(`ccc connect server -- -p 2222`).
+
+- **Váš počítač:** PipeWire (`pipewire-pulse`, běžný případ) nebo
+  PulseAudio. Bez nich se ccc otevře také, jen bez zvuku.
+- **Server:** `paplay` (v `libpulse` / `pulseaudio-utils`).
+- Zvuk dostane každý počítač, který je zrovna přihlášený.
+- Vyzkoušíte tlačítkem *Přehrát zvuk* v Nastavení → Notifikace → *Co a
+  kde…*; vypnete tamtéž volbou *Zvuk přes SSH*.
 
 ## Na jiném počítači, bez otevřeného ccc
 

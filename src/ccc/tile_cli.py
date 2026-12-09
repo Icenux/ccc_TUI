@@ -122,7 +122,8 @@ def tiles(storage, board_name: str | None = None) -> list[dict]:
                 row["conversation_name"] = queue.name if queue else None
             pid = pids.get(tile.id)
             if tile.is_shell and pid is not None:
-                state = tile_agents.detect(pid, lambda t=tile.id: managed_sessions.capture_shell(t), processes)
+                state = tile_agents.detect(pid, lambda t=tile.id: managed_sessions.capture_shell(t), processes,
+                                           tile_id=tile.id)
                 if state is not None:
                     row["agent"] = {"name": state.agent, "state": state.state}
             if tile.is_shell and tile.resume is not None and tile_resume.offered(tile, pid):
@@ -179,7 +180,8 @@ def _agent_state(tile) -> str | None:
     from ccc import conversation_cli
 
     pid = managed_sessions.shell_pids().get(tile.id)
-    found = tile_agents.detect(pid, lambda: managed_sessions.capture_shell(tile.id)) if pid is not None else None
+    found = tile_agents.detect(pid, lambda: managed_sessions.capture_shell(tile.id), tile_id=tile.id) \
+        if pid is not None else None
     if found is None:
         return None
     return {tile_agents.WORKING: conversation_cli.WORKING, tile_agents.BLOCKED: conversation_cli.BLOCKED}.get(

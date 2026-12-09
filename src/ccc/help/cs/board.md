@@ -48,6 +48,31 @@ a na spodku obrazovky hledá dialog, který na tebe čeká. Nic se kvůli tomu
 nenastavuje ani neinstaluje. Když Claude Code skončí, je z dlaždice zase
 obyčejný shell (`$ CLI`).
 
+### Přesněji: hooky Claude Code (volitelné)
+
+```
+ccc integration install claude            # účet, se kterým běží ccc
+ccc integration install claude --all      # všechny účty Claude, které ccc zná
+ccc integration status claude
+ccc integration uninstall claude
+```
+
+přidá do `settings.json` účtu čtyři [hooky](https://code.claude.com/docs/en/hooks)
+— `UserPromptSubmit` (pracuje), `PermissionRequest` (nástroj čeká na
+schválení: čeká na tebe, hned jak se dialog otevře), `Notification` při
+otázce MCP serveru (čeká na tebe) a při nečinném čekání, `Stop` (tah
+skončil) — a vypíše,
+co změnil; tvoje vlastní hooky a nastavení zůstanou. Každý spouští
+`ccc tile-hook`, ale jen ve shellové dlaždici boardu: ccc spouští shell
+dlaždice s `CCC_TILE=<id dlaždice>` a jinde je hook jen test té proměnné a nic
+víc. ccc pak bere poslední událost hooku dlaždice přednostně, dokud je
+čerstvá: ze stejné session, nejvýš 30 minut stará a novější než to, co
+Claude Code naposledy zapsal sám o sobě.
+
+Claude Code načítá hooky při startu: tam, kde už běží, ho spusť znovu.
+Shell dlaždice spuštěný starší verzí ccc dostane `CCC_TILE`, až se spustí
+znovu: napiš v ní `exit` a dlaždice spustí nový shell.
+
 ## Shellová dlaždice po restartu
 
 Shellová dlaždice přežije restart ccc, ne restart počítače (nebo tmuxu

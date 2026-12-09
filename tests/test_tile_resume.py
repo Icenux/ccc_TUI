@@ -275,13 +275,13 @@ def test_the_screen_is_kept_private_and_redacted_and_goes_when_turned_off(storag
 
 def test_a_new_shell_prints_the_saved_screen_before_its_prompt(tmp_path, monkeypatch):
     monkeypatch.setenv("SHELL", "/bin/zsh")
-    assert managed_sessions.shell_command(7) == ["/bin/zsh"]
+    assert managed_sessions.shell_command(7) == ["env", "CCC_TILE=7", "/bin/zsh"]
     path = tile_resume.history_file(7)
     path.parent.mkdir(parents=True)
     path.write_text("old output\n")
     command = managed_sessions.shell_command(7)
-    assert command[:2] == ["/bin/sh", "-c"] and command[4] == str(path) and command[-1] == "/bin/zsh"
-    assert command[5].startswith("restored from ")
+    assert command[:4] == ["env", "CCC_TILE=7", "/bin/sh", "-c"] and command[6] == str(path)
+    assert command[-1] == "/bin/zsh" and command[7].startswith("restored from ")
 
 
 def test_the_saved_screen_goes_with_the_tile(monkeypatch):

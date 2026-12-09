@@ -444,10 +444,10 @@ def test_tile_wait_for_the_agent_in_it(storage, shell, monkeypatch, capsys):
     _board, tile, _fake = shell
     states = iter([tile_agents.WORKING, tile_agents.WORKING, tile_agents.IDLE])
     monkeypatch.setattr(tile_agents, "detect",
-                        lambda pid, screen, processes=None: tile_agents.AgentState("claude", next(states), "t"))
+                        lambda pid, screen, processes=None, tile_id=None: tile_agents.AgentState("claude", next(states), "t"))
     assert _tile(storage, "wait", str(tile.id), "--until", "done") == 0
     assert capsys.readouterr().out.strip() == "idle"
-    monkeypatch.setattr(tile_agents, "detect", lambda pid, screen, processes=None: None)
+    monkeypatch.setattr(tile_agents, "detect", lambda pid, screen, processes=None, tile_id=None: None)
     assert _tile(storage, "wait", str(tile.id), "--until", "idle") == 3
 
 

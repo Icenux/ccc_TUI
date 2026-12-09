@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # From the built tree (dist/ccc, see packaging/build.sh) makes the release files in dist/release/:
-# ccc_all.deb, the Arch package ccc-VERSION-1-any.pkg.tar.zst and SHA256SUMS (signed later, locally: ccc-deb-sign-upload.sh).
+# ccc_all.deb, the Arch package ccc-VERSION-1-any.pkg.tar.zst, the installer install.sh (the Icenux pages serve it from
+# the release, checked against the signed SHA256SUMS) and SHA256SUMS (signed later, locally: ccc-deb-sign-upload.sh,
+# which also adds the RPM, packaging/package-rpm.sh).
 #
 # Usage: packaging/package.sh VERSION     (needs nfpm in PATH; run packaging/build.sh and packaging/build-arch.sh first)
 set -euo pipefail
@@ -16,5 +18,6 @@ rm -rf "$out" && mkdir -p "$out"
 
 nfpm package --config packaging/nfpm.yaml --packager deb --target "$out/ccc_all.deb"
 nfpm package --config packaging/nfpm.yaml --packager archlinux --target "$out/"
-(cd "$out" && sha256sum ccc_all.deb ccc-*.pkg.tar.zst > SHA256SUMS)
+install -m 644 packaging/install.sh "$out/install.sh"
+(cd "$out" && sha256sum ccc_all.deb ccc-*.pkg.tar.zst install.sh > SHA256SUMS)
 ls -l "$out"

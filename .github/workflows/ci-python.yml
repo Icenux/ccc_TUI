@@ -69,6 +69,9 @@ jobs:
           python -m pytest -q
       - name: The package tree builds
         run: packaging/build.sh 0.0.1
+      - name: The installer is plain sh
+        if: matrix.python == '3.12'
+        run: shellcheck -s sh packaging/install.sh
 
   rpm:
     # The RPM builds (rpmbuild, in Fedora) and installs on Fedora and openSUSE; the release workflow does the same.

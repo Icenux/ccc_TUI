@@ -13,6 +13,8 @@
 #               artifact of this run, signs SHA256SUMS locally and attaches ccc_all.deb,
 #               SHA256SUMS and SHA256SUMS.asc together. The shared APT repository Icenux
 #               (github.com/Icenux/icenux) takes the package from there.
+#   install.sh  the installer (packaging/install.sh), in the "deb" artifact and its SHA256SUMS: attached by that script
+#               too; the Icenux pages serve it as https://icenux.github.io/icenux/ccc/install.sh once it matches;
 #   PyPI        the same build (sdist and wheel) as ccc-tui on PyPI, by Trusted Publishing (OIDC, no token):
 #               `uv tool install ccc-tui` / `pipx install ccc-tui`. Needs the trusted publisher registered once
 #               on PyPI (repository Icenux/ccc_TUI, workflow release.yml, environment pypi).

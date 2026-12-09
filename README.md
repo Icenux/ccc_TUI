@@ -154,6 +154,19 @@ phone via Remote Control.
 
 ## Installation
 
+One line, on any Linux with `systemd --user`:
+
+```bash
+curl -fsSL https://icenux.github.io/icenux/ccc/install.sh | sh
+```
+
+It looks at your system and installs ccc the way that fits it: the Icenux APT repository on Debian 13+ / Ubuntu
+24.04+, the Icenux pacman repository on Arch, the Icenux RPM repository on Fedora and openSUSE, and
+`uv tool install ccc-tui` from PyPI anywhere else (with `--uv` everywhere), then turns on ccc's services. It
+first says what it will do and asks before each step that needs `sudo` (`--yes` doesn't ask, `--dry-run` only
+shows it). The script is [packaging/install.sh](packaging/install.sh); every release lists its SHA-256 in the
+signed `SHA256SUMS`, and the Icenux pages publish it only when it matches. The ways it uses, by hand:
+
 ### From PyPI (any distribution)
 
 ccc is on PyPI as `ccc-tui` (the commands are still `ccc` and `ccc-daemon`). Install it as a tool

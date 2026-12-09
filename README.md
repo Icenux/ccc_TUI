@@ -129,6 +129,12 @@ phone via Remote Control.
   shell tile shows in its title whether it works, needs you or is done;
   after a restart a shell tile offers to run again what ran in it (Claude
   Code via `--resume`, or the last command), and can show its old screen.
+- **Agents driving ccc** (`ccc conversation`, `ccc tile`) — an agent (or a
+  script) sends another conversation a task and waits for its answer,
+  starts a conversation for a reviewer, runs the tests in a shell tile and
+  waits for their output; `--json` and exit codes for scripts. A
+  conversation an agent starts never has more permissions than the agent,
+  and how deep and how many an hour is limited.
 - **Your own keyboard shortcuts** — every key can be changed (Settings or
   `ccc keys`), each new one is checked for collisions with ccc, Claude
   Code and the terminal first; export / import them as `ccc-keys.json`.
@@ -245,6 +251,7 @@ Language):
 - [Notifications in ccc, on the desktop and over SSH](src/ccc/help/notifications.md)
 - [Git: auto-commit](src/ccc/help/git.md)
 - [Command line](src/ccc/help/command-line.md)
+- [Agents driving ccc](src/ccc/help/agent-cli.md)
 - [Troubleshooting & how it works](src/ccc/help/troubleshooting.md)
 - [Keyboard shortcuts](src/ccc/help/keys.md)
 

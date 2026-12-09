@@ -22,7 +22,7 @@ klikem); *Uložit* použije všechny záložky, které neukládají hned:
 
 | Záložka | Sekce |
 |---|---|
-| Obecné | Vzhled, Externí editor, Přehled, Klávesové zkratky |
+| Obecné | Vzhled, Externí editor, Přehled, Board: shellové dlaždice po restartu, Agenti řídí ccc, Klávesové zkratky |
 | Účty | Účty Claude |
 | Fronty | Fronty |
 | Notifikace | V ccc, na ploše a přes SSH ([Notifikace](notifications.md)), Telegram, Discord |
@@ -44,6 +44,8 @@ zařízeními).
 | Přednastavené prompty | tvé prompty na `Alt+1` … `Alt+9` — viz níže |
 | Předvolby nové konverzace | smaže předvolby uložené v okně [Nová konverzace](new-conversation.md) |
 | Klávesové zkratky | změna libovolné klávesy, export / import — viz níže |
+| Board: shellové dlaždice po restartu | programy, které shellová dlaždice znovu nenabízí, a jestli se uchovává její obrazovka — viz [Board](board.md) |
+| Agenti řídí ccc | jestli se konverzace dozví o `ccc conversation` / `ccc tile`, do jaké hloubky a kolik konverzací za hodinu smějí agenti založit — viz [Agenti řídí ccc](agent-cli.md) |
 | Účty Claude | účty, pod kterými konverzace běží: přidání (složka `~/.claude-NAZEV` nalezená na počítači, nebo nová), *Přihlásit* (přihlášení Claude Code; ccc mezitím ustoupí stranou), výchozí účet pro nové konverzace, barva, *Zapomenout* (nejdřív se zeptá: složka účtu s přihlášením a historií zůstane, agent / API přijde o svůj příkaz, nastavení i uložený API klíč); *Napojit stavový řádek* nastaví [`ccc statusline`](command-line.md#stavový-řádek) v `settings.json` účtu (tvůj vlastní stavový řádek zůstane, předá se přes `--then`); *Přidat agenta / API…* přidá jiného agenta spouštěného příkazovou řádkou — vše hned, bez Uložit |
 | Šablony hooků | šablony [hooků](hooks.md): *Exportovat* do složky, *Importovat…* ze souboru (nejdřív ukáže všechno, co by dělala, uloží se až po potvrzení), *Smazat* vlastní |
 | Exporty | složka pro exportované konverzace (`e`) a snímky obrazovky (`Alt+S`); volitelně posílat každý export na Telegram / Discord |

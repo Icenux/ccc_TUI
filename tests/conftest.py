@@ -84,3 +84,12 @@ def _no_real_state_dir(tmp_path_factory, monkeypatch):
     # The shell tiles' saved screens (ccc.tile_resume) live under XDG_STATE_HOME: a test must never write or
     # delete the developer's own.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path_factory.mktemp("xdg-state")))
+
+
+@pytest.fixture(autouse=True)
+def _caller_is_a_person(monkeypatch):
+    # `ccc conversation` / `ccc tile` tell an agent by a Claude Code above the process (ccc.agent_calls): the
+    # tests may themselves run under Claude Code, and must not get an agent's limits for it.
+    from ccc import agent_calls
+
+    monkeypatch.setattr(agent_calls, "find", lambda storage: agent_calls.PERSON)

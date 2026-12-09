@@ -362,6 +362,18 @@ CREATE TABLE IF NOT EXISTS board_tiles (
     queue_id INTEGER UNIQUE REFERENCES queues(id),
     folder TEXT
 );
+
+-- What agents asked of ccc from the command line (#411, ccc.agent_calls): who, what, of which conversation / tile.
+CREATE TABLE IF NOT EXISTS agent_calls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    caller_queue_id INTEGER,
+    caller TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL,
+    queue_id INTEGER,
+    tile_id INTEGER,
+    detail TEXT NOT NULL DEFAULT ''
+);
 """
 
 
@@ -427,6 +439,9 @@ class Storage:
             self._add_column(conn, "pipeline_runs", "event", "TEXT NOT NULL DEFAULT '{}'")
             # What ran in a board's shell tile (#412, ccc.tile_resume): JSON, NULL = nothing to offer.
             self._add_column(conn, "board_tiles", "resume", "TEXT")
+            # A conversation an agent started (#411): the conversation it came from, and how many agents deep.
+            self._add_column(conn, "queues", "parent_id", "INTEGER")
+            self._add_column(conn, "queues", "agent_depth", "INTEGER NOT NULL DEFAULT 0")
         make_private(self.db_path)
 
 
@@ -1129,6 +1144,54 @@ class Storage:
         with closing(self._connect()) as conn:
             rows = conn.execute("SELECT * FROM board_tiles WHERE queue_id IS NULL ORDER BY id").fetchall()
             return [self._row_to_tile(r) for r in rows]
+
+    def set_queue_parent(self, queue_id: int, parent_id: int | None, depth: int) -> None:
+        """An agent started the conversation (#411): from `parent_id` (None: not from a ccc conversation),
+        `depth` agents deep."""
+        with closing(self._connect()) as conn:
+            conn.execute("UPDATE queues SET parent_id = ?, agent_depth = ? WHERE id = ?", (parent_id, depth, queue_id))
+            conn.commit()
+
+    def add_agent_call(self, caller_queue_id: int | None, caller: str, action: str, queue_id: int | None = None,
+                       tile_id: int | None = None, detail: str = "") -> None:
+        with closing(self._connect()) as conn:
+            conn.execute(
+                "INSERT INTO agent_calls (at, caller_queue_id, caller, action, queue_id, tile_id, detail) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (datetime.now().isoformat(), caller_queue_id, caller, action, queue_id, tile_id, detail[:500]))
+            conn.commit()
+
+    def agent_calls(self, queue_id: int, limit: int = 20) -> list[dict]:
+        """The calls an agent made of this conversation or from it, newest first."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM agent_calls WHERE queue_id = ? OR caller_queue_id = ? ORDER BY id DESC LIMIT ?",
+                (queue_id, queue_id, limit)).fetchall()
+            return [dict(r) for r in rows]
+
+    def count_agent_calls(self, action: str, since: datetime) -> int:
+        with closing(self._connect()) as conn:
+            return conn.execute("SELECT COUNT(*) FROM agent_calls WHERE action = ? AND at >= ?",
+                                (action, since.isoformat())).fetchone()[0]
+
+    def add_delivered_item(self, queue_id: int, prompt_text: str) -> QueueItem:
+        """A message typed straight into the conversation's live Claude Code (`ccc conversation send --now`):
+        recorded as a task that is done already, so the daemon never takes it up."""
+        with closing(self._connect()) as conn:
+            cur = conn.execute(
+                "INSERT INTO queue_items (queue_id, prompt_text, position, status, added_at) "
+                "SELECT ?, ?, COALESCE(MAX(position), -1) + 1, ?, ? FROM queue_items WHERE queue_id = ?",
+                (queue_id, prompt_text, ItemStatus.DONE.value, datetime.now().isoformat(), queue_id))
+            conn.commit()
+            return self._row_to_item(conn.execute("SELECT * FROM queue_items WHERE id = ?", (cur.lastrowid,)).fetchone())
+
+    def count_ready_items(self, queue_id: int) -> int:
+        """Pending tasks that may start now (not scheduled for later)."""
+        with closing(self._connect()) as conn:
+            return conn.execute(
+                "SELECT COUNT(*) FROM queue_items WHERE queue_id = ? AND status = ? AND "
+                "(not_before IS NULL OR not_before <= ?)",
+                (queue_id, ItemStatus.PENDING.value, datetime.now().isoformat())).fetchone()[0]
 
     def set_tile_resume(self, tile_id: int, resume: dict | None) -> None:
         """What ran in the shell tile (ccc.tile_resume); None: nothing to offer."""
@@ -2239,6 +2302,8 @@ class Storage:
             context_window=row["context_window"],
             context_model=row["context_model"],
             profile=row["profile"] or "",
+            parent_id=row["parent_id"],
+            agent_depth=row["agent_depth"] or 0,
         )
 
     @staticmethod

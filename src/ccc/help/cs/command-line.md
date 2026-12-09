@@ -23,6 +23,8 @@ ccc-tui`); změněné v Nastavení platí hned.
 | `ccc config telegram-test` | pošle testovací zprávu na Telegram |
 | `ccc config discord-webhook [URL\|off]` | ukáže (zamaskovaný) / nastaví / odebere webhook Discordu |
 | `ccc config discord-test` | pošle testovací zprávu na Discord |
+| `ccc config tile-history [N\|off]` / `tile-resume-skip [SEZNAM\|default]` | shellová dlaždice po restartu: uchovaná obrazovka / programy, které se znovu nenabízejí ([Board](board.md)) |
+| `ccc config agent-hint [on\|off]` / `agent-depth [N]` / `agent-per-hour [N]` | [agenti řídí ccc](agent-cli.md): říct o tom konverzacím / do jaké hloubky a kolik konverzací za hodinu smějí agenti založit |
 | `ccc notifications [--follow] [--json]` | [notifikace](notifications.md) ccc: nejnovějších 20 (`-n N`), pak každá nová, jak přijde; `--sound` zapíše zvuk ccc (WAV) na standardní výstup |
 | `ccc connect SERVER [-- VOLBY SSH]` | na vašem počítači: přihlásí se na server a otevře tam ccc, se [zvukem notifikací](notifications.md) ccc na vašem počítači |
 | `ccc keys list` | všechny [klávesové zkratky](settings.md#klávesové-zkratky): id akce, klávesa (`*` = změněná), co dělá |
@@ -59,6 +61,9 @@ ccc-tui`); změněné v Nastavení platí hned.
 | `ccc workflow webhook NÁZEV [--new]` | adresa jeho webhooku; `--new` (nebo napoprvé) vytvoří token, ukáže se jen tehdy |
 | `ccc workflow approve BĚH` / `reject BĚH` | odpoví na schválení, na kterém běh čeká (`--note "…"`, `--node UZEL`) |
 | `ccc workflow secrets list` / `set NÁZEV` / `remove NÁZEV` | tajemství pro `{{secrets.NAZEV}}` (na hodnotu se zeptá nebo ji přečte ze standardního vstupu; nikdy se neukáže) |
+| `ccc conversation list` / `state` / `send` / `wait` / `read` / `new` | konverzace z shellu, i pro [agenty](agent-cli.md): poslat prompt a počkat na odpověď, založit konverzaci |
+| `ccc tile list` / `new` / `run` / `read` / `wait-output` / `wait` / `resume` / `dismiss` | dlaždice [boardu](board.md) z shellu: spustit příkaz ve shellové dlaždici a počkat na jeho výstup |
+| `ccc agent-guide` | návod pro agenta: [Agenti řídí ccc](agent-cli.md) |
 | `ccc api serve [--port N]` | spustí [API pro aplikaci pro Android](android-api.md) (normálně ho spouští `ccc-api.service`) |
 | `ccc api token [--new]` | vytvoří token, kterým se aplikace přihlásí (ukáže se jen tehdy); `--new` = nový, všechna zařízení se odhlásí |
 | `ccc api pair [--server URL] [--image [SOUBOR]]` | ukáže QR kód, kterým se aplikace přihlásí (platí 5 minut, jednou); `--image` ho uloží jako obrázek, když se kód z terminálu nečte |

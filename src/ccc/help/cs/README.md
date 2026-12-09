@@ -29,5 +29,6 @@ na obrazovce, kde právě jsi.
 22. [Notifikace v ccc, na ploše a přes SSH](notifications.md)
 23. [Git: automatické commity](git.md)
 24. [Příkazová řádka](command-line.md)
-25. [Řešení potíží a jak to funguje](troubleshooting.md)
-26. [Klávesové zkratky](keys.md)
+25. [Agenti řídí ccc](agent-cli.md)
+26. [Řešení potíží a jak to funguje](troubleshooting.md)
+27. [Klávesové zkratky](keys.md)

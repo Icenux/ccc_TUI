@@ -21,7 +21,7 @@ between them); *Save* applies every tab that doesn't save at once:
 
 | Tab | Sections |
 |---|---|
-| General | Appearance, External editor, Dashboard, Keyboard shortcuts |
+| General | Appearance, External editor, Dashboard, Board: shell tiles after a restart, Agents driving ccc, Keyboard shortcuts |
 | Accounts | Claude accounts |
 | Queues | Queues |
 | Notifications | In ccc, on the desktop and over SSH ([Notifications](notifications.md)), Telegram, Discord |
@@ -42,6 +42,8 @@ The Android app's *ccc settings* has the same kinds of tabs (plus
 | Preset prompts | your prompts on `Alt+1` … `Alt+9` — see below |
 | New-conversation presets | delete presets saved in the [New conversation](new-conversation.md) window |
 | Keyboard shortcuts | change any key, export / import them — see below |
+| Board: shell tiles after a restart | programs a shell tile never offers again, and whether its screen is kept — see [Board](board.md) |
+| Agents driving ccc | whether conversations are told about `ccc conversation` / `ccc tile`, how deep and how many conversations an hour agents may start — see [Agents driving ccc](agent-cli.md) |
 | Claude accounts | the accounts conversations run under: add one (a `~/.claude-NAME` folder found on this computer, or a new one), *Sign in* (Claude Code's sign-in; ccc steps aside until it's done), the default for new conversations, a colour, *Forget* (asks first: an account's folder with its login and history is left alone, an agent / API loses its command, its settings and the API key kept for it); *Connect status line* sets up [`ccc statusline`](command-line.md#status-line) in the account's `settings.json` (a status line of your own stays, handed over with `--then`); *Add agent / API…* adds another agent run by a command line — all at once, without Save |
 | Hook templates | [hook](hooks.md) templates: *Export* one to a folder, *Import…* one from a file (everything it would do is shown first, saved only when you confirm), *Delete* one of yours |
 | Exports | the folder for exported conversations (`e`) and screenshots (`Alt+S`); optionally send each export to Telegram / Discord |

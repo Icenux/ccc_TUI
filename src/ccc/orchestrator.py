@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from ccc import folders, gitops, managed_sessions, permission_mcp, profiles
+from ccc import agent_calls, folders, gitops, managed_sessions, permission_mcp, profiles
 from ccc.i18n import _
 from ccc.launch_options import (
     FORK,
@@ -615,6 +615,7 @@ class QueueRuntime:
         # Only a conversation with its own account passes one (the default
         # one calls run_fn exactly as before accounts existed).
         extra = {"profile": queue.profile} if queue.profile else {}
+        flags = [*flags, *agent_calls.hint_flags(self.storage)]  # #411: it may drive other conversations
         result = await self.run_fn(
             queue.project_path, queue.session_id, text, resume, flags, queue.first_run_flags, **extra
         )
@@ -801,7 +802,8 @@ class QueueRuntime:
         if not await asyncio.to_thread(managed_sessions.is_running, queue.id):
             self.storage.set_live_busy(queue.id, False)  # the process is gone: it can't be working
             has_transcript = find_transcript_path(queue.session_id) is not None
-            command = managed_sessions.build_interactive_command(queue, has_transcript)
+            command = managed_sessions.build_interactive_command(
+                queue, has_transcript, agent_calls.hint_flags(self.storage))
             logger.info("Starting interactive session for '%s'", queue.name)
             if queue.claude_stopped:
                 self.storage.set_claude_stopped(queue.id, False)  # started again (a task is waiting)

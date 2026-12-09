@@ -2506,6 +2506,9 @@ CS: dict[str, str] = {
     "ccc's own sound with the desktop notification": "vlastní zvuk ccc s notifikací na ploše",
     "In the terminal over SSH": "V terminálu přes SSH",
     "your terminal shows a notification on your computer": "váš terminál ukáže notifikaci na vašem počítači",
+    "Sound over SSH": "Zvuk přes SSH",
+    "ccc's sound on your computer, through the SSH tunnel (help: Notifications)":
+        "zvuk ccc na vašem počítači, tunelem SSH (nápověda: Notifikace)",
     "I · all notifications": "I · všechny notifikace",
     "ccc's notifications: the newest ones, or every new one as it comes (--follow)": "Notifikace ccc: ty nejnovější, nebo každou novou, jak přijde (--follow)",
     "how many of the newest (default 20)": "kolik nejnovějších (výchozí 20)",

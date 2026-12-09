@@ -111,7 +111,8 @@ class NotifyCategoriesModal(CccModal):
         if event.button.id == "notify-try":
             self._try()
         elif event.button.id == "notify-sound":
-            if not local_notify.play_sound():
+            over_ssh = local_notify.play_over_ssh()
+            if not local_notify.play_sound() and not over_ssh:
                 self.notify(_("No sound player here (pw-play, paplay or aplay)."), severity="warning")
         else:
             (self.action_save if event.button.id == "notify-save" else self.action_cancel)()

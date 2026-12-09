@@ -6,6 +6,7 @@ import asyncio
 import io
 import json
 import wave
+from pathlib import Path
 
 import pytest
 from textual.widgets import DataTable
@@ -79,10 +80,12 @@ def test_storage_lists_after_an_id_marks_read_deletes_and_keeps_the_newest(stora
 # --- the desktop -----------------------------------------------------------------------------------------------
 
 
-def _delivery(storage, available=True):
+def _delivery(storage, available=True, remote=None):
     shown, played = [], []
     delivery = local_notify.DesktopDelivery(storage, show=lambda *a: shown.append(a), sound=lambda: played.append(1),
-                                            available=lambda: available)
+                                            available=lambda: available,
+                                            remote_sound=(lambda: remote.append(1)) if remote is not None else lambda: 0,
+                                            sweep=lambda: [])
     return delivery, shown, played
 
 
@@ -113,6 +116,77 @@ def test_desktop_and_sound_can_be_switched_off_and_nothing_without_a_desktop(sto
     storage.add_notification("c", CAT_QUEUE)
     headless.tick()
     assert shown == []
+
+
+def test_the_sound_goes_over_ssh_once_a_batch_also_without_a_desktop(storage):
+    remote = []
+    delivery, shown, played = _delivery(storage, available=False, remote=remote)
+    storage.add_notification("a", CAT_QUEUE)
+    storage.add_notification("b", CAT_QUEUE)
+    delivery.tick()
+    assert remote == [1] and shown == [] and played == []
+    local_notify.set_switch(storage, local_notify.SSH_SOUND_KEY, False)
+    storage.add_notification("c", CAT_QUEUE)
+    delivery.tick()
+    assert remote == [1]
+
+
+def test_left_over_sockets_are_swept_every_few_seconds_without_notifications(storage):
+    swept = []
+    delivery = local_notify.DesktopDelivery(storage, show=lambda *a: None, sound=lambda: None,
+                                            available=lambda: True, remote_sound=lambda: 0,
+                                            sweep=lambda: swept.append(1))
+    for _ in range(local_notify.SWEEP_TICKS * 2):
+        delivery.tick()
+    assert swept == [1, 1]
+
+
+def _socket(path):
+    import socket
+
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(path))
+    server.listen(1)
+    return server
+
+
+@pytest.fixture
+def short_dir():
+    """AF_UNIX paths are short (108 bytes): pytest's tmp_path can be too long."""
+    import shutil
+    import tempfile
+
+    path = Path(tempfile.mkdtemp(prefix="ccc-", dir="/tmp"))
+    yield path
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def test_ssh_sound_sockets_are_this_users_live_ones_and_a_stale_one_is_removed(short_dir, monkeypatch):
+    monkeypatch.setattr(local_notify, "_user", lambda: "user")
+    live = _socket(short_dir / "ccc-sound-user-pc.sock")
+    _socket(short_dir / "ccc-sound-user-old.sock").close()  # the connection has ended, the file stays
+    other = _socket(short_dir / "ccc-sound-someone-pc.sock")
+    (short_dir / "ccc-sound-user-file.sock").write_text("not a socket")
+    try:
+        assert [p.name for p in local_notify.ssh_sound_sockets(short_dir)] == ["ccc-sound-user-pc.sock"]
+        assert not (short_dir / "ccc-sound-user-old.sock").exists()
+        assert (short_dir / "ccc-sound-user-file.sock").exists()
+    finally:
+        live.close()
+        other.close()
+
+
+def test_play_over_ssh_plays_on_each_computer_with_paplay(monkeypatch):
+    calls = []
+    monkeypatch.setattr(local_notify.shutil, "which", lambda name: "/usr/bin/" + name)
+    sockets = [Path("/tmp/ccc-sound-user-a.sock"), Path("/tmp/ccc-sound-user-b.sock")]
+    assert local_notify.play_over_ssh(sockets, spawn=lambda command, **kw: calls.append((command, kw["env"]))) == 2
+    assert [c[0][0] for c in calls] == ["paplay", "paplay"]
+    assert [c[1]["PULSE_SERVER"] for c in calls] == ["unix:/tmp/ccc-sound-user-a.sock",
+                                                      "unix:/tmp/ccc-sound-user-b.sock"]
+    monkeypatch.setattr(local_notify.shutil, "which", lambda name: None)
+    assert local_notify.play_over_ssh(sockets, spawn=lambda *a, **kw: calls.append(a)) == 0
+    assert local_notify.play_over_ssh([], spawn=lambda *a, **kw: calls.append(a)) == 0
 
 
 def test_notify_send_gets_the_text_after_a_double_dash(monkeypatch):

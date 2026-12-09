@@ -2230,6 +2230,7 @@ CS: dict[str, str] = {
     "Units written to {folder} only (systemd not touched).": "Služby zapsány jen do {folder} (systemd beze změny).",
     "write the units into this folder only, to look at them (systemd is left alone)": "zapsat služby jen do této složky, k nahlédnutí (systemd beze změny)",
     "Wrote {path}": "Zapsáno {path}",
+    "ccc was installed from a system package — update it with: sudo dnf upgrade (openSUSE: sudo zypper update)": "ccc je nainstalované ze systémového balíčku — aktualizuj ho přes: sudo dnf upgrade (openSUSE: sudo zypper update)",
     "ccc was installed with {tool}, which isn't to be found now.": "ccc bylo nainstalované přes {tool}, který teď nejde najít.",
     "Wrote the menu entry {path}": "Zapsána položka v menu {path}",
     "Your conversations, database and settings stay ({folder}).": "Konverzace, databáze a nastavení zůstávají ({folder}).",

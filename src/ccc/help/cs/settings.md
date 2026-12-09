@@ -236,8 +236,8 @@ nainstalován:
   nainstalován. Odmítne — a řekne proč —, když checkout není na `main`, má
   neuložené nebo nepushnuté změny, vydání na něj nenavazuje převinutím, nebo
   běží úkol;
-- **systémový balíček** (`.deb` nebo balíček pro Arch): aktualizuje ho
-  správce balíčků — `sudo apt update && sudo apt upgrade`, `sudo pacman -Syu`.
+- **systémový balíček** (`.deb`, balíček pro Arch nebo RPM): aktualizuje ho
+  správce balíčků — `sudo apt update && sudo apt upgrade`, `sudo pacman -Syu`, `sudo dnf upgrade` / `sudo zypper update`.
   ccc jen oznámí, že je nové vydání; *Aktualizovat teď* to vysvětlí a nic
   nezmění. Správce balíčků nic nerestartuje, takže to ccc udělá samo: do
   minuty po upgradu se daemon a API restartují na nový kód (daemon, až neběží

@@ -230,8 +230,8 @@ ccc is installed:
   installed with. It refuses — and says why — when the checkout is not on
   `main`, has uncommitted or unpushed changes, the release isn't a
   fast-forward of it, or a task is running;
-- **the system package** (`.deb` or the Arch package): the package manager
-  updates it — `sudo apt update && sudo apt upgrade`, `sudo pacman -Syu`.
+- **the system package** (`.deb`, the Arch package or the RPM): the package manager
+  updates it — `sudo apt update && sudo apt upgrade`, `sudo pacman -Syu`, `sudo dnf upgrade` / `sudo zypper update`.
   ccc only tells you there is a newer release; *Update now* explains this and
   changes nothing. The package manager restarts nothing, so ccc does it
   itself: within a minute of the upgrade the daemon and the API restart onto

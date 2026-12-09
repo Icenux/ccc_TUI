@@ -196,6 +196,35 @@ downloads the Python dependencies from PyPI, so `apt install` needs network acce
 itself after a Python upgrade. It needs `tmux`; your data in `~/.local/share/ccc/` is not touched. To remove it:
 `sudo apt remove ccc`.
 
+### As a system package (Fedora / openSUSE)
+
+The RPM comes from the same Icenux repository. Save this as `/etc/yum.repos.d/icenux.repo`
+(openSUSE: `/etc/zypp/repos.d/icenux.repo`):
+
+```ini
+[icenux]
+name=Icenux
+baseurl=https://icenux.github.io/icenux/rpm
+type=rpm-md
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://icenux.github.io/icenux/icenux.asc https://raw.githubusercontent.com/Icenux/ccc_TUI/main/packaging/signing-key.asc
+```
+
+then:
+
+```bash
+sudo dnf install ccc                        # openSUSE: sudo zypper install ccc
+systemctl --user enable --now ccc ccc-tui   # as your user, once
+```
+
+(Or install `ccc-X.Y.Z-1.noarch.rpm` from the [latest release](https://github.com/Icenux/ccc_TUI/releases/latest)
+with `sudo dnf install ./ccc-*.noarch.rpm`: the package adds the Icenux repository itself.)
+The package carries ccc and all its Python libraries, so installing it needs nothing from PyPI. It builds
+its virtualenv for the system's `python3` (3.12 or newer), and builds it again after a Python upgrade. Later versions
+arrive with `sudo dnf upgrade` / `sudo zypper update`. To remove it: `sudo dnf remove ccc`.
+
 ### From a git checkout (for development)
 
 ```bash
@@ -279,7 +308,8 @@ Language):
 
 ## Updating
 
-The system package updates with `sudo apt update && sudo apt upgrade`. From PyPI:
+The system package updates with `sudo apt update && sudo apt upgrade` (the RPM: `sudo dnf upgrade` /
+`sudo zypper update`). From PyPI:
 `uv tool upgrade ccc-tui` (or `pipx upgrade ccc-tui`), then `systemctl --user restart ccc ccc-tui`. A checkout:
 
 ```bash

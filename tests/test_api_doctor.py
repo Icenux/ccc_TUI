@@ -94,7 +94,7 @@ def test_cli_doctor_exits_1_on_a_failure(storage, tmp_path, capsys, monkeypatch)
 def test_the_api_unit_is_hardened_and_still_can_do_its_work():
     from pathlib import Path
 
-    unit = (Path(__file__).parent.parent / "deploy" / "systemd" / "ccc-api.service").read_text()
+    unit = (Path(__file__).parent.parent / "src" / "ccc" / "service" / "ccc-api.service").read_text()
     for setting in ("NoNewPrivileges=yes", "RestrictSUIDSGID=yes", "UMask=0077",
                     "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX"):
         assert setting in unit

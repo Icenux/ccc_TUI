@@ -13,7 +13,7 @@ if [ "$1" = "--if-broken" ] && check "$venv"; then
     exit 0
 fi
 
-wheel=$(ls "$lib"/wheels/ccc-*-py3-none-any.whl 2>/dev/null | head -n 1)
+wheel=$(ls "$lib"/wheels/ccc_tui-*-py3-none-any.whl 2>/dev/null | head -n 1)
 [ -n "$wheel" ] || { echo "ccc: no wheel in $lib/wheels" >&2; exit 1; }
 
 # Built aside and switched in only once it works: a failed build (no network) leaves the virtualenv

@@ -3,6 +3,8 @@ Operation = Install
 Operation = Upgrade
 Type = Package
 Target = ccc
+# the AUR package (packaging/aur)
+Target = ccc-tui
 Target = python
 
 [Action]

@@ -26,14 +26,14 @@ mkdir -p "$app/wheels"
 python3 -m pip wheel --quiet --no-cache-dir --no-deps --wheel-dir "$app/wheels" ./build
 rm -rf build
 case "$(ls "$app/wheels")" in
-    ccc-*-py3-none-any.whl) ;;
-    *) echo "expected one pure-Python ccc wheel, got: $(ls "$app/wheels")" >&2; exit 1 ;;
+    ccc_tui-*-py3-none-any.whl) ;;
+    *) echo "expected one pure-Python ccc-tui wheel, got: $(ls "$app/wheels")" >&2; exit 1 ;;
 esac
 
-cp bin/ccc-tui-supervise.sh "$app/ccc-tui-supervise.sh"
+cp src/ccc/ccc-tui-supervise.sh "$app/ccc-tui-supervise.sh"
 cp src/ccc/tmux.conf "$app/tmux.conf"  # ccc's own tmux configuration, read by the script
 
 # Quick check that the wheel has the right version.
-[ -z "$VERSION" ] || ls "$app/wheels" | grep -q "^ccc-${VERSION}-py3-none-any.whl$" \
+[ -z "$VERSION" ] || ls "$app/wheels" | grep -q "^ccc_tui-${VERSION}-py3-none-any.whl$" \
     || { echo "built version is not $VERSION" >&2; exit 1; }
 echo "✓ Built: $app ($(du -sh "$app" | cut -d' ' -f1))"

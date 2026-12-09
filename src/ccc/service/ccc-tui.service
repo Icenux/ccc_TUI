@@ -1,8 +1,8 @@
-# Template: bin/install.sh fills in @CCC_DIR@ (the ccc checkout).
+# Written by `ccc setup` for the ccc in @PREFIX@ (`ccc setup --remove` takes it away again).
 [Unit]
 Description=ccc TUI, always alive in a persistent tmux session
 After=ccc.service
-RequiresMountsFor=@CCC_DIR@
+@MOUNTS@
 
 [Service]
 # The TUI gets its OWN tmux server (socket /tmp/ccc-tmux-<uid>/ccc, see
@@ -11,14 +11,15 @@ RequiresMountsFor=@CCC_DIR@
 # live inside this unit's cgroup, so systemd-oomd picking this unit would
 # kill all of them at once (that happened twice).
 #
-# The unit stays "running" for as long as the tmux session exists: the
-# ExecStart script creates the detached session and then just waits on
-# it. If the session disappears for any reason (oomd kill, tmux crash,
-# `ccc-tui-supervise.sh stop`), the script exits non-zero and
-# Restart=always brings everything back after RestartSec.
+# The unit stays "running" for as long as the tmux session exists:
+# `ccc tui-service` (src/ccc/ccc-tui-supervise.sh) creates the detached
+# session and then just waits on it. If the session disappears for any
+# reason (oomd kill, tmux crash, `ccc tui-service stop`), it exits non-zero
+# and Restart=always brings everything back after RestartSec.
 Type=simple
-ExecStart=@CCC_DIR@/bin/ccc-tui-supervise.sh
-ExecStop=@CCC_DIR@/bin/ccc-tui-supervise.sh stop
+Environment=CCC_START_DIR=%h
+ExecStart=@CCC@ tui-service
+ExecStop=@CCC@ tui-service stop
 Restart=always
 RestartSec=5
 

@@ -6,12 +6,18 @@
 #               its SHA-256 (`sha256sum` format): ccc's own updater installs the tarball only when it
 #               matches (src/ccc/updates.py: verify_artifact) — SHA256SUMS below lists the system
 #               packages only and is attached later;
-#   ccc_all.deb the system package (/usr/lib/ccc), built and tested here but NOT attached:
+#   ccc_all.deb the system package (/usr/lib/ccc), built and tested here but NOT attached
+#               (nor is the RPM ccc-X.Y.Z-1.noarch.rpm, artifact "rpm", which that script also signs with rpmsign):
 #               the release key never leaves the maintainer's machine, so the maintainer's
 #               ccc-deb-sign-upload.sh X.Y.Z (kept outside the repository) downloads the "deb"
 #               artifact of this run, signs SHA256SUMS locally and attaches ccc_all.deb,
 #               SHA256SUMS and SHA256SUMS.asc together. The shared APT repository Icenux
 #               (github.com/Icenux/icenux) takes the package from there.
+#   install.sh  the installer (packaging/install.sh), in the "deb" artifact and its SHA256SUMS: attached by that script
+#               too; the Icenux pages serve it as https://icenux.github.io/icenux/ccc/install.sh once it matches;
+#   PyPI        the same build (sdist and wheel) as ccc-tui on PyPI, by Trusted Publishing (OIDC, no token):
+#               `uv tool install ccc-tui` / `pipx install ccc-tui`. Needs the trusted publisher registered once
+#               on PyPI (repository Icenux/ccc_TUI, workflow release.yml, environment pypi).
 # A release made by hand with the tag is kept; an artifact already published is never replaced.
 name: Release
 
@@ -65,13 +71,33 @@ jobs:
       - name: Build
         run: |
           sed -i "s/^__version__ = .*/__version__ = \"${GITHUB_REF_NAME}\"/" src/ccc/__init__.py
-          pip install build
-          python -m build --sdist
-          cp dist/ccc-*.tar.gz ccc.tar.gz
+          pip install build twine
+          python -m build
+          twine check --strict dist/*
+          cp dist/ccc_tui-*.tar.gz ccc.tar.gz
       - uses: actions/upload-artifact@v7
         with:
           name: ccc.tar.gz
           path: ccc.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pypi
+          path: dist/
+
+  pypi:
+    needs: tui-build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write  # Trusted Publishing: PyPI trusts this workflow, no token is stored
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pypi
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
 
   tui:
     needs: tui-build
@@ -179,3 +205,61 @@ jobs:
           # the virtualenv is rebuilt by the hook when the package is installed again (what an upgrade does)
           pacman -U --noconfirm "$PWD"/rel/ccc-*-any.pkg.tar.zst
           ccc --help > /dev/null
+
+  # The RPM (Fedora, openSUSE): rpmbuild, so built in Fedora. Unsigned here: the maintainer's local release script
+  # signs it with the release key (rpmsign), adds it to SHA256SUMS and attaches it with the other packages.
+  rpm-build:
+    needs: tui-build  # the tests passed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    container: registry.fedoraproject.org/fedora:latest
+    steps:
+      - name: Tools
+        run: dnf install -y -q git rpm-build python3-pip
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the package
+        run: |
+          bash packaging/build-rpm.sh "$GITHUB_REF_NAME"
+          bash packaging/package-rpm.sh "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rpm
+          path: dist/release/ccc-*.noarch.rpm
+          if-no-files-found: error
+
+  rpm-test:
+    needs: rpm-build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["registry.fedoraproject.org/fedora:latest", "registry.opensuse.org/opensuse/tumbleweed:latest"]
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: rpm
+          path: rel
+      - name: Install the package
+        run: |
+          if command -v dnf > /dev/null; then
+            dnf install -y "$PWD"/rel/ccc-*.noarch.rpm
+            test -f /etc/yum.repos.d/icenux.repo
+          else
+            zypper -n --no-gpg-checks install --allow-unsigned-rpm "$PWD"/rel/ccc-*.noarch.rpm
+            test -f /etc/zypp/repos.d/icenux.repo
+          fi
+          test -f /usr/lib/systemd/user/ccc.service
+          test -f /etc/pki/rpm-gpg/RPM-GPG-KEY-icenux-ccc
+      - name: ccc runs
+        run: |
+          ccc --help > /dev/null
+          test "$(cat /usr/lib/ccc/install-kind)" = rpm
+          test "$(/usr/lib/ccc/venv/bin/python -c 'import ccc; print(ccc.__version__)')" = "${GITHUB_REF_NAME}"
+          # a broken virtualenv (what a python3 upgrade leaves) is rebuilt by the script the file trigger runs
+          rm -rf /usr/lib/ccc/venv/lib
+          /usr/lib/ccc/rpm-setup.sh --if-broken
+          /usr/lib/ccc/venv/bin/python -c "import ccc, ccc.daemon, ccc.help, segno, textual, pyte"

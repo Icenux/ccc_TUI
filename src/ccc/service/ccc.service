@@ -1,14 +1,14 @@
-# Template: bin/install.sh fills in @CCC_DIR@ (the ccc checkout).
+# Written by `ccc setup` for the ccc in @PREFIX@ (`ccc setup --remove` takes it away again).
 [Unit]
 Description=ccc queue daemon (executes queued Claude Code prompts)
 After=network-online.target
 # Don't start before the filesystem holding ccc is mounted (matters when
 # it lives on a separate disk mounted with `nofail`).
-RequiresMountsFor=@CCC_DIR@
+@MOUNTS@
 
 [Service]
 Type=simple
-ExecStart=@CCC_DIR@/.venv/bin/ccc-daemon
+ExecStart=@CCC_DAEMON@
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 # Only the daemon is stopped on restart/upgrade: the tmux server holding the conversations
 # (ccc-sessions, see src/ccc/tmux.py) started from it lives in this unit's cgroup and must survive.

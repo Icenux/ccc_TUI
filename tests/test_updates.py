@@ -390,6 +390,17 @@ def test_ccc_from_the_arch_package_leaves_the_update_to_pacman(tmp_path, storage
     assert not ok and "pacman -Syu" in message and "apt" not in message
 
 
+def test_ccc_from_the_rpm_leaves_the_update_to_dnf_or_zypper(tmp_path, storage, monkeypatch):
+    package = tmp_path / "usr-lib-ccc"
+    (package / "venv").mkdir(parents=True)
+    (package / "install-kind").write_text("rpm\n")
+    monkeypatch.setattr(updates.sys, "prefix", str(package / "venv"))
+    monkeypatch.setattr(updates, "__version__", "0.1.0")
+    ok, message = updates.apply(storage, package, spawn=lambda *a: pytest.fail("dnf does this"), units=lambda: [],
+                                latest=github("0.2.0"), download=lambda *a: pytest.fail("dnf does this"))
+    assert not ok and "dnf upgrade" in message and "zypper update" in message
+
+
 def test_a_download_that_fails_changes_nothing(tmp_path, storage, monkeypatch):
     package = tmp_path / "site-packages"
     package.mkdir()
@@ -639,3 +650,31 @@ def test_after_an_update_the_daemon_looks_again_at_once(storage, monkeypatch):
     assert updates.seconds_until_next_check(storage, now) == 23 * 3600  # the same ccc: the daily rhythm
     monkeypatch.setattr(updates, "running_version", lambda: "0.2.1")
     assert updates.seconds_until_next_check(storage, now) == 0  # updated since the last look
+
+
+def test_ccc_installed_with_uv_or_pipx_is_updated_by_the_same_tool(tmp_path, storage, monkeypatch):
+    """`uv tool install ccc-tui` / `pipx install ccc-tui` (#413): the tool installs the release's version from PyPI."""
+    tool = tmp_path / "tool-env"
+    tool.mkdir()
+    (tool / "uv-receipt.toml").write_text("[tool]\n")
+    assert updates.tool_kind(tool) == "uv"
+    (tool / "uv-receipt.toml").unlink()
+    (tool / "pipx_metadata.json").write_text("{}")
+    assert updates.tool_kind(tool) == "pipx" and updates.tool_kind(tmp_path) is None
+
+    monkeypatch.setattr(updates, "__version__", "0.1.0")
+    monkeypatch.setattr(updates.sys, "prefix", str(tool))
+    monkeypatch.setattr(updates, "_tool", lambda name: f"/opt/bin/{name}")
+    spawned = []
+    ok, message = updates.apply(storage, tmp_path / "site-packages", spawn=lambda command, log: spawned.append(command),
+                                units=lambda: ["ccc.service"], latest=github("0.2.0"),
+                                download=lambda url, target: pytest.fail("downloaded"))
+    assert ok, message
+    assert "/opt/bin/pipx install --force ccc-tui==0.2.0 && systemctl --user restart ccc.service" in spawned[0]
+    assert updates.tool_command("uv", "0.2.0", []) == "/opt/bin/uv tool install --force ccc-tui==0.2.0"
+
+    monkeypatch.setattr(updates, "_tool", lambda name: None)
+    ok, message = updates.apply(Storage(str(tmp_path / "other.db")), tmp_path / "site-packages",
+                                spawn=lambda command, log: spawned.append(command),
+                                units=lambda: [], latest=github("0.2.0"), download=lambda url, target: None)
+    assert not ok and "pipx" in message and len(spawned) == 1

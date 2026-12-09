@@ -36,6 +36,22 @@ def _tell_tmux_client(client: str | None, message: str, socket: str | None = Non
     subprocess.run([tmux.binary(), *server, "display-message", "-c", client, "-d", "4000", message], capture_output=True)
 
 
+def tui_service_command(action: str | None) -> None:
+    """What the ccc-tui unit `ccc setup` writes runs: the TUI's supervisor shipped with ccc
+    (ccc-tui-supervise.sh), for this ccc."""
+    import os
+    import shutil
+    from importlib.resources import files
+
+    from ccc.service_setup import commands
+
+    script = str(files("ccc") / "ccc-tui-supervise.sh")
+    env = {**os.environ, "CCC_BIN": os.environ.get("CCC_BIN") or commands()[0]}
+    env.setdefault("CCC_START_DIR", str(Path.home()))
+    bash = shutil.which("bash") or "/bin/bash"
+    os.execve(bash, [bash, script, *([action] if action else [])], env)
+
+
 def add_command(db_path: str, project_path: str, prompt: str) -> None:
     storage = Storage(db_path)
     enqueue_prompt(storage, project_path, prompt)
@@ -233,6 +249,20 @@ def main(argv: list[str] | None = None) -> None:
     preset_parser.add_argument("--client", default=None, help=_("tmux client to show an error on"))
     preset_parser.add_argument("--socket", default=None, help=_("that client's tmux server socket"))
 
+    setup_parser = subparsers.add_parser(
+        "setup", help=_("Register ccc for this user: systemd --user services, a menu entry (--remove: take them away)"))
+    setup_parser.add_argument("--no-tui", action="store_true",
+                              help=_("only the daemon's service (`ccc` then starts its window itself)"))
+    setup_parser.add_argument("--api", action="store_true", help=_("also the API for the Android app"))
+    setup_parser.add_argument("--no-start", action="store_true", help=_("turn the services on, but don't start them now"))
+    setup_parser.add_argument("--no-systemd", action="store_true", help=_("only the menu entry; leave systemd alone"))
+    setup_parser.add_argument("--units-dir", default=None,
+                              help=_("write the units into this folder only, to look at them (systemd is left alone)"))
+    setup_parser.add_argument("--remove", action="store_true",
+                              help=_("take away the services and the menu entry (your data stays)"))
+    tui_service = subparsers.add_parser("tui-service", help=argparse.SUPPRESS)
+    tui_service.add_argument("action", nargs="?", choices=("stop",))
+
     subparsers.add_parser("backup", help=_("Back up the ccc database now (the daemon also does it daily)"))
     subparsers.add_parser(
         "archive-analytics", help=_("Archive finished months into the analytics folder now (the daemon does it hourly)")
@@ -339,6 +369,18 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(1)
         return
 
+    if args.command == "setup":
+        from ccc import service_setup
+
+        if args.remove:
+            sys.exit(service_setup.remove())
+        sys.exit(service_setup.setup(
+            tui=not args.no_tui, api=args.api, start=not args.no_start, systemd=not args.no_systemd,
+            into=Path(args.units_dir).expanduser() if args.units_dir else None))
+
+    if args.command == "tui-service":
+        tui_service_command(args.action)
+
     if args.command == "backup":
         from ccc import backup
 
@@ -411,6 +453,10 @@ def main(argv: list[str] | None = None) -> None:
     from ccc import instance
     from ccc.daemon_start import ensure_daemon_running
 
+    if args.command is None and not instance.inside_ccc_tmux() and sys.stdin.isatty() and sys.stdout.isatty():
+        from ccc import service_setup
+
+        service_setup.offer(Storage(str(default_db_path())))
     ensure_daemon_running(Storage(str(default_db_path())))
     if args.command == "tui" or instance.inside_ccc_tmux():
         # Inside ccc's own tmux server `ccc` is the instance itself.

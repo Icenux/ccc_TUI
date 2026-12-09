@@ -1,0 +1,48 @@
+# Maintainer: ccc contributors <https://github.com/Icenux/ccc_TUI>
+# The template: packaging/aur/update-aur.sh X.Y.Z fills in the version and the checksums and writes PKGBUILD and
+# .SRCINFO into a clone of the AUR repository. The same layout as the Arch package of the Icenux pacman repository
+# (packaging/nfpm.yaml, archlinux): ccc and segno in /usr/lib/ccc, the virtualenv built on the machine by
+# arch-setup.sh, run by the pacman hook after an install, an upgrade and a Python upgrade.
+pkgname=ccc-tui
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Terminal home for Claude Code work: always-on daemon, task queue, usage limits, approvals"
+arch=('any')
+url="https://github.com/Icenux/ccc_TUI"
+license=('LicenseRef-Unspecified')
+depends=('python' 'python-textual>=8.0' 'python-pyte' 'tmux' 'systemd')
+makedepends=('python-pip' 'python-setuptools')
+optdepends=('git: worktrees and the project pages'
+            'claude-code: the Claude Code CLI ccc drives')
+provides=('ccc')
+conflicts=('ccc')
+install=ccc-tui.install
+source=("ccc_TUI-$pkgver.tar.gz::$url/archive/refs/tags/$pkgver.tar.gz"
+        "@SEGNO_WHEEL@::@SEGNO_URL@")
+noextract=('@SEGNO_WHEEL@')
+sha256sums=('@SHA256@'
+            '@SEGNO_SHA256@')
+
+build() {
+  cd "ccc_TUI-$pkgver"
+  CCC_OFFLINE=1 CCC_SEGNO="$srcdir/@SEGNO_WHEEL@" bash packaging/build-arch.sh "$pkgver"
+}
+
+package() {
+  cd "ccc_TUI-$pkgver"
+  install -d "$pkgdir/usr/lib/ccc"
+  cp -a dist/ccc-arch/. "$pkgdir/usr/lib/ccc/"
+  install -m755 packaging/files/arch-setup.sh "$pkgdir/usr/lib/ccc/arch-setup.sh"
+  install -m644 packaging/files/install-kind.pacman "$pkgdir/usr/lib/ccc/install-kind"
+  install -Dm644 packaging/files/ccc-venv.hook "$pkgdir/usr/share/libalpm/hooks/ccc-venv.hook"
+  install -Dm755 packaging/files/ccc "$pkgdir/usr/bin/ccc"
+  install -Dm755 packaging/files/ccc-daemon "$pkgdir/usr/bin/ccc-daemon"
+  for unit in ccc.service ccc-tui.service ccc-api.service; do
+    install -Dm644 "packaging/files/$unit" "$pkgdir/usr/lib/systemd/user/$unit"
+  done
+  install -Dm644 packaging/files/ccc.desktop "$pkgdir/usr/share/applications/ccc.desktop"
+  for size in 16 32 48 64 128 256 512; do
+    install -Dm644 "src/ccc/icons/ccc-$size.png" "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/ccc.png"
+  done
+  install -Dm644 src/ccc/icons/ccc.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/ccc.svg"
+}

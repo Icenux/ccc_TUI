@@ -12,10 +12,13 @@ on a yes — in the TUI's Update window or from the phone:
   is fetched and the checkout fast-forwarded to it — only on main, clean,
   with nothing of its own, while no task runs — then the install script
   runs again and the services restart;
-- ccc installed from the system package (.deb or the Arch package): the package manager updates
-  it (`apt upgrade` with the Icenux APT repository, `pacman -Syu` with the Icenux pacman repository); ccc only tells that there is a
+- ccc installed from the system package (.deb, the Arch package or the RPM): the package manager updates
+  it (`apt upgrade` with the Icenux APT repository, `pacman -Syu` with the Icenux pacman repository, `dnf upgrade` /
+  `zypper update` with the Icenux RPM repository); ccc only tells that there is a
   newer release and never touches /usr itself;
-- ccc installed as a package (pip / pipx): the release's `ccc.tar.gz` is
+- ccc installed from PyPI as a tool (`uv tool install ccc-tui`, `pipx install ccc-tui`): the same tool
+  installs the release's version from PyPI (tool_kind(), tool_command());
+- ccc installed as a package some other way (pip into a virtualenv): the release's `ccc.tar.gz` is
   downloaded and pip-installed into the environment ccc runs from.
 
 The result of the last look is kept in the `update_state` setting (JSON),
@@ -247,12 +250,48 @@ def is_checkout(repo: Path = PROJECT_DIR) -> bool:
 
 
 def installed_by_system() -> str | None:
-    """How the system package manager installed ccc ("deb" or "pacman"), None when it did not:
+    """How the system package manager installed ccc ("deb", "pacman" or "rpm"), None when it did not:
     the package ships /usr/lib/ccc/install-kind next to its virtualenv."""
     try:
         return (Path(sys.prefix).parent / "install-kind").read_text().strip() or None
     except OSError:
         return None
+
+
+DISTRIBUTION = "ccc-tui"  # the name on PyPI (pyproject.toml)
+
+
+def tool_kind(prefix: Path | None = None) -> str | None:
+    """"uv" / "pipx" when ccc runs from an environment that tool made (each leaves its record in it), else None."""
+    prefix = Path(sys.prefix) if prefix is None else prefix
+    if (prefix / "uv-receipt.toml").is_file():
+        return "uv"
+    if (prefix / "pipx_metadata.json").is_file():
+        return "pipx"
+    return None
+
+
+def _tool(name: str) -> str | None:
+    """The tool's command; the updater may run where ~/.local/bin isn't on PATH (a systemd unit)."""
+    found = shutil.which(name)
+    if found:
+        return found
+    local = Path.home() / ".local" / "bin" / name
+    return str(local) if local.exists() else None
+
+
+def tool_command(kind: str, version: str, units: list[str]) -> str | None:
+    """The shell line that has uv / pipx install `version` of ccc-tui from PyPI, then restarts; None when the
+    tool isn't to be found."""
+    tool = _tool(kind)
+    if tool is None:
+        return None
+    spec = shlex.quote(f"{DISTRIBUTION}=={version}")
+    line = (f"{shlex.quote(tool)} tool install --force {spec}" if kind == "uv"
+            else f"{shlex.quote(tool)} install --force {spec}")
+    if units:
+        line += " && systemctl --user restart " + " ".join(units)
+    return line
 
 
 def installed_version(repo: Path = PROJECT_DIR) -> str:
@@ -427,10 +466,25 @@ def install_command(units: list[str], repo: Path = PROJECT_DIR) -> str:
 def package_command(artifact: Path, units: list[str]) -> str:
     """The shell line for ccc installed as a package: pip-install the
     release's artifact into the environment ccc runs from, then restart."""
-    line = f"{shlex.quote(sys.executable)} -m pip install --quiet --upgrade {shlex.quote(str(artifact))}"
+    python = shlex.quote(sys.executable)
+    line = f"{python} -m pip install --quiet --upgrade {shlex.quote(str(artifact))}"
+    if _old_distribution():
+        # Older ccc called its distribution "ccc": removed first, it would otherwise take files of ccc-tui with it
+        # whenever it is uninstalled.
+        line = f"{python} -m pip uninstall --quiet --yes ccc && {line}"
     if units:
         line += " && systemctl --user restart " + " ".join(units)
     return line
+
+
+def _old_distribution() -> bool:
+    from importlib import metadata
+
+    try:
+        metadata.distribution("ccc")
+    except metadata.PackageNotFoundError:
+        return False
+    return True
 
 
 def spawn_install(command: str, log: Path) -> None:
@@ -517,6 +571,8 @@ def apply(storage, repo: Path = PROJECT_DIR, spawn=spawn_install, units=installe
     kind = installed_by_system()
     if kind == "pacman":
         return False, _("ccc was installed from a system package — update it with: sudo pacman -Syu")
+    if kind == "rpm":
+        return False, _("ccc was installed from a system package — update it with: sudo dnf upgrade (openSUSE: sudo zypper update)")
     if kind:
         return False, _("ccc was installed from a system package — update it with: sudo apt update && sudo apt upgrade")
     checkout = is_checkout(repo)
@@ -531,11 +587,16 @@ def apply(storage, repo: Path = PROJECT_DIR, spawn=spawn_install, units=installe
         return False, reason
     log = _log_path(storage)
     try:
+        tool = None if checkout else tool_kind()
         if checkout:
             failed = _move_checkout(repo, state.tag or state.version)
             if failed:
                 return False, failed
             command = install_command(units(), repo)
+        elif tool:
+            command = tool_command(tool, state.version, units())
+            if command is None:
+                return False, _("ccc was installed with {tool}, which isn't to be found now.").format(tool=tool)
         else:
             artifact = log.parent / "update" / releases.ASSET
             download(state.url, artifact)

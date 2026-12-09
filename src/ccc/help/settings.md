@@ -230,8 +230,8 @@ ccc is installed:
   installed with. It refuses — and says why — when the checkout is not on
   `main`, has uncommitted or unpushed changes, the release isn't a
   fast-forward of it, or a task is running;
-- **the system package** (`.deb` or the Arch package): the package manager
-  updates it — `sudo apt update && sudo apt upgrade`, `sudo pacman -Syu`.
+- **the system package** (`.deb`, the Arch package or the RPM): the package manager
+  updates it — `sudo apt update && sudo apt upgrade`, `sudo pacman -Syu`, `sudo dnf upgrade` / `sudo zypper update`.
   ccc only tells you there is a newer release; *Update now* explains this and
   changes nothing. The package manager restarts nothing, so ccc does it
   itself: within a minute of the upgrade the daemon and the API restart onto
@@ -244,7 +244,11 @@ ccc is installed:
   `systemctl --user restart ccc ccc-api` and, in ccc's tmux,
   `pkill -xf "/usr/lib/ccc/venv/bin/python -m ccc.cli tui"` (it is back a
   second later);
-- **a package** (pip / pipx): it downloads the release's `ccc.tar.gz` and
+- **a tool from PyPI** (`uv tool install ccc-tui`, `pipx install ccc-tui`):
+  the same tool installs the release's version from PyPI
+  (`uv tool install --force ccc-tui==X.Y.Z`, or the same with `pipx`), then
+  the services restart;
+- **a package installed with pip** into a virtualenv of your own: it downloads the release's `ccc.tar.gz` and
   `pip install`s it into the environment ccc runs from. The download must
   match the checksum the release gives for it (`ccc.tar.gz.sha256`, else
   `SHA256SUMS`) — a file that doesn't match, or a release without a

@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/icons/ccc-256.png" alt="ccc logo" width="128"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Icenux/ccc_TUI/main/src/ccc/icons/ccc-256.png" alt="ccc logo" width="128"></p>
 
 # ccc
 
@@ -154,6 +154,36 @@ phone via Remote Control.
 
 ## Installation
 
+One line, on any Linux with `systemd --user`:
+
+```bash
+curl -fsSL https://icenux.github.io/icenux/ccc/install.sh | sh
+```
+
+It looks at your system and installs ccc the way that fits it: the Icenux APT repository on Debian 13+ / Ubuntu
+24.04+, the Icenux pacman repository on Arch, the Icenux RPM repository on Fedora and openSUSE, and
+`uv tool install ccc-tui` from PyPI anywhere else (with `--uv` everywhere), then turns on ccc's services. It
+first says what it will do and asks before each step that needs `sudo` (`--yes` doesn't ask, `--dry-run` only
+shows it). The script is [packaging/install.sh](packaging/install.sh); every release lists its SHA-256 in the
+signed `SHA256SUMS`, and the Icenux pages publish it only when it matches. The ways it uses, by hand:
+
+### From PyPI (any distribution)
+
+ccc is on PyPI as `ccc-tui` (the commands are still `ccc` and `ccc-daemon`). Install it as a tool
+with [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/), then let it register itself:
+
+```bash
+uv tool install ccc-tui        # or: pipx install ccc-tui
+ccc setup                      # systemd --user services, a menu entry; checks for tmux and Claude Code
+```
+
+`ccc setup` writes `ccc.service` (the daemon) and `ccc-tui.service` (the TUI, kept alive in its own tmux
+session) into `~/.config/systemd/user`, enables and starts them and adds a "ccc" entry with the logo to
+your application menu; `--api` adds the [API for the Android app](src/ccc/help/android-api.md),
+`--no-tui`, `--no-start` and `--no-systemd` leave parts out. ccc updates itself the same way it was
+installed (`uv tool install` / `pipx install` of the new version, from its Update window). To remove it:
+`ccc setup --remove`, then `uv tool uninstall ccc-tui` (or `pipx uninstall ccc-tui`).
+
 ### As a system package (Debian / Ubuntu)
 
 Add the [Icenux](https://github.com/Icenux/icenux) repository — the shared APT repository of
@@ -179,6 +209,43 @@ downloads the Python dependencies from PyPI, so `apt install` needs network acce
 itself after a Python upgrade. It needs `tmux`; your data in `~/.local/share/ccc/` is not touched. To remove it:
 `sudo apt remove ccc`.
 
+### As a system package (Fedora / openSUSE)
+
+The RPM comes from the same Icenux repository. Save this as `/etc/yum.repos.d/icenux.repo`
+(openSUSE: `/etc/zypp/repos.d/icenux.repo`):
+
+```ini
+[icenux]
+name=Icenux
+baseurl=https://icenux.github.io/icenux/rpm
+type=rpm-md
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://icenux.github.io/icenux/icenux.asc https://raw.githubusercontent.com/Icenux/ccc_TUI/main/packaging/signing-key.asc
+```
+
+then:
+
+```bash
+sudo dnf install ccc                        # openSUSE: sudo zypper install ccc
+systemctl --user enable --now ccc ccc-tui   # as your user, once
+```
+
+(Or install `ccc-X.Y.Z-1.noarch.rpm` from the [latest release](https://github.com/Icenux/ccc_TUI/releases/latest)
+with `sudo dnf install ./ccc-*.noarch.rpm`: the package adds the Icenux repository itself.)
+The package carries ccc and all its Python libraries, so installing it needs nothing from PyPI. It builds
+its virtualenv for the system's `python3` (3.12 or newer), and builds it again after a Python upgrade. Later versions
+arrive with `sudo dnf upgrade` / `sudo zypper update`. To remove it: `sudo dnf remove ccc`.
+
+### Arch Linux
+
+From the Icenux pacman repository (add it to `/etc/pacman.conf` as the
+[Icenux README](https://github.com/Icenux/icenux) says) with `sudo pacman -S ccc`, or from the AUR without
+it: `ccc-tui` (e.g. `yay -S ccc-tui`). Both build their virtualenv on the machine, against the system's
+`python-textual` and `python-pyte`, and again after a Python upgrade (a pacman hook).
+Then, as your user, once: `systemctl --user enable --now ccc ccc-tui`.
+
 ### From a git checkout (for development)
 
 ```bash
@@ -188,12 +255,17 @@ bin/install.sh
 ```
 
 `bin/install.sh` creates a virtualenv in the checkout, installs ccc into
-it, writes two `systemd --user` units for this location — `ccc.service`
-(the daemon that runs your tasks) and `ccc-tui.service` (the TUI, kept
-alive in its own tmux session) — and enables and starts them. Options:
+it and runs `ccc setup`: it writes two `systemd --user` units for this
+location — `ccc.service` (the daemon that runs your tasks) and
+`ccc-tui.service` (the TUI, kept alive in its own tmux session) — and
+enables and starts them, and adds a "ccc" entry with the logo to your
+application menu. It first checks for what ccc needs (tmux, Claude Code,
+systemd --user) and says how to install what's missing. Options:
 `--no-tui` (daemon only), `--api` (also the [API for the Android
 app](src/ccc/help/android-api.md)), `--no-start`, `--no-systemd` (just the
-virtualenv). It also adds a "ccc" entry with the logo to your application menu.
+virtualenv and the menu entry). `ccc setup` does the same for a ccc installed
+any other way (in a virtualenv of your own); started without the services,
+`ccc` offers it once.
 
 So the services keep running after you log out or close SSH, enable
 lingering once:
@@ -257,7 +329,9 @@ Language):
 
 ## Updating
 
-The system package updates with `sudo apt update && sudo apt upgrade`. A checkout:
+The system package updates with `sudo apt update && sudo apt upgrade` (the RPM: `sudo dnf upgrade` /
+`sudo zypper update`). From PyPI:
+`uv tool upgrade ccc-tui` (or `pipx upgrade ccc-tui`), then `systemctl --user restart ccc ccc-tui`. A checkout:
 
 ```bash
 cd ~/ccc && git pull && bin/install.sh
@@ -275,10 +349,7 @@ The system package: `systemctl --user disable --now ccc ccc-tui`, then `sudo apt
 A checkout:
 
 ```bash
-systemctl --user disable --now ccc ccc-tui
-rm ~/.config/systemd/user/ccc.service ~/.config/systemd/user/ccc-tui.service
-systemctl --user daemon-reload
-rm -f ~/.local/share/applications/ccc.desktop ~/.local/share/icons/hicolor/*/apps/ccc.*
+~/ccc/.venv/bin/ccc setup --remove   # the services and the menu entry
 rm -rf ~/ccc                    # the checkout
 rm -rf ~/.local/share/ccc       # history, settings, backups (optional)
 ```

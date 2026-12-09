@@ -1,4 +1,4 @@
-# Tests of ccc (the TUI, daemon, API) and a build of the .deb tree: on every pull request, on every push to main
+# Tests of ccc (the TUI, daemon, API), a build of the .deb tree and of the RPM (installed on Fedora and openSUSE): on every pull request, on every push to main
 # (what was merged, together with what was merged before it) and by hand.
 #
 # protect-main requires the check "CI result" (job ci-ok). It runs on every pull request — also one that changes
@@ -69,17 +69,47 @@ jobs:
           python -m pytest -q
       - name: The package tree builds
         run: packaging/build.sh 0.0.1
+      - name: The installer is plain sh
+        if: matrix.python == '3.12'
+        run: shellcheck -s sh packaging/install.sh
+
+  rpm:
+    # The RPM builds (rpmbuild, in Fedora) and installs on Fedora and openSUSE; the release workflow does the same.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build in Fedora
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src registry.fedoraproject.org/fedora:latest bash -c \
+            'dnf install -y -q rpm-build python3-pip > /dev/null && bash packaging/build-rpm.sh 0.0.1 && bash packaging/package-rpm.sh 0.0.1'
+      - name: Install on Fedora
+        run: |
+          docker run --rm -v "$PWD/dist/release:/rel" registry.fedoraproject.org/fedora:latest bash -c \
+            'set -e; dnf install -y -q /rel/ccc-0.0.1-1.noarch.rpm > /dev/null; ccc --help > /dev/null; test -f /etc/yum.repos.d/icenux.repo
+             rm -rf /usr/lib/ccc/venv/lib; dnf install -y -q python3.13 > /dev/null
+             /usr/lib/ccc/venv/bin/python -c "import ccc, ccc.daemon, textual, pyte, segno"'
+      - name: Install on openSUSE Tumbleweed
+        run: |
+          docker run --rm -v "$PWD/dist/release:/rel" registry.opensuse.org/opensuse/tumbleweed:latest bash -c \
+            'set -e; zypper -n -q --no-gpg-checks install --allow-unsigned-rpm /rel/ccc-0.0.1-1.noarch.rpm > /dev/null
+             ccc --help > /dev/null; test -f /etc/zypp/repos.d/icenux.repo; test "$(cat /usr/lib/ccc/install-kind)" = rpm'
 
   ci-ok:
     # The one required check: green when the tests passed or did not have to run.
     name: CI result
-    needs: [changes, test]
+    needs: [changes, test, rpm]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
           TEST: ${{ needs.test.result }}
+          RPM: ${{ needs.rpm.result }}
         run: |
-          echo "changes: $CHANGES, test: $TEST"
-          [ "$CHANGES" = success ] && { [ "$TEST" = success ] || [ "$TEST" = skipped ]; }
+          echo "changes: $CHANGES, test: $TEST, rpm: $RPM"
+          [ "$CHANGES" = success ] && { [ "$TEST" = success ] || [ "$TEST" = skipped ]; } \
+            && { [ "$RPM" = success ] || [ "$RPM" = skipped ]; }

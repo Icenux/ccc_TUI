@@ -72,21 +72,21 @@ contents:
   # application-menu entry with the logo
   - src: packaging/files/ccc.desktop
     dst: /usr/share/applications/ccc.desktop
-  - src: assets/icons/ccc-16.png
+  - src: src/ccc/icons/ccc-16.png
     dst: /usr/share/icons/hicolor/16x16/apps/ccc.png
-  - src: assets/icons/ccc-32.png
+  - src: src/ccc/icons/ccc-32.png
     dst: /usr/share/icons/hicolor/32x32/apps/ccc.png
-  - src: assets/icons/ccc-48.png
+  - src: src/ccc/icons/ccc-48.png
     dst: /usr/share/icons/hicolor/48x48/apps/ccc.png
-  - src: assets/icons/ccc-64.png
+  - src: src/ccc/icons/ccc-64.png
     dst: /usr/share/icons/hicolor/64x64/apps/ccc.png
-  - src: assets/icons/ccc-128.png
+  - src: src/ccc/icons/ccc-128.png
     dst: /usr/share/icons/hicolor/128x128/apps/ccc.png
-  - src: assets/icons/ccc-256.png
+  - src: src/ccc/icons/ccc-256.png
     dst: /usr/share/icons/hicolor/256x256/apps/ccc.png
-  - src: assets/icons/ccc-512.png
+  - src: src/ccc/icons/ccc-512.png
     dst: /usr/share/icons/hicolor/512x512/apps/ccc.png
-  - src: assets/icons/ccc.svg
+  - src: src/ccc/icons/ccc.svg
     dst: /usr/share/icons/hicolor/scalable/apps/ccc.svg
 
   # the Icenux package source: the files lie next to the application, postinst.sh puts them in place

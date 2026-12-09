@@ -299,6 +299,35 @@ def capture_shell(tile_id: int, history: int = 0) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
+def line_position(target: str) -> int | None:
+    """The line the cursor is on, counted from the top of the pane's whole history (#411: `ccc tile run`
+    gives it, `ccc tile wait-output --after-line` reads only from there); None when tmux can't say."""
+    result = _tmux("display-message", "-p", "-t", target, "#{history_size} #{cursor_y}")
+    try:
+        history_size, cursor = (int(n) for n in result.stdout.split())
+    except ValueError:
+        return None
+    return history_size + cursor
+
+
+def capture_text(target: str, last: int = 0, since: int | None = None) -> str:
+    """The pane's text, wrapped lines joined, no colours: from line `since` (as line_position counts) when
+    given, else the screen with `last` lines of history above it. "" when tmux fails."""
+    if since is not None:
+        size = _tmux("display-message", "-p", "-t", target, "#{history_size}").stdout.strip()
+        if not size.isdigit():
+            return ""
+        start = since - int(size)
+        more = ("-S", str(start) if start > -int(size) else "-")
+    else:
+        more = ("-S", f"-{last}") if last > 0 else ()
+    try:
+        result = _tmux("capture-pane", "-p", "-J", *more, "-t", target)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout if result.returncode == 0 else ""
+
+
 def end_shell(tile_id: int) -> None:
     """The tile is gone: its shell ends too, its saved screen goes."""
     from ccc import tile_resume

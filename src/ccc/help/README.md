@@ -29,5 +29,6 @@ the screen you're on.
 22. [Notifications in ccc, on the desktop and over SSH](notifications.md)
 23. [Git: auto-commit](git.md)
 24. [Command line](command-line.md)
-25. [Troubleshooting & how it works](troubleshooting.md)
-26. [Keyboard shortcuts](keys.md)
+25. [Agents driving ccc](agent-cli.md)
+26. [Troubleshooting & how it works](troubleshooting.md)
+27. [Keyboard shortcuts](keys.md)

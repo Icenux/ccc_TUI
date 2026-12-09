@@ -35,6 +35,7 @@ TOPICS: list[tuple[str, str]] = [
     ("notifications", N_("Notifications in ccc, on the desktop and over SSH")),
     ("git", N_("Git: auto-commit")),
     ("command-line", N_("Command line")),
+    ("agent-cli", N_("Agents driving ccc")),
     ("troubleshooting", N_("Troubleshooting & how it works")),
     ("keys", N_("Keyboard shortcuts")),
 ]

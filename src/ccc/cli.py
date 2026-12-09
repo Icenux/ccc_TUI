@@ -117,6 +117,33 @@ def config_command(db_path: str, setting: str, value: str | None) -> None:
             storage.set_setting(tile_resume.SKIP_KEY, ", ".join(programs))
             print(_("tile-resume-skip set: {programs}").format(programs=", ".join(programs)))
         return
+    if setting in ("agent-hint", "agent-depth", "agent-per-hour"):
+        from ccc import agent_calls
+
+        if setting == "agent-hint":
+            if value is None:
+                print(_("on") if agent_calls.hint_on(storage) else _("off"))
+            elif value.strip().lower() in ("on", "off"):
+                storage.set_setting(agent_calls.HINT_KEY, "" if value.strip().lower() == "on" else "off")
+                print(_("agent-hint {value}: conversations started from now on are told so.").format(
+                    value=value.strip().lower()))
+            else:
+                print(_("ccc: agent-hint takes on or off"), file=sys.stderr)
+                sys.exit(1)
+            return
+        key, current, limit = ((agent_calls.DEPTH_KEY, agent_calls.max_depth(storage), 10)
+                               if setting == "agent-depth" else
+                               (agent_calls.PER_HOUR_KEY, agent_calls.max_per_hour(storage), 1000))
+        if value is None:
+            print(current)
+        elif value.strip().isdigit() and 0 <= int(value.strip()) <= limit:
+            storage.set_setting(key, str(int(value.strip())))
+            print(_("{setting} set to {value}.").format(setting=setting, value=int(value.strip())))
+        else:
+            print(_("ccc: {setting} takes a number from 0 to {limit}").format(setting=setting, limit=limit),
+                  file=sys.stderr)
+            sys.exit(1)
+        return
     if setting == "discord-test":
         notifier = Notifier(storage)
         if not notifier.discord_configured():
@@ -211,8 +238,8 @@ def main(argv: list[str] | None = None) -> None:
         "archive-analytics", help=_("Archive finished months into the analytics folder now (the daemon does it hourly)")
     )
 
-    from ccc import (api_cli, connect_cli, goals_cli, keys_cli, notifications_cli, pipelines_cli, profiles_cli,
-                     reviews_cli, routines_cli, tile_cli, workflows_cli)
+    from ccc import (api_cli, connect_cli, conversation_cli, goals_cli, keys_cli, notifications_cli, pipelines_cli,
+                     profiles_cli, reviews_cli, routines_cli, tile_cli, workflows_cli)
 
     statusline_parser = subparsers.add_parser(
         "statusline",
@@ -232,7 +259,10 @@ def main(argv: list[str] | None = None) -> None:
     api_cli.add_parser(subparsers)
     notifications_cli.add_parser(subparsers)
     connect_cli.add_parser(subparsers)
+    conversation_cli.add_parser(subparsers)
     tile_cli.add_parser(subparsers)
+    subparsers.add_parser(
+        "agent-guide", help=_("How an agent drives ccc: ccc conversation and ccc tile, with examples"))
 
     config_parser = subparsers.add_parser("config", help=_("Show or change ccc settings"))
     config_sub = config_parser.add_subparsers(dest="setting", required=True)
@@ -268,6 +298,15 @@ def main(argv: list[str] | None = None) -> None:
         help=_("Programs a shell tile never offers again after a restart, comma separated (no value: show; default)"),
     )
     tile_skip_parser.add_argument("value", nargs="?")
+    agent_hint_parser = config_sub.add_parser(
+        "agent-hint", help=_("Tell ccc's conversations about ccc conversation / ccc tile: on or off (no value: show)"))
+    agent_hint_parser.add_argument("value", nargs="?")
+    agent_depth_parser = config_sub.add_parser(
+        "agent-depth", help=_("How deep agents may start conversations from conversations (no value: show)"))
+    agent_depth_parser.add_argument("value", nargs="?")
+    agent_hour_parser = config_sub.add_parser(
+        "agent-per-hour", help=_("How many conversations agents may start in an hour (no value: show)"))
+    agent_hour_parser.add_argument("value", nargs="?")
     discord_test_parser = config_sub.add_parser("discord-test", help=_("Send a test notification to Discord"))
     discord_test_parser.set_defaults(value=None)
     language_parser = config_sub.add_parser(
@@ -332,6 +371,15 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.command == "tile":
         sys.exit(tile_cli.run(Storage(str(default_db_path())), args))
+
+    if args.command == "conversation":
+        sys.exit(conversation_cli.run(Storage(str(default_db_path())), args))
+
+    if args.command == "agent-guide":
+        from ccc import help as guide
+
+        print(guide.read("agent-cli"))
+        return
 
     if args.command == "hooks":
         sys.exit(workflows_cli.run(Storage(str(default_db_path())), args))

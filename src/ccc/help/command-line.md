@@ -23,6 +23,8 @@ ccc-tui`); changed in Settings they work right away.
 | `ccc config telegram-test` | send a test message to Telegram |
 | `ccc config discord-webhook [URL\|off]` | show (masked) / set / remove the Discord webhook |
 | `ccc config discord-test` | send a test message to Discord |
+| `ccc config tile-history [N\|off]` / `tile-resume-skip [LIST\|default]` | a shell tile after a restart: the screen kept / the programs never offered again ([Board](board.md)) |
+| `ccc config agent-hint [on\|off]` / `agent-depth [N]` / `agent-per-hour [N]` | [agents driving ccc](agent-cli.md): tell conversations about it / how deep and how many conversations an hour agents may start |
 | `ccc notifications [--follow] [--json]` | ccc's [notifications](notifications.md): the newest 20 (`-n N`), then every new one as it comes; `--sound` writes ccc's sound (WAV) to stdout |
 | `ccc connect SERVER [-- SSH OPTIONS]` | on your computer: log in to the server and open ccc there, with ccc's [notification sound](notifications.md) on your computer |
 | `ccc keys list` | every [keyboard shortcut](settings.md#keyboard-shortcuts): action id, key (`*` = changed), what it does |
@@ -59,6 +61,9 @@ ccc-tui`); changed in Settings they work right away.
 | `ccc workflow webhook NAME [--new]` | its webhook's address; `--new` (or the first time) makes a token, shown only then |
 | `ccc workflow approve RUN` / `reject RUN` | answer the approval a run waits at (`--note "…"`, `--node NODE`) |
 | `ccc workflow secrets list` / `set NAME` / `remove NAME` | secrets for `{{secrets.NAME}}` (the value is asked for or read from standard input; never shown) |
+| `ccc conversation list` / `state` / `send` / `wait` / `read` / `new` | conversations from the shell, also for [agents](agent-cli.md): send a prompt and wait for the answer, start one |
+| `ccc tile list` / `new` / `run` / `read` / `wait-output` / `wait` / `resume` / `dismiss` | a [board](board.md)'s tiles from the shell: run a command in a shell tile and wait for its output |
+| `ccc agent-guide` | the guide for an agent: [Agents driving ccc](agent-cli.md) |
 | `ccc api serve [--port N]` | run the [API for the Android app](android-api.md) (normally run by `ccc-api.service`) |
 | `ccc api token [--new]` | make the token the app signs in with (shown only then); `--new` = a new one, every device is signed out |
 | `ccc api pair [--server URL] [--image [FILE]]` | show a QR code the app scans to sign in (good for 5 minutes, once); `--image` saves it as a picture instead, for when the terminal's drawing won't scan |

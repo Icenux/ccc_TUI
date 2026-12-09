@@ -90,6 +90,25 @@ class AddPromptModal(CccModal):
         self.dismiss()
 
 
+AGENT_CALLS_SHOWN = 5
+
+
+def agent_lines(storage: Storage, queue) -> list[Content]:
+    """Who started the conversation when an agent did, and the last calls of agents to it or from it (#411)."""
+    lines = []
+    if queue.agent_depth:
+        parent = storage.find_queue(queue.parent_id) if queue.parent_id else None
+        who = _("conversation {id} “{name}”").format(id=parent.id, name=parent.name) if parent else _("an agent")
+        lines.append(Content.assemble((_("Started by: ") + who, "magenta")))
+    for call in storage.agent_calls(queue.id, AGENT_CALLS_SHOWN):
+        when = call["at"][5:16].replace("T", " ")
+        target = (_("tile {id}").format(id=call["tile_id"]) if call["tile_id"] else
+                  _("here") if call["queue_id"] == queue.id else _("conversation {id}").format(id=call["queue_id"]))
+        text = f"{when}  {call['caller']} → {target}: {call['action']}  {call['detail'][:80]}"
+        lines.append(Content.assemble((_("Agent: ") + " ".join(text.split()), "dim")))
+    return lines
+
+
 class QueueDetailScreen(SidebarScreen):
     """Detail of one queue, opened from the dashboard; shares the
     dashboard's sidebar highlight since it's a drill-down of it."""
@@ -190,6 +209,7 @@ class QueueDetailScreen(SidebarScreen):
             lines.append(Content.assemble((_("Next retry: ") + f"{queue.next_retry_at:%Y-%m-%d %H:%M}", "yellow")))
         if queue.last_error:
             lines.append(Content.assemble((_("Last error: ") + queue.last_error[:200], "red")))
+        lines += agent_lines(self.storage, queue)
         self.query_one("#queue-detail-info", Static).update(Content("\n").join(lines))
 
     def default_project_path(self) -> str:

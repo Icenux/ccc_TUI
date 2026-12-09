@@ -106,6 +106,10 @@ class Queue:
     context_window: int | None = None
     # The model Claude Code works with in it, as its status line names it ("Opus 4.7").
     context_model: str | None = None
+    # Started by an agent (`ccc conversation new`, #411): from this conversation (None: not from one of ccc's),
+    # this many agents deep (0: started by you).
+    parent_id: int | None = None
+    agent_depth: int = 0
 
 
 @dataclass

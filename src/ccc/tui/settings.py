@@ -22,7 +22,7 @@ from ccc.notify import (
     send_telegram,
 )
 from ccc.analytics_archive import FOLDER_KEY as ARCHIVE_FOLDER_KEY, archive
-from ccc import dashboard_columns, external_editor, groups, i18n, keymap, tile_resume, updates
+from ccc import agent_calls, dashboard_columns, external_editor, groups, i18n, keymap, tile_resume, updates
 from ccc.reviews import MODEL_CHOICES as REVIEW_MODELS, MODEL_KEY as REVIEW_MODEL_KEY
 from ccc.i18n import N_, _
 from ccc.export_paths import (
@@ -231,6 +231,30 @@ class SettingsModal(CccModal):
                      "file only you can read, with passwords and tokens masked — still, output can hold secrets: "
                      "off by default."), classes="settings-hint"),
         )
+        hint_choices = [(_("On"), "on"), (_("Off"), "off")]
+        depth_choices = [(str(n), str(n)) for n in range(0, 6)]
+        hour_choices = [(str(n), str(n)) for n in (0, 3, 5, 10, 20, 50, 100)]
+        agents_box = _section(
+            _("Agents driving ccc"),
+            Static(_("An agent in a conversation can drive others and the board's shells from its shell "
+                     "(ccc conversation, ccc tile — see Help: Agents driving ccc). A conversation it starts never "
+                     "has more permissions than its own; a person in a terminal has no limits."),
+                   classes="settings-hint"),
+            _row(_("Tell Claude"), Select(
+                hint_choices, value="on" if agent_calls.hint_on(s) else "off", allow_blank=False,
+                id="settings-agent-hint")),
+            Static(_("A short paragraph in Claude Code's system prompt says the commands exist (conversations "
+                     "started from now on)."), classes="settings-hint"),
+            _row(_("How deep"), Select(
+                depth_choices, value=_stored(str(agent_calls.max_depth(s)), depth_choices, "2"), allow_blank=False,
+                id="settings-agent-depth")),
+            Static(_("A conversation an agent started is 1 deep; one that one started 2 … 0: agents start none."),
+                   classes="settings-hint"),
+            _row(_("At most an hour"), Select(
+                hour_choices, value=_stored(str(agent_calls.max_per_hour(s)), hour_choices, "10"),
+                allow_blank=False, id="settings-agent-per-hour")),
+            Static(_("Conversations all agents together may start in an hour."), classes="settings-hint"),
+        )
         local = _section(
             _("In ccc, on the desktop and over SSH"),
             Static(_("ccc keeps every notification (Notifications view, I) — also without Telegram or Discord — "
@@ -434,7 +458,7 @@ class SettingsModal(CccModal):
             # One tab per kind of setting, so each is found in one place; Save applies every tab.
             with TabbedContent(id="settings-tabs"):
                 for key, title, sections in (
-                    ("general", N_("General"), (appearance, editor_box, dashboard, tiles_box, shortcuts)),
+                    ("general", N_("General"), (appearance, editor_box, dashboard, tiles_box, agents_box, shortcuts)),
                     ("accounts", N_("Accounts"), (accounts_box,)),
                     ("queues", N_("Queues"), (queues,)),
                     ("notifications", N_("Notifications"), (local, telegram, discord)),
@@ -476,7 +500,8 @@ class SettingsModal(CccModal):
             "settings-language", "settings-editor", "settings-groups", "settings-telegram-token",
             "settings-telegram-chat", "settings-discord-webhook", "settings-continue-text", "settings-reserve",
             "settings-review-model", "settings-export-folder", "settings-export-send", "settings-archive-folder",
-            "settings-tile-skip", "settings-tile-history")]
+            "settings-tile-skip", "settings-tile-history", "settings-agent-hint", "settings-agent-depth",
+            "settings-agent-per-hour")]
         values.append(tuple(self.query_one("#settings-dashboard-columns", SelectionList).selected))
         return tuple(values)
 
@@ -877,6 +902,10 @@ class SettingsModal(CccModal):
         s.set_setting(tile_resume.HISTORY_KEY, "" if history == "off" else history)
         if history == "off":
             tile_resume.forget_histories()
+        hint = str(self.query_one("#settings-agent-hint", Select).value)
+        s.set_setting(agent_calls.HINT_KEY, "" if hint == "on" else "off")
+        s.set_setting(agent_calls.DEPTH_KEY, str(self.query_one("#settings-agent-depth", Select).value))
+        s.set_setting(agent_calls.PER_HOUR_KEY, str(self.query_one("#settings-agent-per-hour", Select).value))
         language = str(self.query_one("#settings-language", Select).value)
         old_language = i18n.language()
         s.set_setting(i18n.LANGUAGE_KEY, "" if language == "auto" else language)

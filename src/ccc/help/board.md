@@ -73,6 +73,11 @@ Running anything else in the tile dismisses it too. The keys act only in a
 tile offering something; anywhere else they are plain keys. In ccc's menu
 they act on the tile selected in **ON THE BOARD**.
 
+From a terminal or a script: `ccc tile list` shows every tile with its id
+and what a shell tile offers (`--json` for scripts), `ccc tile resume ID`
+runs it again, `ccc tile dismiss ID` dismisses it (exit code 3: the tile
+can't do it now — nothing offered, or something runs in it).
+
 Never offered: `sudo`, `ssh`, editors, pagers and the like (the list is in
 Settings → General → *Board: shell tiles after a restart*, or
 `ccc config tile-resume-skip`), very long commands and commands that look

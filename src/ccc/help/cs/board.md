@@ -69,6 +69,11 @@ Nabídku zahodí i spuštění čehokoli jiného v dlaždici. Klávesy fungují 
 v dlaždici, která něco nabízí; jinde jsou to obyčejné klávesy. V menu ccc
 působí na dlaždici vybranou v **NA BOARDU**.
 
+Z terminálu nebo skriptu: `ccc tile list` ukáže všechny dlaždice s jejich
+id a s tím, co shellová dlaždice nabízí (`--json` pro skripty),
+`ccc tile resume ID` to spustí znovu, `ccc tile dismiss ID` nabídku zahodí
+(návratový kód 3: dlaždice to teď neumí — nic nenabízí, nebo v ní něco běží).
+
 Nikdy se nenabízí: `sudo`, `ssh`, editory, prohlížeče a podobně (seznam je
 v Nastavení → Obecné → *Board: shellové dlaždice po restartu*, nebo
 `ccc config tile-resume-skip`), velmi dlouhé příkazy a příkazy, které

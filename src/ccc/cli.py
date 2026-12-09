@@ -212,7 +212,7 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     from ccc import (api_cli, connect_cli, goals_cli, keys_cli, notifications_cli, pipelines_cli, profiles_cli,
-                     reviews_cli, routines_cli, workflows_cli)
+                     reviews_cli, routines_cli, tile_cli, workflows_cli)
 
     statusline_parser = subparsers.add_parser(
         "statusline",
@@ -232,6 +232,7 @@ def main(argv: list[str] | None = None) -> None:
     api_cli.add_parser(subparsers)
     notifications_cli.add_parser(subparsers)
     connect_cli.add_parser(subparsers)
+    tile_cli.add_parser(subparsers)
 
     config_parser = subparsers.add_parser("config", help=_("Show or change ccc settings"))
     config_sub = config_parser.add_subparsers(dest="setting", required=True)
@@ -328,6 +329,9 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.command == "goal":
         sys.exit(goals_cli.run(Storage(str(default_db_path())), args))
+
+    if args.command == "tile":
+        sys.exit(tile_cli.run(Storage(str(default_db_path())), args))
 
     if args.command == "hooks":
         sys.exit(workflows_cli.run(Storage(str(default_db_path())), args))

@@ -2118,6 +2118,22 @@ CS: dict[str, str] = {
     "ccc: tile-history takes off or a number of lines (1-50000)": "ccc: tile-history bere off nebo počet řádků (1-50000)",
     "tile-resume-skip back to the default list.": "tile-resume-skip zpět na výchozí seznam.",
     "tile-resume-skip set: {programs}": "tile-resume-skip nastaveno: {programs}",
+    "A board's tiles: list them, run again what ran in a shell tile":
+        "Dlaždice boardu: vypsat je, znovu spustit, co běželo ve shellové dlaždici",
+    "Every board's tiles (or one board's)": "Dlaždice všech boardů (nebo jednoho)",
+    "the board: its id or name": "board: jeho id nebo název",
+    "as JSON (ids as numbers)": "jako JSON (id jako čísla)",
+    "Run again what ran in the shell tile before a restart (as Alt+R)":
+        "Znovu spustit, co ve shellové dlaždici běželo před restartem (jako Alt+R)",
+    "the tile's id (ccc tile list)": "id dlaždice (ccc tile list)",
+    "Dismiss the shell tile's offer to run it again (as Alt+D)":
+        "Zahodit nabídku shellové dlaždice spustit to znovu (jako Alt+D)",
+    "Dismissed.": "Zahozeno.",
+    "ccc: no board “{name}” (ccc tile list shows them all)": "ccc: board „{name}“ neexistuje (ccc tile list ukáže všechny)",
+    "ccc: no tile {id} (ccc tile list shows them all)": "ccc: dlaždice {id} neexistuje (ccc tile list ukáže všechny)",
+    "No tiles — make a board in ccc (B in Conversations).": "Žádné dlaždice — založ board v ccc (B v Konverzacích).",
+    "Typed into tile {id}: {line}": "Napsáno do dlaždice {id}: {line}",
+    "Tile {id} offers nothing to run again.": "Dlaždice {id} nenabízí nic ke spuštění.",
     "New board": "Nový board",
     "New board ({key})": "Nový board ({key})",
     "Next board": "Další board",

@@ -20,6 +20,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Callable
 
+from ccc.folder_browse import short
 from ccc.i18n import _
 
 UNITS = ("ccc.service", "ccc-tui.service", "ccc-api.service")
@@ -144,6 +145,15 @@ def missing(tui: bool, run: Run = subprocess.run, systemd: bool = True) -> list[
     return found
 
 
+def _command(path: str) -> str:
+    """How to run `path`: its bare name when that is what PATH finds, else the path with ~."""
+    name = Path(path).name
+    found = shutil.which(name)
+    if found and os.path.realpath(found) == os.path.realpath(path):
+        return name
+    return short(path)
+
+
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -158,7 +168,7 @@ def desktop_entry(ccc: str, out: Callable[[str], None]) -> None:
     _write_bytes(data_home() / "icons" / "hicolor" / "scalable" / "apps" / "ccc.svg", (icons / "ccc.svg").read_bytes())
     entry = data_home() / "applications" / "ccc.desktop"
     _write(entry, render("ccc.desktop", ccc, "", ""))
-    out(_("Wrote the menu entry {path}").format(path=entry))
+    out(_("Wrote the menu entry {path}").format(path=short(entry)))
 
 
 def _write_bytes(path: Path, data: bytes) -> None:
@@ -185,15 +195,15 @@ def setup(*, tui: bool = True, api: bool = False, start: bool = True, systemd: b
     if into is None:
         desktop_entry(ccc, out)
     if not systemd:
-        out(_("Done. Start the daemon with {daemon} and open ccc with {ccc}").format(daemon=daemon, ccc=ccc))
+        out(_("Done. Start the daemon with {daemon} and open ccc with {ccc}").format(daemon=_command(daemon), ccc=_command(ccc)))
         return 0
     folder = into or units_dir()
     units = ["ccc.service", *(["ccc-tui.service"] if tui else []), *(["ccc-api.service"] if api else [])]
     for unit in units:
         _write(folder / unit, render(unit, ccc, daemon, prefix))
-        out(_("Wrote {path}").format(path=folder / unit))
+        out(_("Wrote {path}").format(path=short(folder / unit)))
     if into is not None:
-        out(_("Units written to {folder} only (systemd not touched).").format(folder=folder))
+        out(_("Units written to {folder} only (systemd not touched).").format(folder=short(folder)))
         return 0
     if not systemd_available(run):
         return 0
@@ -205,7 +215,7 @@ def setup(*, tui: bool = True, api: bool = False, start: bool = True, systemd: b
     if (linger.stdout or "").strip() != "yes":
         out(_("! linger is off — the services stop when you log out. Turn it on with: loginctl enable-linger {user}")
             .format(user=user))
-    out(_("All set. Open ccc: {ccc}").format(ccc=ccc))
+    out(_("All set. Open ccc: {ccc}").format(ccc=_command(ccc)))
     return 0
 
 
@@ -220,7 +230,7 @@ def remove(run: Run = subprocess.run, out: Callable[[str], None] = print) -> int
         run(["systemctl", "--user", "disable", "--now", *units], capture_output=True)
     for unit in units:
         (units_dir() / unit).unlink()
-        out(_("Removed {path}").format(path=units_dir() / unit))
+        out(_("Removed {path}").format(path=short(units_dir() / unit)))
     if units and systemd_available(run):
         run(["systemctl", "--user", "daemon-reload"], capture_output=True)
     entry = data_home() / "applications" / "ccc.desktop"
@@ -229,11 +239,11 @@ def remove(run: Run = subprocess.run, out: Callable[[str], None] = print) -> int
         for size in ICON_SIZES:
             (data_home() / "icons" / "hicolor" / f"{size}x{size}" / "apps" / "ccc.png").unlink(missing_ok=True)
         (data_home() / "icons" / "hicolor" / "scalable" / "apps" / "ccc.svg").unlink(missing_ok=True)
-        out(_("Removed the menu entry {path}").format(path=entry))
+        out(_("Removed the menu entry {path}").format(path=short(entry)))
     if not units and not entry.exists():
         out(_("Nothing of ccc setup was found here."))
     out(_("Your conversations, database and settings stay ({folder}).").format(
-        folder=data_home() / "ccc"))
+        folder=short(data_home() / "ccc")))
     return 0
 
 

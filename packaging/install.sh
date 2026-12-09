@@ -36,6 +36,7 @@ UV=0
 FORCE=0
 
 say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
+step() { printf '    - %s\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
@@ -151,6 +152,9 @@ fetch_key() {
 
 install_apt() {
     say "ccc from the Icenux APT repository (sudo):"
+    step "the Icenux key into /usr/share/keyrings/icenux.asc (fingerprint $ICENUX_FPR)"
+    [ -e /etc/apt/sources.list.d/icenux.list ] || step "the repository into /etc/apt/sources.list.d/icenux.list"
+    step "apt-get update && apt-get install ccc"
     ask "Add the Icenux APT repository and install ccc?" || die "nothing done"
     need_sudo
     key=$(mktemp)
@@ -167,7 +171,10 @@ install_apt() {
 }
 
 install_pacman() {
-    say "ccc from the Icenux pacman repository (sudo; it updates the system too, as pacman wants: -Syu):"
+    say "ccc from the Icenux pacman repository (sudo):"
+    step "the Icenux key into pacman's keyring, signed locally (fingerprint $ICENUX_FPR)"
+    grep -q '^\[icenux\]' /etc/pacman.conf 2> /dev/null || step "an [icenux] section at the end of /etc/pacman.conf"
+    step "pacman -Syu ccc (it updates the rest of the system too, as pacman wants)"
     ask "Add the Icenux pacman repository and install ccc?" || die "nothing done"
     need_sudo
     key=$(mktemp)
@@ -188,6 +195,8 @@ install_pacman() {
 install_rpm() {
     folder=$1
     say "ccc from the Icenux RPM repository (sudo):"
+    [ -e "$folder/icenux.repo" ] || step "the repository into $folder/icenux.repo (signed by the Icenux and ccc keys)"
+    if [ "$METHOD" = rpm-dnf ]; then step "dnf install ccc"; else step "zypper install ccc"; fi
     ask "Add the Icenux RPM repository and install ccc?" || die "nothing done"
     need_sudo
     if [ ! -e "$folder/icenux.repo" ]; then
@@ -205,6 +214,9 @@ install_rpm() {
 
 install_uv() {
     say "ccc from PyPI with uv (no sudo):"
+    command -v uv > /dev/null || [ -x "$HOME/.local/bin/uv" ] || step "uv into ~/.local/bin (https://astral.sh/uv/install.sh)"
+    step "uv tool install ccc-tui (ccc and ccc-daemon into ~/.local/bin)"
+    step "ccc setup (its systemd --user services and a menu entry)"
     if ! command -v tmux > /dev/null; then
         warn "tmux is missing — ccc's window runs in it: $(tmux_hint)"
         [ "$FORCE" = 1 ] || die "install tmux, then run this again"

@@ -244,7 +244,11 @@ ccc is installed:
   `systemctl --user restart ccc ccc-api` and, in ccc's tmux,
   `pkill -xf "/usr/lib/ccc/venv/bin/python -m ccc.cli tui"` (it is back a
   second later);
-- **a package** (pip / pipx): it downloads the release's `ccc.tar.gz` and
+- **a tool from PyPI** (`uv tool install ccc-tui`, `pipx install ccc-tui`):
+  the same tool installs the release's version from PyPI
+  (`uv tool install --force ccc-tui==X.Y.Z`, or the same with `pipx`), then
+  the services restart;
+- **a package installed with pip** into a virtualenv of your own: it downloads the release's `ccc.tar.gz` and
   `pip install`s it into the environment ccc runs from. The download must
   match the checksum the release gives for it (`ccc.tar.gz.sha256`, else
   `SHA256SUMS`) — a file that doesn't match, or a release without a

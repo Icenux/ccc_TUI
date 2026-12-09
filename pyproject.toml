@@ -1,8 +1,22 @@
 [project]
-name = "ccc"
+# On PyPI as ccc-tui ("ccc" is taken): `uv tool install ccc-tui` / `pipx install ccc-tui`, then `ccc setup`.
+# The package is still `ccc`, and so are the commands.
+name = "ccc-tui"
 dynamic = ["version"]
-description = "Prompt queue + auto-continue TUI for Claude Code"
+description = "Terminal home for Claude Code work: always-on daemon, task queue, usage limits, approvals"
+readme = "README.md"
 requires-python = ">=3.12"
+keywords = ["claude", "claude-code", "tui", "textual", "tmux"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development",
+]
 dependencies = [
     "textual>=8.0",  # Select.NULL (was Select.BLANK before 8.0)
     "segno>=1.6",
@@ -14,6 +28,11 @@ dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Icenux/ccc_TUI"
+Issues = "https://github.com/Icenux/ccc_TUI/issues"
+Changelog = "https://github.com/Icenux/ccc_TUI/releases"
 
 [project.scripts]
 ccc = "ccc.cli:main"

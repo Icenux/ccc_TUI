@@ -40,6 +40,9 @@ if [ ! -x "$CCC_DIR/.venv/bin/python" ]; then
 fi
 say "Installing ccc into the virtualenv"
 "$CCC_DIR/.venv/bin/pip" install --quiet --upgrade pip
+# Older ccc called its distribution "ccc" (now ccc-tui, its PyPI name): the old one must not stay next to it.
+"$CCC_DIR/.venv/bin/pip" uninstall --quiet --yes ccc 2>/dev/null || true
+rm -rf "$CCC_DIR/src/ccc.egg-info"
 "$CCC_DIR/.venv/bin/pip" install --quiet -e "$CCC_DIR"
 
 exec "$CCC_DIR/.venv/bin/ccc" setup "${SETUP[@]}"

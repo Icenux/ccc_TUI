@@ -1,4 +1,4 @@
-<p align="center"><img src="src/ccc/icons/ccc-256.png" alt="ccc logo" width="128"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Icenux/ccc_TUI/main/src/ccc/icons/ccc-256.png" alt="ccc logo" width="128"></p>
 
 # ccc
 
@@ -154,6 +154,23 @@ phone via Remote Control.
 
 ## Installation
 
+### From PyPI (any distribution)
+
+ccc is on PyPI as `ccc-tui` (the commands are still `ccc` and `ccc-daemon`). Install it as a tool
+with [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/), then let it register itself:
+
+```bash
+uv tool install ccc-tui        # or: pipx install ccc-tui
+ccc setup                      # systemd --user services, a menu entry; checks for tmux and Claude Code
+```
+
+`ccc setup` writes `ccc.service` (the daemon) and `ccc-tui.service` (the TUI, kept alive in its own tmux
+session) into `~/.config/systemd/user`, enables and starts them and adds a "ccc" entry with the logo to
+your application menu; `--api` adds the [API for the Android app](src/ccc/help/android-api.md),
+`--no-tui`, `--no-start` and `--no-systemd` leave parts out. ccc updates itself the same way it was
+installed (`uv tool install` / `pipx install` of the new version, from its Update window). To remove it:
+`ccc setup --remove`, then `uv tool uninstall ccc-tui` (or `pipx uninstall ccc-tui`).
+
 ### As a system package (Debian / Ubuntu)
 
 Add the [Icenux](https://github.com/Icenux/icenux) repository — the shared APT repository of
@@ -262,7 +279,8 @@ Language):
 
 ## Updating
 
-The system package updates with `sudo apt update && sudo apt upgrade`. A checkout:
+The system package updates with `sudo apt update && sudo apt upgrade`. From PyPI:
+`uv tool upgrade ccc-tui` (or `pipx upgrade ccc-tui`), then `systemctl --user restart ccc ccc-tui`. A checkout:
 
 ```bash
 cd ~/ccc && git pull && bin/install.sh

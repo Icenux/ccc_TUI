@@ -249,7 +249,11 @@ nainstalován:
   `systemctl --user restart ccc ccc-api` a v tmuxu ccc
   `pkill -xf "/usr/lib/ccc/venv/bin/python -m ccc.cli tui"` (za sekundu je
   zpátky);
-- **balíček** (pip / pipx): stáhne `ccc.tar.gz` z vydání a nainstaluje ho
+- **nástroj z PyPI** (`uv tool install ccc-tui`, `pipx install ccc-tui`):
+  týž nástroj nainstaluje verzi z vydání z PyPI
+  (`uv tool install --force ccc-tui==X.Y.Z`, nebo totéž přes `pipx`), pak
+  se služby restartují;
+- **balíček nainstalovaný přes pip** do vlastního virtualenvu: stáhne `ccc.tar.gz` z vydání a nainstaluje ho
   pomocí `pip install` do prostředí, odkud ccc běží. Stažený soubor musí
   odpovídat kontrolnímu součtu, který k němu vydání uvádí
   (`ccc.tar.gz.sha256`, jinak `SHA256SUMS`) – soubor, který neodpovídá, ani

@@ -1,4 +1,5 @@
 import pytest
+from rich.text import Text
 from textual.widgets import Button, Static
 
 from ccc import updates
@@ -248,6 +249,26 @@ async def test_a_failed_install_replaces_the_installing_message_while_the_window
         await app.workers.wait_for_complete()
         await pilot.pause()
         assert not app.screen.query_one("#update-apply", Button).disabled  # it can be tried again
+
+
+@pytest.mark.asyncio
+async def test_a_late_answer_of_git_does_not_bring_back_the_installing_message(tmp_path, monkeypatch):
+    # On a slow machine the install failed before updates.refusal (git, in a thread) answered: the window was
+    # drawn again with the old green "Installing …" under the red failure.
+    app = _app(tmp_path)
+    monkeypatch.setattr(updates, "running_version", lambda: "0.1.0")
+    updates.save(app.storage, _installing_state())
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        await pilot.press("U")
+        await _opened(app, pilot)
+        window = app.screen
+        window._installing = "0.2.0"
+        window._show(Text("Installing ccc 0.2.0 — ccc restarts when that is done.", style="green"))
+        (tmp_path / "update.result").write_text("1 0.2.0\n")  # the installer ended, and not well
+        window._set_reason(window._generation, None)
+        info = window.query_one("#update-info", Static).render().plain
+        assert "failed (exit code 1)" in info and "Installing ccc 0.2.0 —" not in info
 
 
 @pytest.mark.asyncio

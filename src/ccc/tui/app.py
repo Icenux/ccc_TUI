@@ -21,7 +21,6 @@ from ccc.tui.layout import BUTTON_CSS
 from ccc.tui import scrollbar
 
 # How often the Claude Code pane's title bar learns what needs you.
-WAITING_SECONDS = 2.0
 # How often the TUI looks whether ccc was upgraded under it, and how long you must leave it alone before it
 # restarts onto the new code (restart_if_upgraded).
 UPGRADE_CHECK_SECONDS = 30.0
@@ -149,8 +148,6 @@ class CCContinueApp(App):
         # key list is the strip under the window (footer_strip).
         cli_pane.style_window(keymap.current(self.storage))
         cli_pane.hide_chrome()
-        if cli_pane.embedded():
-            self.set_interval(WAITING_SECONDS, self.publish_waiting_embedded)
         if cli_pane.available():
             # A Claude Code pane left by the previous ccc process (killed,
             # restarted): no screen of this one owns it, so none would close
@@ -161,7 +158,7 @@ class CCContinueApp(App):
         if self.footer_strip:
             self.set_interval(0.3, self.publish_footer)
         if cli_pane.available() and cli_pane.on_ccc_server():
-            self.set_interval(WAITING_SECONDS, self.publish_waiting)
+            cli_pane.clear_waiting()
         self._notified_up_to = self.storage.last_notification_id()
         self.set_interval(local_notify.POLL_SECONDS, self.check_notifications)
         if cli_pane.available():
@@ -175,7 +172,6 @@ class CCContinueApp(App):
 
     footer_strip = False
     _published_footer: str | None = None
-    _published_waiting: str | None = None
     # True while the shortcuts window waits for a key: no binding fires,
     # every key goes to that window (tui.keys).
     capturing_key = False
@@ -309,44 +305,6 @@ class CCContinueApp(App):
     def copy_to_clipboard_threadsafe(self, text: str) -> None:
         """For the clipboard bridge's thread (tui.claude_pane)."""
         self.call_from_thread(self.copy_to_clipboard, text)
-
-    def publish_waiting_embedded(self) -> None:
-        """The conversations that need you → the title of the Claude Code
-        frame ccc draws itself (see publish_waiting for the tmux pane)."""
-        pane = getattr(self.screen, "claude_pane", lambda: None)()
-        if pane is None:
-            return
-
-        def work() -> str:
-            from ccc import attention
-
-            return attention.summary(attention.waiting(self.storage, exclude=pane.queue_id), pane.waiting_room())
-
-        self.run_worker(work, thread=True, group="publish-waiting", exclusive=True, name="waiting-embedded")
-
-    def on_worker_state_changed(self, event) -> None:
-        worker = event.worker
-        if worker.name == "waiting-embedded" and worker.state.name == "SUCCESS":
-            pane = getattr(self.screen, "claude_pane", lambda: None)()
-            if pane is not None:
-                pane.set_waiting(worker.result or "")
-
-    def publish_waiting(self) -> None:
-        """The conversations that need you → the Claude Code pane's title
-        bar (ccc.attention), in a thread: tmux and the database, never
-        the UI's time."""
-        def work() -> None:
-            from ccc import attention
-            from ccc.tui import cli_pane
-
-            room = cli_pane.waiting_room()
-            text = "" if room is None else attention.summary(
-                attention.waiting(self.storage, exclude=self._looking_at()), room)
-            if text != self._published_waiting:
-                self._published_waiting = text
-                cli_pane.publish_waiting(text)
-
-        self.run_worker(work, thread=True, group="publish-waiting", exclusive=True)
 
     def _looking_at(self) -> int | None:
         """The conversation in the Claude Code pane, else the one selected."""

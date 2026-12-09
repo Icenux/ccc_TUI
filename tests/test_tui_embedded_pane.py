@@ -24,8 +24,6 @@ class SlowPane(Vertical):
 
     def focus_terminal(self): pass
     def has_keyboard(self): return False
-    def waiting_room(self): return 0
-    def set_waiting(self, text): pass
     async def refresh_presets(self): pass
 
 

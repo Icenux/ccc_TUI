@@ -203,7 +203,12 @@ async def test_n_opens_new_conversation_and_lands_in_conversations(tmp_path):
         assert isinstance(app.screen, NewConversationModal)
         app.screen.query_one("#launch-path").value = str(tmp_path)
         await pilot.click("#launch-start")
-        await pilot.pause()
+        # Start creates the conversation in a worker and closes the window when that is done; Conversations
+        # is on top before its on_mount (the transcript) has finished: one pause was too short on a slow runner.
+        for _ in range(100):
+            if isinstance(app.screen, ConversationsScreen) and app.screen.is_mounted:
+                break
+            await pilot.pause(0.05)
         assert isinstance(app.screen, ConversationsScreen)
         newest = max(q.id for q in app.screen.storage.list_queues())
         assert app.screen._current_queue_id == newest

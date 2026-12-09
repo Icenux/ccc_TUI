@@ -1036,7 +1036,8 @@ class ConversationsScreen(SidebarScreen):
         view.key = self._view_key(queue_id, events, pending)
         if not events and not pending:
             await host.mount(view.container)
-            await view.container.mount(Static(_("No conversation yet."), id="transcript-placeholder"))
+            if view.container.is_attached:  # not when ccc quits meanwhile (mounting then raised MountError)
+                await view.container.mount(Static(_("No conversation yet."), id="transcript-placeholder"))
             return view
         shown = [e for e in events if e.kind != "tool_result"]
         recent = shown[-MAX_RENDERED_EVENTS:]
@@ -1051,6 +1052,8 @@ class ConversationsScreen(SidebarScreen):
         # One mount call = one layout pass, much faster than mounting
         # each widget separately.
         await host.mount(view.container)
+        if not view.container.is_attached:
+            return view  # ccc quits meanwhile: mounting into it raised MountError
         await view.container.mount(*widgets, *first_widgets, view.queued)
         view.container.scroll_end(animate=False)
         if older and first_widgets:
@@ -1061,7 +1064,7 @@ class ConversationsScreen(SidebarScreen):
         """The older events of a newly shown conversation, newest chunk
         first, each in front of the last."""
         container = view.container
-        while older:
+        while older and container.is_attached:  # dropped, or ccc quits: nothing more to mount into
             chunk, older = older[-RENDER_CHUNK_EVENTS:], older[:-RENDER_CHUNK_EVENTS]
             widgets = [self._render_event(e, results, view.tool_results) for e in chunk]
             at_bottom = container.scroll_y >= container.max_scroll_y - 1

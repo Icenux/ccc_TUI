@@ -125,7 +125,8 @@ phone via Remote Control.
 - **Board** (`B` in Conversations) — several conversations and shells side
   by side, each the real Claude Code / shell in its own tile; named boards
   as tabs that keep running in the background, five layouts and a layout
-  mode (`Alt+B`) to resize and swap tiles.
+  mode (`Alt+B`) to resize and swap tiles; Claude Code started by hand in a
+  shell tile shows in its title whether it works, needs you or is done.
 - **Your own keyboard shortcuts** — every key can be changed (Settings or
   `ccc keys`), each new one is checked for collisions with ccc, Claude
   Code and the terminal first; export / import them as `ccc-keys.json`.

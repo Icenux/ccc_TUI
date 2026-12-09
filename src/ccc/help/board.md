@@ -32,6 +32,25 @@ A **shell** tile has nowhere to go back to: `Del` on it closes the shell
 with whatever runs in it, so ccc asks first.
 Archiving a conversation takes it off its board.
 
+## An agent in a shell tile
+
+Start Claude Code by hand in a shell tile and its title shows what it does,
+with the same marks as a conversation's:
+
+| | |
+|---|---|
+| gold, turning | **working** on your prompt |
+| blue `●` | **needs you**: a tool's approval, a question, the folder-trust dialog |
+| green `●` | **done** while the keyboard was in another tile — until you go into this one |
+| `○` | ready for a prompt |
+| `?` | Claude Code runs, but its state can't be told (it is just starting) |
+
+ccc finds Claude Code among the processes under the tile's shell, reads what
+Claude Code writes about itself (its `sessions` file, of the account it runs
+under) and looks at the bottom of the screen for a dialog that waits for
+you. Nothing is set up or installed for it. When Claude Code ends, the tile
+is a plain shell again (`$ CLI`).
+
 Only conversations that run Claude Code as an interactive CLI can go on a
 board (headless ones have nothing to show). In the Android app nothing
 changes: conversations on a board work there like any other.

@@ -304,3 +304,22 @@ def test_end_does_nothing_without_a_session(monkeypatch):
     monkeypatch.setattr(ms, "is_running", lambda queue_id: False)
     monkeypatch.setattr(ms, "paste_and_submit", lambda *a, **k: pytest.fail("typed into nothing"))
     ms.end(7)
+
+
+def test_shell_pids_of_the_shell_tiles_only(monkeypatch):
+    listing = "q3 100\nsh7 200\nsh12 300\nshop 400\nsh7 500\n"
+    monkeypatch.setattr(ms, "_tmux", lambda *args, input_text=None: subprocess.CompletedProcess(args, 0, listing, ""))
+    assert ms.shell_pids() == {7: 200, 12: 300}
+
+
+def test_shell_pids_without_the_server(monkeypatch):
+    monkeypatch.setattr(ms, "_tmux", lambda *args, input_text=None: subprocess.CompletedProcess(args, 1, "", "no server"))
+    assert ms.shell_pids() == {}
+
+
+def test_shell_tiles_survive_a_hung_tmux(monkeypatch):
+    def hung(*args, input_text=None):
+        raise subprocess.TimeoutExpired(args, 10)
+
+    monkeypatch.setattr(ms, "_tmux", hung)
+    assert ms.shell_pids() == {} and ms.capture_shell(1) == ""

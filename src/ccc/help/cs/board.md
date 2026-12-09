@@ -29,6 +29,25 @@ konverzace — nic se nemaže. Archivovaná konverzace z boardu zmizí.
 Dlaždice se **shellem** se nemá kam vrátit: `Del` na ní shell zavře i s tím,
 co v něm běží, a ccc se proto nejdřív zeptá.
 
+## Agent ve shellové dlaždici
+
+Spusť ve shellové dlaždici ručně Claude Code a její titulek ukáže, co dělá,
+stejnými značkami jako u konverzace:
+
+| | |
+|---|---|
+| zlatá, točí se | **pracuje** na tvém promptu |
+| modrá `●` | **čeká na tebe**: schválení nástroje, otázka, dialog důvěry ve složku |
+| zelená `●` | **hotovo** v době, kdy byla klávesnice v jiné dlaždici — dokud do této nepřejdeš |
+| `○` | připraven na prompt |
+| `?` | Claude Code běží, ale jeho stav nejde poznat (právě startuje) |
+
+ccc najde Claude Code mezi procesy pod shellem dlaždice, přečte, co o sobě
+Claude Code zapisuje (jeho soubor v `sessions`, toho účtu, pod kterým běží),
+a na spodku obrazovky hledá dialog, který na tebe čeká. Nic se kvůli tomu
+nenastavuje ani neinstaluje. Když Claude Code skončí, je z dlaždice zase
+obyčejný shell (`$ CLI`).
+
 Do boardu jdou jen konverzace, které běží jako interaktivní Claude Code
 (konverzace na pozadí nemají co ukázat). V Android aplikaci se nic nemění:
 konverzace na boardu tam fungují jako každá jiná.

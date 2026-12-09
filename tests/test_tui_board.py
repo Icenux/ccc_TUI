@@ -150,6 +150,7 @@ async def test_delete_on_a_shell_tile_asks_first_a_conversation_just_goes_back(s
     conversation, shell = storage.set_board_tiles(board.id, [(None, 1, None), (None, None, str(tmp_path))])
     fake = FakeTmux(board.id)
     monkeypatch.setattr("ccc.tui.board.board_tmux", fake)
+    monkeypatch.setattr("ccc.tui.board.managed_sessions.shell_pids", lambda: {})
     app = Host(BoardScreen(storage, board.id))
     async with app.run_test(size=(160, 50)) as pilot:
         await pilot.pause()
@@ -180,3 +181,29 @@ async def test_delete_on_a_shell_tile_asks_first_a_conversation_just_goes_back(s
         await app.workers.wait_for_complete()
         assert app.screen is screen  # no question: the conversation goes on in Conversations
         assert fake.removed == [shell.id, conversation.id]
+
+
+def test_title_of_a_plain_shell_tile():
+    from ccc.tui.board import tile_title
+
+    assert tile_title(3, None, False, False, "/srv/proj") == "3 $ CLI · /srv/proj"
+
+
+def test_title_of_an_agent_in_a_shell_tile():
+    # #410: the agent, its state and the marker in its colour (a tmux style).
+    from ccc.tile_agents import BLOCKED, DONE, IDLE, AgentState
+    from ccc.tui.board import tile_title
+
+    blocked = tile_title(2, None, False, False, "/srv/a#b", AgentState("claude", BLOCKED, "test"))
+    assert blocked == "2 #[bold,fg=colour33]●#[default] claude · needs you · /srv/a##b"
+    done = tile_title(2, None, False, False, "/srv", AgentState("claude", DONE, "test"))
+    assert "#[bold,fg=#00af00]●#[default] claude · done" in done
+    assert tile_title(2, None, False, False, "/srv", AgentState("claude", IDLE, "test")) == \
+        "2 #[dim]○#[default] claude · /srv"
+
+
+def test_a_conversation_title_keeps_its_name_out_of_tmux_styles(storage, tmp_path):
+    from ccc.tui.board import tile_title
+
+    queue = storage.create_queue("#[fg=red]x", str(tmp_path / "p"), "s-x", delivery_mode=DeliveryMode.INTERACTIVE)
+    assert "##[fg=red]x" in tile_title(1, queue, False, False)

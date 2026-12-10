@@ -140,9 +140,13 @@ SESSION_ID_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z_-]{0,99}")
 PULL_REQUEST_RE = re.compile(r"\d{1,9}|https?://[^\s]+")
 
 
-def start_conversation(storage, project_path, selection, **options) -> Queue:
-    """See _start_conversation. A conversation in a worktree of its own raises worktree.created (#415)."""
+def start_conversation(storage, project_path, selection, *, switch_account: bool | None = None, **options) -> Queue:
+    """See _start_conversation. A conversation in a worktree of its own raises worktree.created (#415).
+    switch_account: may ccc move it to another account at a usage limit (#416); None = as Settings says."""
     queue = _start_conversation(storage, project_path, selection, **options)
+    if switch_account is not None:
+        storage.set_queue_switch_account(queue.id, switch_account)
+        queue = storage.get_queue(queue.id)
     if options.get("worktree") and queue.project_path != project_path:
         from ccc import ccc_events
 
@@ -449,8 +453,9 @@ class QueueRuntime:
                 await self._wait_for_wake_or_poll(POLL_INTERVAL_SECONDS)
                 continue
 
-            if queue.switch_to is not None and not account_switch.busy(queue):
+            if queue.switch_to is not None and not queue.live_busy:
                 # Asked to move to another account (#416): here, where nothing else starts or ends its Claude Code.
+                # (This loop runs no task right now: a `running` status left from the last one doesn't count.)
                 await self._switch_account(queue, queue.switch_to, "manual")
                 continue
 
@@ -486,7 +491,7 @@ class QueueRuntime:
                 # Reset time reached: confirm with fresh usage figures.
                 until = exhausted_until(await asyncio.to_thread(usage_of, queue, True), datetime.now())
                 if until is not None:
-                    self._hold_for_limit(queue, until)
+                    await self._limit_reached(queue, until)
                     continue
                 self.storage.update_queue_status(queue.id, QueueStatus.IDLE)
                 if not (queue.last_error or "").startswith("usage reserve "):  # a limit, not the user's reserve
@@ -527,13 +532,13 @@ class QueueRuntime:
                 usage = await asyncio.to_thread(usage_of, queue)
                 until = exhausted_until(usage, datetime.now())
                 if until is not None:
-                    self._hold_for_limit(queue, until)
+                    await self._limit_reached(queue, until)
                     continue
                 reserve = usage_reserve(self.storage)
                 if reserve is not None:
                     until = exhausted_until(usage, datetime.now(), threshold=reserve)
                     if until is not None:
-                        self._hold_for_reserve(queue, until, reserve)
+                        await self._limit_reached(queue, until, reserve)
                         continue
 
             if queue.delivery_mode == DeliveryMode.HEADLESS and folders.running_neighbour(self.storage, queue):
@@ -632,6 +637,20 @@ class QueueRuntime:
         self._notify(text.format(name=queue.name, old=account_switch.label(queue.profile),
                                  new=account_switch.label(target)), CAT_LIMITS)
         return True
+
+    async def _limit_reached(self, queue: Queue, until: datetime, reserve: int | None = None) -> None:
+        """A usage limit of the conversation's account ran out until `until` (or usage passed the user's
+        `reserve`): when it may (account_switch.allowed, #416) and another signed-in Claude account has room,
+        it goes on there; else it waits, as it always did."""
+        if account_switch.allowed(self.storage, queue):
+            target = await asyncio.to_thread(account_switch.choose_target, queue,
+                                             lambda name: get_pro_usage(profile=name), usage_reserve(self.storage))
+            if target is not None and await self._switch_account(queue, target, "limit"):
+                return
+        if reserve is None:
+            self._hold_for_limit(queue, until)
+        else:
+            self._hold_for_reserve(queue, until, reserve)
 
     def _hold_for_reserve(self, queue: Queue, until: datetime, reserve: int) -> None:
         """Usage is above the user's reserve: wait for the window's reset
@@ -781,7 +800,7 @@ class QueueRuntime:
             if retry_at is None:
                 self._backoff_seconds = next_backoff_seconds(self._backoff_seconds)
                 retry_at = now + timedelta(seconds=self._backoff_seconds)
-            self._hold_for_limit(queue, retry_at)
+            await self._limit_reached(queue, retry_at)
             return
 
         if result.connection_error and self._connection_retries < len(CONNECTION_RETRY_SECONDS):
@@ -932,7 +951,7 @@ class QueueRuntime:
             retry_at = retry_time_after_rate_limit(
                 await asyncio.to_thread(usage_of, queue, True), now_dt
             ) or parse_reset_time(limit_text or "", now_dt) or (now_dt + MANAGED_LIMIT_FALLBACK)
-            self._hold_for_limit(queue, retry_at)
+            await self._limit_reached(queue, retry_at)
         self._managed_was_blocked = blocked
 
     async def _process_managed_item(self, queue: Queue, item: QueueItem) -> None:

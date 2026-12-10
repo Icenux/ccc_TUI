@@ -149,6 +149,8 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("tasks.down", "ctrl+down", N_("Move down"), ("tasks",)),
     KeyAction("tasks.pause", "p", N_("Pause / resume the queue"), ("tasks",)),
     KeyAction("tasks.auto", "o", N_("Toggle auto-continue"), ("tasks",)),
+    KeyAction("tasks.switch_account", "s", N_("At a usage limit, move to another account: as in Settings / yes / no"),
+              ("tasks",)),
     KeyAction("tasks_page.add", "plus", N_("Add a task / a routine (in the table that has the cursor)"), ("tasks_page",)),
     KeyAction("tasks_page.edit", "e", N_("Edit the task / the routine"), ("tasks_page",)),
     KeyAction("tasks_page.delete", "delete", N_("Delete the task / the routine"), ("tasks_page",)),

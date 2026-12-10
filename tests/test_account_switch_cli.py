@@ -59,3 +59,28 @@ def test_account_refuses_wrong_targets_and_agents(storage, work, capsys):
     assert _conv(storage, "account", "web", "default") == 1  # it is there already
     assert _conv(storage, "account", "web", "work", caller=_agent()) == 4
     assert storage.get_queue(q.id).switch_to is None
+
+
+def test_auto_switch_of_a_conversation(storage, work, capsys):
+    q = storage.create_queue("web", "/tmp/web", "s1")
+    for value, expected in (("on", True), ("off", False), ("default", None)):
+        assert _conv(storage, "auto-switch", "web", value) == 0
+        assert storage.get_queue(q.id).switch_account is expected
+    assert "as in Settings (no)" in capsys.readouterr().out
+    assert _conv(storage, "auto-switch", "web", "on", caller=_agent()) == 4
+
+
+def test_profile_auto_switch_shows_and_sets_the_setting(storage, capsys):
+    import argparse
+
+    from ccc import account_switch, profiles_cli
+
+    parser = argparse.ArgumentParser()
+    profiles_cli.add_parser(parser.add_subparsers(dest="command"))
+    assert profiles_cli.run(parser.parse_args(["profile", "auto-switch", "on"]), storage) == 0
+    assert account_switch.globally_allowed(storage)
+    assert "moves a conversation" in capsys.readouterr().out
+    profiles_cli.run(parser.parse_args(["profile", "auto-switch"]), storage)
+    assert account_switch.globally_allowed(storage)
+    profiles_cli.run(parser.parse_args(["profile", "auto-switch", "off"]), storage)
+    assert not account_switch.globally_allowed(storage)

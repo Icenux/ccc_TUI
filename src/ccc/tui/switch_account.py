@@ -62,11 +62,13 @@ class SwitchAccountModal(CccModal):
 
     def _option(self, name: str) -> Option:
         signed = profiles.has_credentials_file(name)
-        text = Text(self._shown_name(name), style=f"bold {profiles.color_hex(name)}".strip())
+        width = max((len(self._shown_name(n)) for n in self.accounts), default=0)
+        text = Text()
+        text.append(self._shown_name(name).ljust(width), style=f"bold {profiles.color_hex(name)}".strip())
         if signed is False:
             text.append("   " + _("not signed in"), style="dim")
         else:
-            text.append("   " + (_usage_text(self.usage[name]) if name in self.usage else "…"), style="")
+            text.append("   " + (_usage_text(self.usage[name]) if name in self.usage else "…"))
         return Option(text, id=name or "-", disabled=signed is False)
 
     def _sorted(self) -> list[str]:
@@ -108,14 +110,14 @@ class SwitchAccountModal(CccModal):
         self.app.call_from_thread(self._show_usage, usage)
 
     def _show_usage(self, usage: dict) -> None:
+        """The limits are known (a moment after the window opened): the list in order of room, the cursor on the
+        account with the most."""
         self.usage = usage
         listing = self.query_one(OptionList)
-        highlighted = listing.highlighted_option.id if listing.highlighted_option is not None else None
         listing.clear_options()
         listing.add_options([self._option(name) for name in self._sorted()])
-        ids = [name or "-" for name in self._sorted()]
-        if highlighted in ids:
-            listing.highlighted = ids.index(highlighted)
+        if listing.option_count and not listing.get_option_at_index(0).disabled:
+            listing.highlighted = 0
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         event.stop()

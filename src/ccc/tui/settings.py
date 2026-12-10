@@ -445,7 +445,7 @@ class SettingsModal(CccModal):
             Static(_("Each account is a folder of Claude Code with its own login; a conversation runs under the "
                      "account chosen in the New conversation window. Changes here apply at once."),
                    classes="settings-hint"),
-            AccountsPanel(),
+            AccountsPanel(self.storage),
         )
         data = _section(
             _("Data"),

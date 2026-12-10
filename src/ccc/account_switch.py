@@ -161,6 +161,23 @@ def allowed(storage, queue: Queue) -> bool:
     return queue.switch_account if queue.switch_account is not None else globally_allowed(storage)
 
 
+def offered() -> bool:
+    """Is there another Claude account to move to at all? Without one nothing about switching is shown."""
+    return any(not p.is_command for p in profiles.list_profiles())
+
+
+def setting_text(storage, queue: Queue) -> str:
+    """The conversation's own setting as shown: yes / no / as in Settings (yes|no)."""
+    if queue.switch_account is not None:
+        return _("yes") if queue.switch_account else _("no")
+    return _("as in Settings ({value})").format(value=_("yes") if globally_allowed(storage) else _("no"))
+
+
+def next_setting(value: bool | None) -> bool | None:
+    """What s in the Tasks window makes of it: as in Settings → yes → no → as in Settings."""
+    return {None: True, True: False, False: None}[value]
+
+
 def choose_target(queue: Queue, usage_of: Callable[[str], ProUsage | None], reserve: int | None,
                   now: datetime | None = None) -> str | None:
     """The account to move to at a limit: a signed-in Claude account other than the conversation's whose usage

@@ -9,7 +9,7 @@ from textual.content import Content
 from textual.widgets import Button, Checkbox, DirectoryTree, Input, OptionList, Select, Static
 from textual.widgets.option_list import Option
 
-from ccc import agents, folder_browse as fb, keymap, mcp_servers, plugins, profiles
+from ccc import account_switch, agents, folder_browse as fb, keymap, mcp_servers, plugins, profiles
 from ccc.i18n import N_, _
 from ccc.launch_options import (
     AGENT_PREFIX, AGENT_SELECT, FORK, GROUP_COLORS, GROUPS, MCP_PREFIX, MCP_SELECT, PLUGIN_PREFIX, PLUGINS_SELECT, SESSION_CONTINUE,
@@ -425,6 +425,17 @@ class NewConversationModal(CccModal):
         width: auto;
         margin-right: 3;
     }
+    NewConversationModal #nc-switch {
+        height: auto;
+        margin-bottom: 1;
+    }
+    NewConversationModal #nc-switch .nc-switch-label {
+        width: auto;
+        padding: 1 1 0 1;
+    }
+    NewConversationModal #nc-switch Select {
+        width: 32;
+    }
     /* A narrow window (phone): the columns one under another. */
     NewConversationModal.-narrow #nc-places, NewConversationModal.-narrow .nc-columns {
         layout: vertical;
@@ -674,6 +685,7 @@ class NewConversationModal(CccModal):
                     Checkbox(_("Remote control (phone / claude.ai)"), value=self._initial.remote_control, id="remote-control"),
                     Checkbox(_("Own git worktree (to work in parallel)"), value=False, id="own-worktree"),
                     id="nc-ccc"),
+                *self._switch_widgets(),
                 id="nc-body",
             ),
             Static("", id="launch-error", classes="modal-error"),
@@ -1000,6 +1012,23 @@ class NewConversationModal(CccModal):
         self.query_one("#remote-control", Checkbox).value = choice.remote_control
         self._refresh_folder_widgets()
 
+    def _switch_widgets(self) -> list:
+        """At a usage limit, may ccc move it to another account (#416)? Only offered with another Claude account
+        added — nobody with one account sees it."""
+        if not any(not p.is_command for p in profiles.list_profiles()):
+            return []
+        settings = _("yes") if account_switch.globally_allowed(self.storage) else _("no")
+        return [Horizontal(
+            Static(_("At a usage limit, move to another account:"), classes="nc-switch-label"),
+            Select([(_("as in Settings ({value})").format(value=settings), "settings"), (_("yes"), "yes"),
+                    (_("no"), "no")], value="settings", allow_blank=False, id="switch-account"),
+            id="nc-switch")]
+
+    def _switch_account(self) -> bool | None:
+        found = self.query("#switch-account")
+        value = found.first(Select).value if found else "settings"
+        return {"yes": True, "no": False}.get(value)
+
     def _profile(self) -> str | None:
         """The chosen account; None without the choice (no accounts were
         added), which start_conversation reads as the default one."""
@@ -1121,6 +1150,7 @@ class NewConversationModal(CccModal):
             "remote_control": choice.remote_control,
             "worktree": self.query_one("#own-worktree", Checkbox).value,
             "profile": self._profile(),
+            "switch_account": self._switch_account(),
         }
         self._starting = True
         self.query_one("#launch-start", Button).disabled = True

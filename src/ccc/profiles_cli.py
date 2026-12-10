@@ -38,6 +38,9 @@ def add_parser(subparsers) -> None:
     default.add_argument("name", nargs="?", help=_("the account (without it: show the current one)"))
     default.add_argument("--clear", action="store_true",
                          help=_("no default account: new conversations use the one ccc was started with"))
+    switch = sub.add_parser("auto-switch", help=_(
+        "Show or set whether ccc moves a conversation to another account by itself at a usage limit"))
+    switch.add_argument("value", nargs="?", choices=("on", "off"), help=_("without it: show the current setting"))
 
 
 def _state(name: str) -> str:
@@ -76,8 +79,30 @@ def _default(args: argparse.Namespace) -> int:
     return 0
 
 
-def run(args: argparse.Namespace) -> int:
+def _auto_switch(args, storage) -> int:
+    """`ccc profile auto-switch [on|off]` (#416): Settings → Accounts' "at a usage limit, move…"."""
+    from ccc import account_switch
+
+    if storage is None:
+        from ccc.cli import default_db_path
+        from ccc.storage import Storage
+
+        storage = Storage(str(default_db_path()))
+    if args.value is not None:
+        account_switch.set_globally_allowed(storage, args.value == "on")
+    if account_switch.globally_allowed(storage):
+        print(_("At a usage limit ccc moves a conversation to another signed-in account with room left (unless the "
+                "conversation says otherwise: ccc conversation auto-switch)."))
+    else:
+        print(_("At a usage limit a conversation waits for the reset (unless it says otherwise: "
+                "ccc conversation auto-switch)."))
+    return 0
+
+
+def run(args: argparse.Namespace, storage=None) -> int:
     command = args.profile_command
+    if command == "auto-switch":
+        return _auto_switch(args, storage)
     if command == "list":
         default = profiles.default_name()
         print(f"{'(default)':<16} {profiles.default_config_dir()}")

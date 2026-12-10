@@ -172,3 +172,117 @@ async def test_ended_claude_code_stays_ended(storage, project_dir, tmux, work):
 
     await _run(storage, body)
     assert tmux.started == [] and storage.get_queue(q.id).claude_stopped
+
+
+# --- by itself at a usage limit -------------------------------------------------------------------
+
+def _usage(percent):
+    from datetime import timezone
+
+    from ccc.usage_api import ProUsage, WindowUsage
+
+    at = datetime.now(timezone.utc) + timedelta(hours=2)
+    return ProUsage(WindowUsage(percent, at), WindowUsage(10, at), [])
+
+
+@pytest.fixture
+def usage(monkeypatch):
+    figures = {"": _usage(100), "work": _usage(20)}
+    monkeypatch.setattr("ccc.orchestrator.get_pro_usage", lambda force_refresh=False, profile="": figures.get(profile))
+    return figures
+
+
+@pytest.mark.parametrize("globally, own, switches", [
+    (True, None, True), (False, None, False), (False, True, True), (True, False, False),
+])
+async def test_at_a_limit_on_screen_it_moves_when_allowed(storage, project_dir, tmux, work, usage, globally, own,
+                                                          switches):
+    from test_orchestrator_remote_control import LIMIT_PANE
+
+    account_switch.set_globally_allowed(storage, globally)
+    q = start_conversation(storage, project_dir, DEFAULT_SELECTION)
+    storage.set_queue_switch_account(q.id, own)
+    _transcript(q.session_id)
+
+    async def body():
+        assert await _until(lambda: tmux.started)
+        tmux.pane_text = LIMIT_PANE
+        if switches:
+            assert await _until(lambda: storage.get_queue(q.id).profile == "work")
+            tmux.pane_text = ""
+            assert await _until(lambda: tmux.pasted == [DEFAULT_CONTINUE_TEXT])
+        else:
+            assert await _until(lambda: storage.get_queue(q.id).status == QueueStatus.WAITING_RETRY)
+            assert storage.get_queue(q.id).profile == ""
+
+    await _run(storage, body)
+    if switches:
+        assert tmux.profiles[-1] == "work"
+
+
+async def test_without_an_account_with_room_it_waits(storage, project_dir, tmux, work, usage):
+    from test_orchestrator_remote_control import LIMIT_PANE
+
+    usage["work"] = _usage(100)
+    account_switch.set_globally_allowed(storage, True)
+    q = start_conversation(storage, project_dir, DEFAULT_SELECTION)
+
+    async def body():
+        assert await _until(lambda: tmux.started)
+        tmux.pane_text = LIMIT_PANE
+        assert await _until(lambda: storage.get_queue(q.id).status == QueueStatus.WAITING_RETRY)
+
+    await _run(storage, body)
+    assert storage.get_queue(q.id).profile == ""
+
+
+async def test_a_task_that_cant_start_for_the_limit_starts_under_another_account(storage, project_dir, work, usage,
+                                                                                 monkeypatch):
+    monkeypatch.setattr("ccc.orchestrator.POLL_INTERVAL_SECONDS", 0.02)
+    account_switch.set_globally_allowed(storage, True)
+    q = start_conversation(storage, project_dir, DEFAULT_SELECTION, interactive=False)
+    calls = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None, **extra):
+        calls.append(extra.get("profile", ""))
+        return RunResult(status=RunStatus.SUCCESS, result_text="ok")
+
+    async def body():
+        storage.add_queue_item(q.id, "go")
+        assert await _until(lambda: calls)
+
+    await _run(storage, body, run_fn=fake_run)
+    assert calls == ["work"]
+
+
+async def test_the_reserve_moves_it_too(storage, project_dir, work, usage, monkeypatch):
+    monkeypatch.setattr("ccc.orchestrator.POLL_INTERVAL_SECONDS", 0.02)
+    usage[""] = _usage(85)
+    storage.set_setting("usage_reserve", "80")
+    account_switch.set_globally_allowed(storage, True)
+    q = start_conversation(storage, project_dir, DEFAULT_SELECTION, interactive=False)
+    calls = []
+
+    async def fake_run(project_path, session_id, prompt, resume, launch_flags=None, first_run_flags=None, **extra):
+        calls.append(extra.get("profile", ""))
+        return RunResult(status=RunStatus.SUCCESS, result_text="ok")
+
+    async def body():
+        storage.add_queue_item(q.id, "go")
+        assert await _until(lambda: calls)
+
+    await _run(storage, body, run_fn=fake_run)
+    assert calls == ["work"]
+
+
+async def test_a_running_status_left_from_the_last_task_does_not_hold_the_switch(storage, project_dir, work,
+                                                                                 monkeypatch):
+    monkeypatch.setattr("ccc.orchestrator.POLL_INTERVAL_SECONDS", 0.02)
+    q = start_conversation(storage, project_dir, DEFAULT_SELECTION, interactive=False)
+    storage.update_queue_status(q.id, QueueStatus.RUNNING)  # as the loop leaves it right after a task
+    storage.request_account_switch(q.id, "work")
+
+    async def body():
+        assert await _until(lambda: storage.get_queue(q.id).profile == "work")
+
+    await _run(storage, body)

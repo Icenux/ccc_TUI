@@ -1102,7 +1102,7 @@ def test_accounts_list_the_inherited_one_and_the_added_ones_with_their_colours(s
 
     assert api.Api(storage).accounts() == {
         "accounts": [{"name": "", "label": "", "kind": "claude", "color": None, "plan": "", "tier": "",
-                      "plan_name": "", "statusline": False}], "default": ""}
+                      "plan_name": "", "statusline": False}], "default": "", "switch_at_limit": False}
     profiles.add("work", str(tmp_path / "claude-work"))
     (tmp_path / "claude-work").mkdir(exist_ok=True)
     (tmp_path / "claude-work" / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {
@@ -1563,3 +1563,19 @@ def test_switch_account_asks_the_daemon_and_says_why_not(storage, tmp_path):
     assert busy.value.status == 409
     with pytest.raises(api.ApiError):
         endpoint.switch_account(q.id, {})
+
+
+def test_switching_at_a_limit_globally_and_per_conversation(storage, tmp_path):
+    # #416
+    q = _queue(storage, tmp_path)
+    endpoint = api.Api(storage)
+    assert endpoint.switch_at_limit({"on": True})["switch_at_limit"] is True
+    assert endpoint.accounts()["switch_at_limit"] is True
+    endpoint.switches(q.id, {"switch_account": False})
+    assert endpoint.conversation(q.id)["switch_account"] is False
+    endpoint.switches(q.id, {"switch_account": None})
+    assert endpoint.conversation(q.id)["switch_account"] is None
+    with pytest.raises(api.ApiError):
+        endpoint.switches(q.id, {"switch_account": "yes"})
+    with pytest.raises(api.ApiError):
+        endpoint.switch_at_limit({"on": "yes"})

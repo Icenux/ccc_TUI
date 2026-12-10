@@ -7,7 +7,7 @@ from textual.containers import Container, Horizontal, VerticalScroll
 from textual.content import Content
 from textual.widgets import Button, Input, Static, TextArea
 
-from ccc import keymap, overview
+from ccc import account_switch, keymap, overview
 from ccc.i18n import _
 from ccc.launch_options import describe_flags
 from ccc.models import DeliveryMode
@@ -199,6 +199,10 @@ class QueueDetailScreen(SidebarScreen):
             Content(
                 _("Launch: {flags}").format(flags=describe_flags(queue.launch_flags)) + f"  ·  {auto}"
                 + (_("  ·  queue paused") if queue.paused else "")
+                + (_("  ·  switch account at a limit: {value}").format(
+                    value=account_switch.setting_text(self.storage, queue)) if account_switch.offered() else "")
+                + (_("  ·  moving to {account}…").format(account=account_switch.label(queue.switch_to))
+                   if queue.switch_to is not None else "")
             ),
             Content.assemble((_("Session: ") + queue.session_id, "dim")),
         ]

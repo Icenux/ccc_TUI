@@ -99,6 +99,11 @@ def add_parser(subparsers) -> None:
     account.add_argument("--timeout", type=float, default=60.0, help=_("give up waiting after this many seconds (exit code 2)"))
     account.add_argument("--json", **as_json)
 
+    auto = sub.add_parser("auto-switch", help=_(
+        "May ccc move the conversation to another account by itself at a usage limit (default: as Settings say)"))
+    auto.add_argument("conversation", **which)
+    auto.add_argument("value", choices=("on", "off", "default"))
+
 
 # --- what a conversation is doing --------------------------------------------------------------
 
@@ -436,6 +441,15 @@ def run(storage, args: argparse.Namespace, sleep=time.sleep, clock=time.monotoni
         return code
     if command == "account":
         return _switch_account(storage, args, queue, sleep, clock, caller)
+    if command == "auto-switch":
+        from ccc import account_switch
+
+        if caller.agent:
+            raise agent_calls.Forbidden(_("Only you move a conversation to another account, not an agent."))
+        storage.set_queue_switch_account(queue.id, {"on": True, "off": False}.get(args.value))
+        print(_("“{name}” at a usage limit: move to another account — {value}.").format(
+            name=queue.name, value=account_switch.setting_text(storage, storage.get_queue(queue.id))))
+        return OK
     return WRONG
 
 

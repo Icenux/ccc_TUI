@@ -187,6 +187,7 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("tasks.down", N_("Move down")),
         ("tasks.pause", N_("Pause / resume the queue")),
         ("tasks.auto", N_("Toggle auto-continue")),
+        ("tasks.switch_account", N_("At a usage limit, move to another account: as in Settings / yes / no")),
         ("window.save", N_("Save in the task editor")),
     ]),
     (N_("Tasks & Routines (t)"), [

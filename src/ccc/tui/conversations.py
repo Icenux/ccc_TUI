@@ -14,7 +14,7 @@ from textual.content import Content
 from textual.screen import ModalScreen
 from textual.widgets import Collapsible, DataTable, Input, Markdown, Static
 
-from ccc import groups, keymap, list_filter, managed_sessions, subagent_runs
+from ccc import account_switch, groups, keymap, list_filter, managed_sessions, subagent_runs
 from ccc.i18n import _
 from ccc.launch_options import describe_flags
 from ccc.models import DeliveryMode, Queue, QueueStatus
@@ -1135,6 +1135,8 @@ class ConversationsScreen(SidebarScreen):
             (queue.name, name_style(queue, "bold")), "  ", (queue.project_path, "dim"), "  ·  ", describe_flags(queue.launch_flags),
             "  ·  ", (_("auto-continue on"), "green") if queue.auto_continue else (_("auto-continue off"), "yellow"),
         ]
+        if queue.switch_to is not None:
+            parts += ["  ·  ", (_("moving to {account}…").format(account=account_switch.label(queue.switch_to)), "cyan")]
         status = self._git_status.get(queue.id)
         if status is not None and status.short():
             parts += ["\n", (_("git: "), "bold"), (status.short(), "cyan")]

@@ -70,3 +70,76 @@ async def test_shows_why_it_cant(accounts, tmp_path):
         await pilot.pause()
         assert isinstance(app.screen, SwitchAccountModal)
         assert "working right now" in str(app.screen.query_one("#switch-error", Static).render())
+
+
+# --- switching by itself at a limit: where it is set ----------------------------------------------
+
+@pytest.mark.asyncio
+async def test_settings_accounts_switch_at_a_limit_is_saved_at_once(accounts, tmp_path):
+    from textual.widgets import Checkbox, TabbedContent
+
+    from ccc import account_switch
+    from ccc.tui.settings import SettingsModal
+
+    app = CCContinueApp(str(tmp_path / "history.db"))
+    async with app.run_test(size=(140, 50)) as pilot:
+        await pilot.pause()
+        await pilot.press("ctrl+p")
+        await pilot.pause()
+        assert isinstance(app.screen, SettingsModal)
+        app.screen.query_one("#settings-tabs", TabbedContent).active = "settings-tab-accounts"
+        await pilot.pause()
+        box = app.screen.query_one("#accounts-switch-at-limit", Checkbox)
+        assert box.value is False
+        box.value = True
+        await pilot.pause()
+        assert account_switch.globally_allowed(app.storage)
+
+
+@pytest.mark.asyncio
+async def test_s_in_the_tasks_window_goes_round_settings_yes_no(accounts, tmp_path):
+    from ccc.tui.tasks import TasksModal
+
+    db = tmp_path / "history.db"
+    q = Storage(db).create_queue("web", str(tmp_path), "s1")
+    app = CCContinueApp(str(db))
+    async with app.run_test(size=(140, 50)) as pilot:
+        await pilot.pause()
+        app.push_screen(TasksModal(app.storage, q.id))
+        await pilot.pause()
+        assert "Switch account at a limit: as in Settings (no)" in str(app.screen.query_one("#tasks-state", Static).render())
+        seen = []
+        for _i in range(3):
+            await pilot.press("s")
+            await pilot.pause()
+            seen.append(app.storage.get_queue(q.id).switch_account)
+        assert seen == [True, False, None]
+
+
+@pytest.mark.asyncio
+async def test_new_conversation_offers_it_only_with_another_account(tmp_path):
+    from textual.app import App
+    from textual.widgets import Input, Select
+
+    from ccc.tui.new_conversation import NewConversationModal
+    from test_tui_new_conversation import _host, _settle
+
+    storage = Storage(tmp_path / "h.db")
+    project = tmp_path / "proj"
+    project.mkdir()
+    app = _host(NewConversationModal(storage, browse_root=tmp_path), [])
+    async with app.run_test(size=(160, 50)) as pilot:
+        await _settle(app, pilot)
+        assert not app.screen.query("#switch-account")
+
+    profiles.add("work", str(tmp_path / "claude-work"))
+    results = []
+    app = _host(NewConversationModal(storage, browse_root=tmp_path), results)
+    async with app.run_test(size=(160, 50)) as pilot:
+        await _settle(app, pilot)
+        app.screen.query_one("#launch-path", Input).value = str(project)
+        app.screen.query_one("#switch-account", Select).value = "yes"
+        await _settle(app, pilot)
+        await pilot.click("#launch-start")
+        await _settle(app, pilot)
+    assert storage.get_queue(results[0]).switch_account is True

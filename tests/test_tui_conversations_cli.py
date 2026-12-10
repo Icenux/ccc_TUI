@@ -382,39 +382,6 @@ async def test_archiving_asks_first_and_no_keeps_it(storage, pane):
 
 
 @pytest.mark.asyncio
-async def test_stop_claude_asks_then_flags_and_ends_it(storage, pane, monkeypatch):
-    ended = []
-    monkeypatch.setattr(managed_sessions, "end", lambda queue_id: ended.append(queue_id))
-    ids = _ids(storage)
-    app = _host(ConversationsScreen(storage, select_queue_id=ids["cli"]))
-    async with app.run_test(size=(140, 40)) as pilot:
-        await pilot.pause()
-        app.screen.action_stop_claude()
-        await pilot.pause()
-        assert not storage.get_queue(ids["cli"]).claude_stopped and not ended  # asks first
-        await pilot.press("y")
-        await pilot.pause()
-        await app.workers.wait_for_complete()
-        assert storage.get_queue(ids["cli"]).claude_stopped
-        assert ended == [ids["cli"]]
-
-
-@pytest.mark.asyncio
-async def test_stop_claude_no_changes_nothing(storage, pane, monkeypatch):
-    ended = []
-    monkeypatch.setattr(managed_sessions, "end", lambda queue_id: ended.append(queue_id))
-    ids = _ids(storage)
-    app = _host(ConversationsScreen(storage, select_queue_id=ids["cli"]))
-    async with app.run_test(size=(140, 40)) as pilot:
-        await pilot.pause()
-        app.screen.action_stop_claude()
-        await pilot.pause()
-        await pilot.press("n")
-        await pilot.pause()
-        assert not storage.get_queue(ids["cli"]).claude_stopped and not ended
-
-
-@pytest.mark.asyncio
 async def test_the_periodic_refresh_asks_tmux_off_the_ui_thread(storage, pane, monkeypatch):
     import threading
 

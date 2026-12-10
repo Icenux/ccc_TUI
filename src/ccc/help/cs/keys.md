@@ -63,7 +63,6 @@ uvádějí výchozí klávesy.
 | `x` | Archivovat (nejdřív se zeptá; přesune do Archivu, h) |
 | `Del` | Smazat konverzaci z ccc (nejdřív se zeptá; přepis Claude Code zůstane) |
 | `Alt+0` | Přepnout mezi ccc a Claude Code (když je otevřený vedle ccc) |
-| `Ctrl+X` | Ukončit Claude Code konverzace (nejdřív se zeptá; Enter v seznamu nebo nová zpráva ho znovu spustí) |
 | `/` | Hledat: v Konverzacích, v Archivu nebo všude |
 | `f` | Filtrovat seznam: název nebo složka; ! pracuje, ? schválení, x chyba, * nové (Esc zruší) |
 | `F2` | Přejmenovat vybranou konverzaci |

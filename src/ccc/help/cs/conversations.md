@@ -91,7 +91,7 @@ ukazuje vpravo od svého menu:
 
 Pod Claudem je lišta s tvými [přednastavenými prompty](settings.md) —
 kliknutím prompt použiješ. `Alt+0` je i v liště ccc dole. Panel s Claudem
-zůstává, dokud je jeho konverzace otevřená; `Ctrl+X` Claude Code ukončí.
+zůstává, dokud je jeho konverzace otevřená.
 
 **Tvoje změny v Claude Code zůstanou.** Co si v konverzaci nastavíš
 vlastními příkazy Claude Code, má přednost před tím, s čím byla

@@ -131,8 +131,6 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("conversations.archive", N_("Archive (asks first; moves it to Archive, h)")),
         ("archive.delete", N_("Delete the conversation from ccc (asks first; Claude Code's transcript stays)")),
         ("conversations.focus_claude", N_("Switch between ccc and Claude Code (while it's open beside ccc)")),
-        ("conversations.stop_claude",
-         N_("End Claude Code of the conversation (asks first; Enter in the list or a new message starts it again)")),
         ("conversations.search", N_("Search: Conversations, Archive or everywhere")),
         ("conversations.filter", N_("Filter the list: name or folder; ! working, ? approval, x error, * new (Esc cancels)")),
         ("conversations.rename", N_("Rename the selected conversation")),

@@ -91,7 +91,7 @@ the right of its menu:
 
 Under Claude a bar shows your [preset prompts](settings.md) — click one
 to use it. `Alt+0` is also in ccc's bar at the bottom. Claude's pane stays
-while its conversation is open; `Ctrl+X` ends Claude Code.
+while its conversation is open.
 
 **Your changes in Claude Code stay.** What you set inside the
 conversation with Claude Code's own commands wins over what the

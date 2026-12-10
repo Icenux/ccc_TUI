@@ -459,7 +459,7 @@ class QueueRuntime:
                 await self._switch_account(queue, queue.switch_to, "manual")
                 continue
 
-            if queue.delivery_mode.managed and not queue.claude_stopped:
+            if queue.delivery_mode.managed:
                 await self._maintain_managed_session(queue)
                 queue = self.storage.find_queue(queue.id)
                 if queue is None:
@@ -900,8 +900,6 @@ class QueueRuntime:
             command = managed_sessions.build_interactive_command(
                 queue, has_transcript, agent_calls.hint_flags(self.storage))
             logger.info("Starting interactive session for '%s'", queue.name)
-            if queue.claude_stopped:
-                self.storage.set_claude_stopped(queue.id, False)  # started again (a task is waiting)
             await asyncio.to_thread(managed_sessions.start, queue, command)
             self._managed_was_blocked = False
             self._managed_started_at = asyncio.get_running_loop().time()

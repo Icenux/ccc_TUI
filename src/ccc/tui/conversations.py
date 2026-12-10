@@ -193,7 +193,6 @@ class ConversationsScreen(SidebarScreen):
         # key_display: only for the default key — a moved one shows itself
         # (CCContinueApp.get_key_display).
         keymap.binding("conversations.focus_claude", "focus_claude", "Claude ↔ ccc", key_display="Alt+0"),
-        keymap.binding("conversations.stop_claude", "stop_claude", _("End Claude"), show=False),
         # Preset prompts (Settings); priority so they work while typing.
         *[keymap.binding(f"conversations.preset{n}", f"prompt_preset({n})", _("Preset {n}").format(n=n), show=False,
                          priority=True) for n in range(1, 10)],
@@ -646,10 +645,10 @@ class ConversationsScreen(SidebarScreen):
 
     def _wants_cli(self, queue: Queue | None) -> bool:
         """Should the conversation's Claude Code (queue: _cli_queue()) be on
-        screen now — not under another view, not ended, not behind the
+        screen now — not under another view, not behind the
         Subagents view."""
         return (queue is not None and self._is_visible() and queue.id != self._cli_closed_for
-                and not queue.claude_stopped and self._subagents_for is None)
+                and self._subagents_for is None)
 
     async def _probe_cli_pane(self) -> _PaneProbe | None:
         """What tmux shows now, asked in a thread — for the 2 s refresh, which
@@ -831,9 +830,6 @@ class ConversationsScreen(SidebarScreen):
             return not self.ARCHIVED
         if action == "focus_claude":
             return self.has_class("-cli-open")
-        if action == "stop_claude":
-            queue = self._cli_queue()
-            return queue is not None and not queue.claude_stopped
         if action in self.CONVERSATION_ACTIONS and self._current_queue_id is None:
             return False
         if action == "approve" and self._current_queue_id not in self._waiting:
@@ -857,42 +853,12 @@ class ConversationsScreen(SidebarScreen):
             return
         cli_pane.focus()
 
-    def action_stop_claude(self) -> None:
-        """Ctrl+X: end the conversation's Claude Code (`/exit`), after asking.
-        The daemon leaves it stopped until Enter or a new message."""
-        queue = self._cli_queue()
-        if queue is None or queue.claude_stopped:
-            return
-
-        def answered(yes: bool) -> None:
-            if not yes:
-                return
-            self.storage.set_claude_stopped(queue.id, True)  # first: the daemon must not start it again
-            self.run_worker(self._end_claude(queue.id), exclusive=True, group="end-claude")
-
-        self.app.push_screen(
-            ConfirmModal(
-                _("End Claude Code"),
-                _("End Claude Code of '{name}'? It gets /exit; what it is working on right now is lost.\n"
-                  "The conversation stays. Enter in the list (or a new message) starts it again.").format(name=queue.name),
-            ),
-            answered,
-        )
-
-    async def _end_claude(self, queue_id: int) -> None:
-        await asyncio.to_thread(managed_sessions.end, queue_id)
-        self._sync_cli_pane()
-        self.refresh_bindings()
-        await self._refresh_current()
-
     def _focus_cli(self) -> bool:
         """Put the keyboard into the selected conversation's Claude Code
         (the pane, or full screen outside tmux). False if it isn't one."""
         queue = self._cli_queue()
         if queue is None:
             return False
-        if queue.claude_stopped:
-            self.storage.set_claude_stopped(queue.id, False)  # opened: the daemon starts it
         self._cli_closed_for = None
         if cli_pane.embedded():
             self._sync_cli_pane()

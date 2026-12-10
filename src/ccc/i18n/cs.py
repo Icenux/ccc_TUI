@@ -1875,15 +1875,6 @@ CS: dict[str, str] = {
     '{n} waiting': '{n} čeká',
     '{n} · {on} on': '{n} · {on} zapnuto',
     'Select a task of the conversation first (or add it from the conversation: {key}).': 'Nejdřív vyberte úkol té konverzace (nebo úkol přidejte z konverzace: {key}).',
-    "End Claude Code of the conversation (asks first)": "Ukončit Claude Code konverzace (nejdřív se zeptá)",
-    "End Claude Code of the conversation (asks first; Enter in the list or a new message starts it again)":
-        "Ukončit Claude Code konverzace (nejdřív se zeptá; Enter v seznamu nebo nová zpráva ho znovu spustí)",
-    "End Claude": "Ukončit Claude",
-    "End Claude Code": "Ukončit Claude Code",
-    "End Claude Code of '{name}'? It gets /exit; what it is working on right now is lost.\n"
-    "The conversation stays. Enter in the list (or a new message) starts it again.":
-        "Ukončit Claude Code konverzace '{name}'? Dostane /exit; co právě dělá, se ztratí.\n"
-        "Konverzace zůstane. Enter v seznamu (nebo nová zpráva) ho znovu spustí.",
     "Archive conversation": "Archivovat konverzaci",
     "Archive '{name}'? Its Claude Code is stopped and no task of it runs.\n"
     "Restore it from the Archive (h) with x.":

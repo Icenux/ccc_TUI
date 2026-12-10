@@ -596,26 +596,19 @@ def test_migration_drops_the_reverted_by_column_and_keeps_the_runs(tmp_path):
     assert [(r.prompt_text, r.input_tokens) for r in storage.runs_for_queue(queue.id)] == [("p", 5)]
 
 
-def test_claude_stopped_is_cleared_by_a_new_message_or_task(storage):
-    q = storage.create_queue("demo", "/tmp/demo", "session-abc")
-    assert not storage.get_queue(q.id).claude_stopped
-    storage.set_claude_stopped(q.id, True)
-    assert storage.get_queue(q.id).claude_stopped
-    storage.add_queue_item(q.id, "go on")
-    assert not storage.get_queue(q.id).claude_stopped
-    storage.set_claude_stopped(q.id, True)
-    storage.add_queue_item_front(q.id, "continue")
-    assert not storage.get_queue(q.id).claude_stopped
-
-
-def test_claude_stopped_column_is_added_to_an_old_database(tmp_path):
+def test_a_database_with_the_old_claude_stopped_column_still_works(tmp_path):
+    """Ctrl+X ("End Claude Code") is gone (#435): a database that has the column, with a conversation once ended,
+    reads and writes as any other."""
     path = tmp_path / "old.db"
     Storage(path)
     with sqlite3.connect(path) as conn:
-        conn.execute("ALTER TABLE queues DROP COLUMN claude_stopped")
+        conn.execute("ALTER TABLE queues ADD COLUMN claude_stopped INTEGER NOT NULL DEFAULT 0")
     storage = Storage(path)
     q = storage.create_queue("demo", "/tmp/demo", "session-abc")
-    assert not storage.get_queue(q.id).claude_stopped
+    with sqlite3.connect(path) as conn:
+        conn.execute("UPDATE queues SET claude_stopped = 1 WHERE id = ?", (q.id,))
+    storage.add_queue_item(q.id, "go on")
+    assert storage.get_queue(q.id).name == "demo" and not hasattr(storage.get_queue(q.id), "claude_stopped")
 
 
 # --- two writers at once ------------------------------------------------------------------------------------------

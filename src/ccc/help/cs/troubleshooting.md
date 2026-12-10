@@ -78,7 +78,7 @@ tebe čekají, značkou **⌨ typing here** a předvolbami pod ním. tmux zůst�
 jen jako okno, ve kterém ccc žije (běží dál a můžeš se k němu připojit
 odkudkoli), a jako hostitel sezení konverzací, takže se nic nemění pro
 daemon, API ani aplikaci v telefonu. Klávesy jsou stejné: Alt+0 přepíná
-klávesnici mezi seznamem a Claude Code, Ctrl+X Claude Code ukončí.
+klávesnici mezi seznamem a Claude Code.
 Tažením myší vybereš text — po pustění jde do schránky; kolečko
 posouvá historii Clauda.
 

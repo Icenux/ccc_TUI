@@ -94,6 +94,8 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("dashboard.filter", "slash", N_("Filter the Dashboard (all, running, pending, blocked)"), ("dashboard",)),
     KeyAction("screen.retry", "r", N_("Retry a blocked queue / resume one paused at a limit"),
               (*_CONVERSATIONS, "queue_detail")),
+    KeyAction("screen.switch_account", "A", N_("Move the conversation to another Claude account"),
+              ("conversations", "dashboard", "queue_detail")),
     KeyAction("screen.add_prompt", "plus", N_("Add prompt"), ("sessions", "queue_detail")),
     KeyAction("sessions.refresh", "r", N_("Reload the session list"), ("sessions",)),
     KeyAction("screen.review", "v", N_("Review the conversation's changes"), (*_CONVERSATIONS, "queue_detail")),

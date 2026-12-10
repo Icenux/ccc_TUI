@@ -119,6 +119,7 @@ class QueueDetailScreen(SidebarScreen):
     BINDINGS = [
         keymap.binding("screen.back", "back", _("Back")),
         keymap.binding("screen.retry", "retry_queue", _("Retry blocked"), show=False),
+        keymap.binding("screen.switch_account", "switch_account", _("Switch account"), show=False),
         keymap.binding("screen.add_prompt", "add_prompt", _("Add prompt"), show=False),
         keymap.binding("screen.review", "review", _("Review")),
         keymap.binding("screen.goal", "goal", _("Goal")),
@@ -215,6 +216,13 @@ class QueueDetailScreen(SidebarScreen):
     def default_project_path(self) -> str:
         queue = self.storage.find_queue(self.queue_id)
         return queue.project_path if queue is not None else ""
+
+    def action_switch_account(self) -> None:
+        """A: move the conversation to another Claude account (#416)."""
+        from ccc.tui.switch_account import SwitchAccountModal
+
+        if self.storage.find_queue(self.queue_id) is not None:
+            self.app.push_screen(SwitchAccountModal(self.storage, self.queue_id), lambda _target: self._refresh_info())
 
     def action_retry_queue(self) -> None:
         if self.storage.retry_queue(self.queue_id):

@@ -1538,3 +1538,28 @@ def test_a_pairing_setting_that_is_no_code_of_ours_is_just_a_wrong_code(storage)
     storage.set_setting(pairing.CODE_KEY, f"{fingerprint('abc')}|not a time")
     assert pairing.redeem(storage, "abc", "Phone") is None  # once a ValueError: a 500 from POST /pair
     assert storage.list_devices() == []
+
+
+def test_switch_account_asks_the_daemon_and_says_why_not(storage, tmp_path):
+    # #416
+    from ccc import profiles
+
+    for folder in (profiles.default_config_dir(), tmp_path / "claude-work"):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / ".credentials.json").write_text("{}")
+    profiles.add("work", str(tmp_path / "claude-work"))
+    q = _queue(storage, tmp_path)
+    endpoint = api.Api(storage)
+    assert endpoint.switch_account(q.id, {"account": "work"})["switch_to"] == "work"
+    with pytest.raises(api.ApiError) as missing:
+        endpoint.switch_account(q.id, {"account": "gone"})
+    assert missing.value.status == 404
+    with pytest.raises(api.ApiError) as same:
+        endpoint.switch_account(q.id, {"account": ""})
+    assert same.value.status == 409
+    storage.set_live_busy(q.id, True)
+    with pytest.raises(api.ApiError) as busy:
+        endpoint.switch_account(q.id, {"account": "work"})
+    assert busy.value.status == 409
+    with pytest.raises(api.ApiError):
+        endpoint.switch_account(q.id, {})

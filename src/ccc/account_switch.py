@@ -43,7 +43,7 @@ class SwitchError(ValueError):
 
 def label(name: str) -> str:
     """How an account is named to the user ("" is the one ccc was started with)."""
-    return _("account '{name}'").format(name=name) if name else _("the default account")
+    return f"'{name}'" if name else _("the default account")
 
 
 def _claude_account(name: str) -> bool:

@@ -117,6 +117,7 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("dashboard.archive", N_("Archive the selected conversation (asks first; a long press on a row offers Archive / Delete)")),
         ("dashboard.delete", N_("Delete the selected conversation from ccc (asks first)")),
         ("dashboard.filter", N_("Filter the table: all, running, with pending tasks, blocked (also a click on the filter row)")),
+        ("screen.switch_account", N_("Move the conversation to another Claude account, with its whole history")),
     ]),
     (N_("Live sessions"), [
         ("enter", N_("Send the selected session a prompt")),
@@ -135,6 +136,7 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("conversations.search", N_("Search: Conversations, Archive or everywhere")),
         ("conversations.filter", N_("Filter the list: name or folder; ! working, ? approval, x error, * new (Esc cancels)")),
         ("conversations.rename", N_("Rename the selected conversation")),
+        ("screen.switch_account", N_("Move the conversation to another Claude account, with its whole history")),
         ("conversations.group", N_("Groups: put the conversation into one of your own; on a group's heading, rename / delete it")),
         ("conversations.next_group", N_("Jump to the next group's heading (Enter or a click folds / unfolds it)")),
         ("conversations.prev_group", N_("Jump to the previous group's heading")),
@@ -269,6 +271,7 @@ KEY_HELP: list[tuple[str, list[tuple[str, str]]]] = [
         ("screen.goal", N_("Goal loop: rounds of work, check and review until the goal is met")),
         ("screen.workflow", N_("Hooks: plan, approve, build, check, parallel reviews, arbiter")),
         ("screen.retry", N_("Blocked: run the failed task again / resume one paused at a limit")),
+        ("screen.switch_account", N_("Move the conversation to another Claude account, with its whole history")),
     ]),
     (N_("Preset prompt editor (Settings → Add / Edit)"), [
         ("window.save", N_("Save")),

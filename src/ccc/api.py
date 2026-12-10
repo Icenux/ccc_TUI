@@ -32,7 +32,8 @@ GET  /api/v1/conversations/{id}/files?q=  files of its folder for an @-mention
 POST /api/v1/conversations                start one (as the New conversation window)
 GET  /api/v1/conversations/{id}/tasks     its task queue; POST adds {"text", "when"}
 POST /api/v1/tasks/{id}                   {"text"} / {"when"}; DELETE removes it; POST tasks/{id}/move {"delta"}
-POST /api/v1/conversations/{id}/switches  {"paused"} / {"auto_continue"}
+POST /api/v1/conversations/{id}/switches  {"paused"} / {"auto_continue"} / {"switch_account": true|false|null}
+POST /api/v1/conversations/{id}/account   {"account"}: move it to another Claude account, with its whole history (#416)
 GET  /api/v1/conversations/{id}/overview  at a glance: now, changes, usage, errors
 GET  /api/v1/groups                       grouping mode and own groups; POST groups/rename, groups/delete
 GET  /api/v1/search?q=                    search every conversation
@@ -226,6 +227,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/conversations/(\d+)/tasks", lambda ids, q, b: self.tasks(*ids)),
             ok(r"/conversations/(\d+)/tasks", lambda ids, q, b: self.add_task(*ids, b), "POST", HTTPStatus.CREATED),
             ok(r"/conversations/(\d+)/switches", lambda ids, q, b: self.switches(*ids, b), "POST"),
+            ok(r"/conversations/(\d+)/account", lambda ids, q, b: self.switch_account(*ids, b), "POST"),
             ok(r"/conversations/(\d+)/overview", lambda ids, q, b: self.overview(*ids)),
             ok(r"/tasks/(\d+)", lambda ids, q, b: self.edit_task(*ids, b), "POST"),
             ok(r"/tasks/(\d+)", lambda ids, q, b: self.remove_task(*ids), "DELETE"),
@@ -363,6 +365,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             # colour (#rrggbb, null: none) — the app shows the name in it, as the TUI does (#362).
             "account": q.profile,
             "account_color": profiles.color_hex(q.profile) or None,
+            # #416: the account it is about to move to (null: none asked for), and whether ccc may move it by
+            # itself at a usage limit (null: as Settings says — `switch_at_limit` of GET /accounts).
+            "switch_to": q.switch_to,
+            "switch_account": q.switch_account,
             "delivery_mode": q.delivery_mode.value,
             "archived": q.archived,
             "paused": q.paused,
@@ -492,6 +498,22 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         if not name:
             raise ApiError(HTTPStatus.BAD_REQUEST, _("The conversation needs a name."))
         self.storage.rename_queue(queue_id, name[:200])
+        return self.conversation(queue_id)
+
+    def switch_account(self, queue_id: int, body: dict) -> dict:
+        """{"account"} (a name from GET /accounts, "" the one ccc was started with): move the conversation there
+        with its whole history (#416), as A in the TUI. ccc's daemon does it as soon as Claude isn't working in
+        it; until then the conversation's `switch_to` says where it goes. 409 while it works or when it can't."""
+        from ccc import account_switch
+
+        self._queue(queue_id)
+        if "account" not in body:
+            raise ApiError(HTTPStatus.BAD_REQUEST, _("Which account? (account)"))
+        target = account_of(body["account"])
+        try:
+            account_switch.request(self.storage, queue_id, target)
+        except account_switch.SwitchError as exc:
+            raise ApiError(HTTPStatus.CONFLICT, str(exc)) from exc
         return self.conversation(queue_id)
 
     def archive(self, queue_id: int, body: dict) -> dict:

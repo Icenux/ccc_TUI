@@ -43,6 +43,7 @@ uvádějí výchozí klávesy.
 | `x` | Archivovat vybranou konverzaci (nejdřív se zeptá; dlouhé podržení řádku nabídne Archivovat / Smazat) |
 | `Del` | Smazat vybranou konverzaci z ccc (nejdřív se zeptá) |
 | `/` | Filtr tabulky: vše, běžící, s čekajícími úkoly, zablokované (i kliknutím na řádek filtrů) |
+| `A` | Přesunout konverzaci na jiný účet Claude i s celou historií |
 
 ## Živé relace
 
@@ -66,6 +67,7 @@ uvádějí výchozí klávesy.
 | `/` | Hledat: v Konverzacích, v Archivu nebo všude |
 | `f` | Filtrovat seznam: název nebo složka; ! pracuje, ? schválení, x chyba, * nové (Esc zruší) |
 | `F2` | Přejmenovat vybranou konverzaci |
+| `A` | Přesunout konverzaci na jiný účet Claude i s celou historií |
 | `m` | Skupiny: dát konverzaci do vlastní skupiny; na nadpisu skupiny ji přejmenovat / smazat |
 | `Ctrl+↓` | Skočit na nadpis další skupiny (Enter nebo klik ji sbalí / rozbalí) |
 | `Ctrl+↑` | Skočit na nadpis předchozí skupiny |
@@ -254,6 +256,7 @@ uvádějí výchozí klávesy.
 | `G` | Smyčka k cíli: kola práce, kontroly a recenze, dokud není cíl splněný |
 | `w` | Hooks: plán, schválení, stavba, kontrola, paralelní recenze, rozhodčí |
 | `r` | Zablokovaná: znovu spustit selhaný úkol / pokračovat po pauze na limitu |
+| `A` | Přesunout konverzaci na jiný účet Claude i s celou historií |
 
 ## Editor přednastaveného promptu (Nastavení → Přidat / Upravit)
 

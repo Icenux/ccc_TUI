@@ -43,6 +43,7 @@ name the default keys.
 | `x` | Archive the selected conversation (asks first; a long press on a row offers Archive / Delete) |
 | `Del` | Delete the selected conversation from ccc (asks first) |
 | `/` | Filter the table: all, running, with pending tasks, blocked (also a click on the filter row) |
+| `A` | Move the conversation to another Claude account, with its whole history |
 
 ## Live sessions
 
@@ -66,6 +67,7 @@ name the default keys.
 | `/` | Search: Conversations, Archive or everywhere |
 | `f` | Filter the list: name or folder; ! working, ? approval, x error, * new (Esc cancels) |
 | `F2` | Rename the selected conversation |
+| `A` | Move the conversation to another Claude account, with its whole history |
 | `m` | Groups: put the conversation into one of your own; on a group's heading, rename / delete it |
 | `Ctrl+↓` | Jump to the next group's heading (Enter or a click folds / unfolds it) |
 | `Ctrl+↑` | Jump to the previous group's heading |
@@ -254,6 +256,7 @@ name the default keys.
 | `G` | Goal loop: rounds of work, check and review until the goal is met |
 | `w` | Hooks: plan, approve, build, check, parallel reviews, arbiter |
 | `r` | Blocked: run the failed task again / resume one paused at a limit |
+| `A` | Move the conversation to another Claude account, with its whole history |
 
 ## Preset prompt editor (Settings → Add / Edit)
 

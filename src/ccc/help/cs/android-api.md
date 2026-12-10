@@ -85,9 +85,37 @@ si to telefon, takže malá obrazovka může ukazovat méně.
 
 ## Co smí zařízení
 
-Každé spárované zařízení smí všechno — žádné role neexistují. Ukradený telefon
-nebo token je proto cestou do počítače: zařízení hned odhlas (*Nastavení →
-Zařízení → Odhlásit*, nebo `ccc api revoke ID`) a co dělalo, najdeš v `ccc api log`.
+Spárované zařízení je **admin**: smí všechno. Ukradený telefon nebo token je
+proto cestou do počítače: zařízení hned odhlas (*Nastavení → Zařízení →
+Odhlásit*, nebo `ccc api revoke ID`) a co dělalo, najdeš v `ccc api log`.
+
+Zařízení může být místo toho **omezené** — třeba pomocník, který má pracovat jen
+na jednom projektu. Nastavíš to v *Nastavení → Připojení a aktualizace →
+Zařízení → Práva*, nebo v terminálu:
+
+```
+ccc api rights 3 --add-folder ~/projekty/proj --create on
+ccc api rights 3 --add-account work --remove-account ""
+ccc api rights 3 --admin          # zase všechno
+ccc api rights 3                  # ukázat je
+```
+
+Omezené zařízení:
+
+- vidí konverzace ve **svých složkách** (i nové) a ty, které mu dáš jmenovitě
+  (`--add-conversation ID`), nic jiného: ostatní konverzace, jejich schvalování,
+  úkoly a výsledky hledání odpoví `404`, jako by neexistovaly;
+- zakládá konverzace, jen když **smí** (`--create on`), jen ve svých složkách (a
+  uvnitř povolených níže), jen pod **svými účty** (`""` je účet, se kterým byl
+  spuštěn ccc) a nikdy bez kontroly oprávnění;
+- nedosáhne na nic z ccc samotného — nastavení, [workflow](workflow.md),
+  rutiny, poznámky, analytiku, živé relace, agenty, ostatní zařízení,
+  aktualizaci ani restart ccc: `403`;
+- v proudu událostí slyší jen o svých konverzacích.
+
+Claude Code samotný ohraničený není: konverzace dál běží pod tvým účtem ve své
+složce. Ohraničené je to, co zařízení přes ccc vidí a dělá. Aplikace se zeptá
+`GET /me`, co smí, a zbytek skryje.
 
 ## Složky a kontroly oprávnění
 
@@ -174,6 +202,7 @@ jen to, co platí pro obě strany.
 |---|---|
 | `GET /health` | `{"ok": true}`, bez tokenu: jen že API odpovídá (ccc se ptá, než ukáže párovací QR) |
 | `GET /status` | běží daemon?, kolik konverzací, kolik běží, kolik čeká na schválení |
+| `GET /me` | zařízení, které se ptá (`device`: `id`, `name`), a co smí: `admin`, `folders`, `conversations`, `accounts`, `can_create` ([Co smí zařízení](#co-smí-zařízení)) |
 | `GET /conversations` | seznam v pořadí jako v TUI, se skupinami, stavy (`status` je stav fronty; `live_busy` je true, dokud v terminálu pracuje interaktivní Claude Code, takže ho TUI i appka ukážou jako běžící; `context`: jak je zaplněné jeho kontextové okno — `percent`, `tokens`, `window` — podle stavového řádku Claude Code přes [`ccc statusline`](command-line.md#stavovy-radek), do té doby `null`), zprávami ve frontě a značkami, a stavem gitu (`git`: větev, přidané, odebrané, před, za; `null`, kde Claude nesmí spouštět příkazy) a její poslední [smyčkou k cíli](goal.md) (`goal`: id, status, status_label, phase_label, round, max_rounds, finished_at; za běhu a den po skončení, jinak `null`); `?archived=1` archiv |
 | `GET /conversations/{id}` | jedna konverzace jako v seznamu (bez `git` a `goal`: ty má jen seznam), se `session_id`, `flags`, zprávami ve frontě (`queued`; `sending` je true u té, kterou ccc převzalo a čeká, až bude Claude Code volný) a čekajícími schváleními |
 | `GET /conversations/{id}/messages` | její přepis, každá zpráva s `index`; `?after=N` jen novější, `?before=N` starší, `?limit=` kolik (200, nejvýš 1000) |

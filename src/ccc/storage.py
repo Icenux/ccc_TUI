@@ -333,6 +333,17 @@ CREATE TABLE IF NOT EXISTS devices (
     last_ip TEXT NOT NULL DEFAULT ''
 );
 
+-- What a device may reach through the API (ccc.device_rights, #364); no row = everything (admin).
+-- Kept apart so an older ccc ignores it. The lists are JSON.
+CREATE TABLE IF NOT EXISTS device_rights (
+    device_id INTEGER PRIMARY KEY,
+    restricted INTEGER NOT NULL DEFAULT 0,
+    folders TEXT NOT NULL DEFAULT '[]',
+    conversations TEXT NOT NULL DEFAULT '[]',
+    accounts TEXT NOT NULL DEFAULT '[]',
+    can_create INTEGER NOT NULL DEFAULT 0
+);
+
 -- What the API's devices did (ccc.api_audit): kept apart so an older ccc ignores it.
 CREATE TABLE IF NOT EXISTS api_audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2039,6 +2050,25 @@ class Storage:
         with closing(self._connect()) as conn:
             row = conn.execute("SELECT * FROM devices WHERE id = ?", (device_id,)).fetchone()
         return self._row_to_device(row) if row else None
+
+    def device_rights(self, device_id: int) -> dict | None:
+        """A device's row of device_rights (ccc.device_rights) as a dict; None = none set (admin)."""
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT * FROM device_rights WHERE device_id = ?", (device_id,)).fetchone()
+        return dict(row) if row else None
+
+    def set_device_rights(self, device_id: int, values: dict | None) -> None:
+        """Keep a device's rights (the columns of device_rights but device_id); None removes them (admin)."""
+        with closing(self._connect()) as conn:
+            if values is None:
+                conn.execute("DELETE FROM device_rights WHERE device_id = ?", (device_id,))
+            else:
+                conn.execute(
+                    "INSERT OR REPLACE INTO device_rights (device_id, restricted, folders, conversations, accounts, "
+                    "can_create) VALUES (?, ?, ?, ?, ?, ?)",
+                    (device_id, int(values["restricted"]), values["folders"], values["conversations"],
+                     values["accounts"], int(values["can_create"])))
+            conn.commit()
 
     def touch_device(self, device_id: int, ip: str) -> None:
         with closing(self._connect()) as conn:

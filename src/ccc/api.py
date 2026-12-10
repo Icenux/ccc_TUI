@@ -86,7 +86,7 @@ from ccc.api_notes import NoteEndpoints
 from ccc.api_pipelines import PipelineEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
 from ccc.api_subagents import SubagentEndpoints
-from ccc import api_audit, api_scope
+from ccc import api_audit, api_rights, api_scope, device_rights
 from ccc.api_common import ApiError, account_of, fingerprint, flag_of, ids_of, int_of, iso, route, text_of
 from ccc.api_views import ViewEndpoints
 from ccc.heartbeat import daemon_alive
@@ -212,6 +212,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         ok = route
         return [
             ok(r"/status", lambda ids, q, b: self.status()),
+            ok(r"/me", lambda ids, q, b: self.me(int_of(q, CALLER))),
             ok(r"/update", lambda ids, q, b: self.update_apply(), "POST"),
             ok(r"/restart", lambda ids, q, b: self.restart(), "POST"),
             ok(r"/conversations", lambda ids, q, b: self.conversations(archived=q.get("archived") in ("1", "true"))),
@@ -264,13 +265,19 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         if not path.startswith(PREFIX + "/"):
             raise ApiError(HTTPStatus.NOT_FOUND, _("Not found."))
         rest = path[len(PREFIX):].rstrip("/")
+        # What the device may (#364): a restricted one only through ccc.api_rights; the admin as before.
+        caller = int_of(query, CALLER)
+        rights = device_rights.load(self.storage, caller)
         for route_method, pattern, status, handler in self._routes:
             match = pattern.fullmatch(rest)
             if match and route_method == method:
                 ids = ids_of(match)
                 if ids is None:
                     break
-                return status, handler(ids, query, body)
+                if rights.admin:
+                    return status, handler(ids, query, body)
+                cut = api_rights.check(self, rights, caller, method, pattern.pattern, ids, query, body)
+                return status, api_rights.cut_down(self, rights, caller, cut, handler(ids, query, body))
         raise ApiError(HTTPStatus.NOT_FOUND, _("Not found."))
 
     # --- endpoints ------------------------------------------------------------
@@ -287,6 +294,13 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             "update": self._update(),
             "restart_needed": updates.restart_needed(self.storage),
         }
+
+    def me(self, caller: int | None) -> dict:
+        """The device asking and what it may (#364): the admin everything; a restricted device sees the
+        conversations in its folders and those given to it, starts new ones only with can_create."""
+        device = self.storage.device_by_id(caller) if caller is not None else None
+        return {"device": {"id": device.id, "name": device.name} if device else None,
+                **device_rights.describe(device_rights.load(self.storage, caller))}
 
     def devices(self, caller: int | None, history: bool = False) -> dict:
         """Who is signed in: each device's name, when it was made and last
@@ -1260,6 +1274,9 @@ class _Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.api.storage.mark_streaming(self._device.id, self._client_ip())
             before = self.api.snapshot()
+            # A restricted device (#364) hears only of the conversations it sees — read again each time, as
+            # its rights may change on the computer while it listens.
+            seen = device_rights.visible_ids(self.api.storage, device_rights.load(self.api.storage, self._device.id))
             quiet = 0.0
             touched = time.monotonic()
             self.wfile.write(b": connected\n\n")
@@ -1274,6 +1291,12 @@ class _Handler(BaseHTTPRequestHandler):
                 after = self.api.snapshot()
                 change = self.api.changes(before, after)
                 before = after
+                now = device_rights.visible_ids(self.api.storage, device_rights.load(self.api.storage, self._device.id))
+                if (seen is None) != (now is None):
+                    return  # made the admin or restricted meanwhile: the app connects again and reads it all anew
+                if now is not None:
+                    change = api_rights.event(change, seen, now)
+                    seen = now
                 if change is not None:
                     self.wfile.write(f"event: changed\ndata: {json.dumps(change)}\n\n".encode())
                     quiet = 0.0

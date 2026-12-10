@@ -52,7 +52,7 @@ zařízeními).
 | Měsíční archiv analytiky | viz [Analytika](analytics.md) |
 | Aktualizace | hledání nových verzí ccc, zapnuto / vypnuto — viz níže |
 | Spárovat nové zařízení | QR kód pro aplikaci pro Android — viz [Aplikace pro Android a API](android-api.md) |
-| Zařízení | seznam telefonů přihlášených k API pro aplikaci pro Android přímo na záložce: odhlášení jednoho (nebo *Odhlásit všechna*), historie, aktivita — viz [Aplikace pro Android a API](android-api.md) |
+| Zařízení | seznam telefonů přihlášených k API pro aplikaci pro Android přímo na záložce: *Práva* každého (admin, nebo omezené na své složky, konverzace a účty), odhlášení jednoho (nebo *Odhlásit všechna*), historie, aktivita — viz [Aplikace pro Android a API](android-api.md#co-smí-zařízení) |
 | Co smí telefon | složky, ve kterých smí appka zakládat konverzace, jestli smí přeskočit kontrolu oprávnění (nejdřív se zeptá), a *Bezpečnostní kontrola* (`ccc api doctor`) — viz [Aplikace pro Android a API](android-api.md) |
 | Data | kde je databáze a její denní zálohy, *Zálohovat hned* |
 

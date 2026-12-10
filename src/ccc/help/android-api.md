@@ -92,10 +92,39 @@ kept on the phone, so a small screen can show less.
 
 ## What a device may do
 
-Every paired device may do everything — there are no roles. A stolen phone
-or token is therefore a way into the computer: sign the device out at once
+A paired device is the **admin**: it may do everything. A stolen phone or token
+is therefore a way into the computer: sign the device out at once
 (*Settings → Devices → Sign out*, or `ccc api revoke ID`), and see what it did
 in `ccc api log`.
+
+A device can be **restricted** instead — a helper who should work on one project
+only, say. Choose it in *Settings → Connection and updates → Devices → Rights*,
+or in the terminal:
+
+```
+ccc api rights 3 --add-folder ~/projekty/proj --create on
+ccc api rights 3 --add-account work --remove-account ""
+ccc api rights 3 --admin          # everything again
+ccc api rights 3                  # show them
+```
+
+A restricted device:
+
+- sees the conversations in **its folders** (new ones too) and those you give it
+  by name (`--add-conversation ID`), nothing else: other conversations, their
+  approvals, tasks and search hits answer `404` as if they were not there;
+- starts conversations only when it **may** (`--create on`), only in its
+  folders (and inside the allowed ones below), only under **its accounts**
+  (`""` is the one ccc was started with), and never skipping the permission
+  checks;
+- reaches none of ccc's own things — settings, [workflows](workflow.md),
+  routines, notes, analytics, live sessions, the agents, the other devices,
+  updating or restarting ccc: `403`;
+- hears in the events stream only of its conversations.
+
+Claude Code itself is not fenced in: a conversation still runs as you, in its
+folder. What is fenced is what the device sees and does through ccc. The app
+asks `GET /me` what it may and hides the rest.
 
 ## Folders and permission checks
 
@@ -183,6 +212,7 @@ settings it shows are the ones that apply to both sides.
 |---|---|
 | `GET /health` | `{"ok": true}`, without a token: only that the API answers (ccc asks it before it shows a pairing QR) |
 | `GET /status` | the daemon running?, how many conversations, running, waiting for approval |
+| `GET /me` | the device asking (`device`: `id`, `name`) and what it may: `admin`, `folders`, `conversations`, `accounts`, `can_create` ([What a device may do](#what-a-device-may-do)) |
 | `GET /conversations` | the list in the TUI's order, with groups, states (`status` is the queue's; `live_busy` is true while an interactive Claude Code works in its terminal, so the TUI and the app show it as running; `context`: how full its context window is — `percent`, `tokens`, `window` — as Claude Code's status line reports it via [`ccc statusline`](command-line.md#status-line), `null` until it did), queued messages and markers, and its git state (`git`: branch, added, removed, ahead, behind; `null` where Claude may not run commands) and its latest [goal loop](goal.md) (`goal`: id, status, status_label, phase_label, round, max_rounds, finished_at; while it runs and for a day after it ended, else `null`); `?archived=1` the archive |
 | `GET /conversations/{id}` | one as in the list (without `git` and `goal`: those are the list's), with its `session_id`, `flags`, queued messages (`queued`; `sending` is true for the one ccc has taken and is waiting for Claude Code to be free) and approvals waiting |
 | `GET /conversations/{id}/messages` | its transcript, each message with an `index`; `?after=N` only newer ones, `?before=N` older ones, `?limit=` how many (200, at most 1000) |

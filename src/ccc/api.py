@@ -539,11 +539,13 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
     # --- the task queue (t in the TUI) -------------------------------------------
 
     def tasks(self, queue_id: int) -> dict:
-        """The tasks waiting in the conversation, in order, and its two switches."""
+        """The tasks waiting in the conversation, in order, and its switches."""
         queue = self._queue(queue_id)
         return {
             "paused": queue.paused,
             "auto_continue": queue.auto_continue,
+            # May ccc move it to another account at a usage limit (#416)? null: as Settings says.
+            "switch_account": queue.switch_account,
             "tasks": [self._task(item, by_routine=item.routine_id is not None)
                       for item in self.storage.list_pending_items(queue_id)],
         }
@@ -1011,6 +1013,8 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                 tasks, waiting.get(q.id), q.id in unseen, size, q.live_busy,
                 q.context_percent, q.context_tokens, q.context_window, q.context_model,
                 q.auto_continue, q.next_retry_at,
+                # #416: the account it runs under, the one it moves to, may it switch at a limit (the app shows them).
+                q.profile, q.switch_to, q.switch_account,
                 (goal.id, goal.status.value, goal.phase, goal.round) if goals.shown(goal) else None,
             )
         self._forget_transcripts({q.session_id for q in queues})

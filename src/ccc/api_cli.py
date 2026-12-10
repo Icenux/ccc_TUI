@@ -29,7 +29,7 @@ def add_parser(subparsers) -> None:
     roots = sub.add_parser("roots", help=_("Folders the app may start conversations in (none set: only those ccc already knows)"))
     roots.add_argument("--add", metavar="FOLDER", help=_("allow this folder and everything inside it"))
     roots.add_argument("--remove", metavar="FOLDER", help=_("stop allowing this folder"))
-    skip = sub.add_parser("skip-permissions", help=_("Whether the app may start conversations that skip every permission check"))
+    skip = sub.add_parser("skip-permissions", help=_("Whether the app may start conversations that skip every permission check, and workflows"))
     skip.add_argument("state", choices=("on", "off"), nargs="?", help=_("leave out to show the state"))
     log = sub.add_parser("log", help=_("What the devices did: changes, refusals and pairings (newest last)"))
     log.add_argument("-n", type=int, default=50, help=_("how many entries (default 50)"))

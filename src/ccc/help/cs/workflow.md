@@ -243,3 +243,11 @@ workflow běží na tvém stroji s tvými oprávněními, tak si ho přečti.
 (běžící uzel ukončí), `export NÁZEV SLOŽKA` zapíše
 `NÁZEV.ccc-workflow.json`. Když se daemon ccc zastaví uprostřed běhu,
 běh skončí jako neprošlý.
+
+**Z telefonu:** [aplikace pro Android](android-api.md) ukáže workflow
+a jejich běhy, spustí workflow (zeptá se na vstupy), schválí nebo zamítne
+krok, na kterém běh čeká, a zastaví běh. Workflow nemění: úpravy, plán,
+import a spuštění znovu od uzlu zůstávají na počítači. Workflow spouští
+příkazy a Clauda bez kontroly oprávnění, proto ho telefon smí spustit,
+jen když to povolíš na počítači: `ccc api skip-permissions on` (stejně
+jako konverzace s „Bypass permissions“, viz [aplikace pro Android](android-api.md)).

@@ -46,6 +46,7 @@ POST /api/v1/pair                         {"code", "name"}: the one request with
 GET  /api/v1/devices                      the devices signed in; "current" marks the caller; ?all=1 adds the signed-out ones (history, with revoked_at / revoked_by)
 POST /api/v1/conversations/{id}/rename   {"name"}: rename a conversation
 GET  /api/v1/notes (and POST, /notes/item, /notes/rename)   ccc's own Markdown notes (#223) — see ccc.api_notes
+GET  /api/v1/pipelines (…/runs, POST …/run; /pipeline-runs/{id}, POST …/stop, …/answer)   workflows (#435) — see ccc.api_pipelines
 DELETE /api/v1/devices/{id}               sign a device out (the caller too); the row stays as history
 GET  /api/v1/launch-presets               New conversation presets and the last choice
 GET  /api/v1/sessions?path=               Claude Code sessions of a folder (to resume one)
@@ -61,7 +62,7 @@ POST /api/v1/permissions/{id}             {"decision": "allow" | "always" | "den
 GET  /api/v1/usage                        Claude usage limits
 GET  /api/v1/projects                     recently used folders
 GET  /api/v1/launch-options               what a new conversation can be started with
-GET  /api/v1/events                       Server-Sent Events: "changed" with what changed
+GET  /api/v1/events                       Server-Sent Events: "changed" with what changed (conversations, removed; update, pipelines)
 """
 from __future__ import annotations
 
@@ -79,9 +80,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from ccc import agents, goals, groups, i18n, launch_options, mcp_servers, overview, plugins, profiles, statusline, updates
+from ccc import agents, goals, groups, i18n, launch_options, mcp_servers, overview, pipelines, plugins, profiles, statusline, updates
 from ccc.api_agents import AgentEndpoints
 from ccc.api_notes import NoteEndpoints
+from ccc.api_pipelines import PipelineEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
 from ccc.api_subagents import SubagentEndpoints
 from ccc import api_audit, api_scope
@@ -180,6 +182,7 @@ def _device_name(text: str) -> str:
 
 GIT_SECONDS = 15.0
 UPDATE_KEY = -1  # the snapshot's entry for "a new ccc version", beside the conversations' ids
+PIPELINES_KEY = -2  # … and for the workflows and their runs (#435)
 
 
 @dataclass
@@ -190,7 +193,7 @@ class _Transcript:
     events: list[TranscriptEvent] = field(default_factory=list)
 
 
-class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints, NoteEndpoints):
+class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints, NoteEndpoints, PipelineEndpoints):
     """The endpoints without HTTP: route() takes a request and returns
     (status, JSON-able body), raising ApiError for an error."""
 
@@ -254,7 +257,8 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/prompt-presets", lambda ids, q, b: self.prompt_presets()),
             ok(r"/devices", lambda ids, q, b: self.devices(int_of(q, CALLER), q.get("all") in ("1", "true"))),
             ok(r"/devices/(\d+)", lambda ids, q, b: self.remove_device(*ids), "DELETE"),
-        ] + self._agent_routes() + self._subagent_routes() + self._subagent_run_routes() + self._view_routes() + self._note_routes()
+        ] + (self._agent_routes() + self._subagent_routes() + self._subagent_run_routes() + self._view_routes()
+             + self._note_routes() + self._pipeline_routes())
 
     def route(self, method: str, path: str, query: dict[str, str], body: dict) -> tuple[HTTPStatus, object]:
         if not path.startswith(PREFIX + "/"):
@@ -1017,16 +1021,27 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         # Not a conversation: a new ccc version (updates) — told to the app as "update".
         state = updates.load(self.storage)
         result[UPDATE_KEY] = (state.version,) if state.available else ()
+        result[PIPELINES_KEY] = self._pipelines_state()
         return result
+
+    def _pipelines_state(self) -> tuple:
+        """The workflows (on / off) and their latest runs, with the step an unfinished one waits at."""
+        runs = self.storage.list_pipeline_runs(limit=20)
+        return (tuple((p.name, p.enabled) for p in self.storage.list_pipelines()),
+                tuple((r.id, r.status.value,
+                       None if r.status in pipelines.FINISHED else pipelines.waiting_node(self.storage, r.id))
+                      for r in runs))
 
     @staticmethod
     def changes(before: dict[int, tuple], after: dict[int, tuple]) -> dict | None:
-        changed = sorted(i for i in after if i != UPDATE_KEY and before.get(i) != after[i])
-        removed = sorted(set(before) - set(after) - {UPDATE_KEY})
+        changed = sorted(i for i in after if i >= 0 and before.get(i) != after[i])
+        removed = sorted(i for i in set(before) - set(after) if i >= 0)
         update = before.get(UPDATE_KEY, ()) != after.get(UPDATE_KEY, ())
-        if not changed and not removed and not update:
+        flows = before.get(PIPELINES_KEY, ()) != after.get(PIPELINES_KEY, ())
+        if not changed and not removed and not update and not flows:
             return None
-        return {"conversations": changed, "removed": removed, **({"update": True} if update else {})}
+        return {"conversations": changed, "removed": removed, **({"update": True} if update else {}),
+                **({"pipelines": True} if flows else {})}
 
     # --- helpers --------------------------------------------------------------
 

@@ -245,3 +245,12 @@ machine with your permissions, so read it. `disable` / `enable` turns
 its schedule off and on, `stop RUN` stops a run (a running node is
 ended), `export NAME FOLDER` writes `NAME.ccc-workflow.json`. When ccc's
 daemon stops in the middle of a run, the run ends as failed.
+
+**From the phone:** the [Android app](android-api.md) lists the workflows
+and their runs, starts one (asking for its inputs), approves or rejects
+the step a run waits at and stops a run. It doesn't change a workflow:
+editing, the schedule, import and running again from a node stay on the
+computer. A workflow runs commands and Claude without permission
+checks, so the phone may start one only when you allow that on the
+computer: `ccc api skip-permissions on` (as for conversations started
+with "Bypass permissions", see [Android app](android-api.md)).

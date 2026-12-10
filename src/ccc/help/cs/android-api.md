@@ -64,7 +64,7 @@ port).
 ## V aplikaci
 
 Všechno, co umí okno ccc, upravené pro telefon: konverzace, fronta
-úkolů, recenze, cíle, hooky, rutiny, živé
+úkolů, recenze, cíle, hooky, [workflow](workflow.md), rutiny, živé
 relace, analytika, nastavení — a Claude Code interaktivní konverzace
 živě, s klávesami pro jeho nabídky.
 
@@ -104,7 +104,10 @@ a jak volně ji smí appka založit, rozhoduje počítač — ne telefon:
   složkách); složka mimo dostane `403`.
 - **Bypass permissions:** z appky se odmítne (`403`), dokud
   nespustíš `ccc api skip-permissions on` (`off` to vrátí). Do té doby je
-  výchozí volba v appce *Manual*: schvaluješ v appce.
+  výchozí volba v appce *Manual*: schvaluješ v appce. Stejný přepínač
+  dovolí appce spustit [workflow](workflow.md) (jeho kroky spouštějí příkazy
+  a Clauda bez kontroly oprávnění); sledování běhů, schválení kroku
+  a zastavení běhu nepotřebují nic.
 
 Obojí je i v *Nastavení → Připojení a aktualizace → Co smí telefon*.
 
@@ -231,4 +234,10 @@ jen to, co platí pro obě strany.
 | `GET /permissions` | všechna čekající [schválení](approvals.md) |
 | `POST /permissions/{id}` | `{"decision": "allow" \| "always" \| "deny"}` |
 | `GET /usage?account=` | [limity využití](limits.md) účtu (vynechaný: výchozí účet nových konverzací, prázdný: účet, se kterým byl spuštěn ccc; null, když nejsou známé), jak je hlásí Anthropic: `account`, `plan` a `tier` (z přihlášení účtu, např. `max`, `default_claude_max_20x`), `plan_name` (název plánu podle Claude Code, např. `Ultra`), `limits` (`kind`, `percent`, `resets_at`, `active` — jestli teď platí —, `severity`, `model` u limitu jednoho modelu) a `credits` (kredity nesou účet dál za limity); `five_hour`, `seven_day`, `per_model` jako dosud |
-| `GET /events` | Server-Sent Events: `changed` s `{"conversations": [id], "removed": [id]}`, kdykoli se nějaká změní |
+| `GET /pipelines` | [workflow](workflow.md): `name`, `title`, `description`, `steps` (uzly v pořadí na jednom řádku), `triggers`, `enabled`, `next_run_at`, `inputs` (`name`, `default`, `description`) a `last_run`. Nikdy uzly, příkazy ani tajemství workflow |
+| `GET /pipelines/{name}/runs?limit=` | jeho běhy, nejnovější první (20, pokud není `limit`): `id`, `status` a `status_label`, `finished`, `trigger`, `error`, časy, `waiting_node` (krok schválení, na kterém čeká, jinak null) |
+| `POST /pipelines/{name}/run` | `{"inputs": {"název": "text"}}` ho spustí (vynechané vstupy mají výchozí hodnotu, neznámý je `400`); odpoví `201` s během. Jen s `ccc api skip-permissions on` (`can_run` v seznamu), jinak `403`: jeho kroky spouštějí příkazy a Clauda bez kontroly oprávnění |
+| `GET /pipeline-runs/{id}` | běh jako výše se svými `input` a `nodes`: `id`, `type` a `type_label`, `status` a `status_label` (`pending`: ještě nezačal), `input`, `output`, `error` (zamaskované, nejvýš 4000 znaků), `attempt` |
+| `POST /pipeline-runs/{id}/stop` | zastaví ho (`409`, když už skončil) |
+| `POST /pipeline-runs/{id}/answer` | `{"approve": true \| false, "note"}` krok, na kterém čeká (`409`, když nic nečeká — třeba už odpovědělo jiné zařízení) |
+| `GET /events` | Server-Sent Events: `changed` s `{"conversations": [id], "removed": [id]}`, kdykoli se nějaká změní; `"pipelines": true`, když se změnilo workflow nebo některý jeho běh (`"update": true`: nová verze ccc) |

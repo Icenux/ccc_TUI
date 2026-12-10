@@ -1,8 +1,7 @@
 """ccc's own notifications (#268): everything the daemon tells Telegram / Discord is also kept in the database
 (table `notifications`, ccc.notify.Notifier records it) and shown where you are:
 
-- in ccc's window — ccc's own notification window in the corner (tui.notification_popup) and the
-  Notifications view (I), over SSH too;
+- in the Notifications view (I) of ccc — ccc draws nothing of them anywhere else on its screen (#427);
 - on the desktop of the machine ccc runs on — `notify-send` (the daemon, DesktopDelivery) with ccc's own sound;
 - in the terminal you are logged in from over SSH — an OSC 777 desktop notification the terminal on your
   computer shows (foot, kitty, WezTerm, Ghostty, Konsole, iTerm2 …), handed through ccc's tmux to it;
@@ -34,14 +33,12 @@ logger = logging.getLogger(__name__)
 
 CHANNEL = "ccc"
 
-TOAST_KEY = "notify_local_toast"
 DESKTOP_KEY = "notify_local_desktop"
 SOUND_KEY = "notify_local_sound"
 TERMINAL_KEY = "notify_local_terminal"
 SSH_SOUND_KEY = "notify_local_ssh_sound"
 # (setting, label, what it does); every one is on until switched off.
 SWITCHES = (
-    (TOAST_KEY, N_("In ccc's window"), N_("ccc's own notification window in the corner of ccc")),
     (DESKTOP_KEY, N_("On this computer's desktop"), N_("a system notification where ccc runs (notify-send)")),
     (SOUND_KEY, N_("Sound"), N_("ccc's own sound with the desktop notification")),
     (TERMINAL_KEY, N_("In the terminal over SSH"), N_("your terminal shows a notification on your computer")),

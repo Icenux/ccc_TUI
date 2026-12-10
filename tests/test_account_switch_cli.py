@@ -84,3 +84,7 @@ def test_profile_auto_switch_shows_and_sets_the_setting(storage, capsys):
     assert account_switch.globally_allowed(storage)
     profiles_cli.run(parser.parse_args(["profile", "auto-switch", "off"]), storage)
     assert not account_switch.globally_allowed(storage)
+    # an agent may look, not set it
+    assert profiles_cli.run(parser.parse_args(["profile", "auto-switch", "on"]), storage, _agent()) == 4
+    assert not account_switch.globally_allowed(storage)
+    assert profiles_cli.run(parser.parse_args(["profile", "auto-switch"]), storage, _agent()) == 0

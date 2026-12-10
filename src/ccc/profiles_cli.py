@@ -79,9 +79,10 @@ def _default(args: argparse.Namespace) -> int:
     return 0
 
 
-def _auto_switch(args, storage) -> int:
-    """`ccc profile auto-switch [on|off]` (#416): Settings → Accounts' "at a usage limit, move…"."""
-    from ccc import account_switch
+def _auto_switch(args, storage, caller=None) -> int:
+    """`ccc profile auto-switch [on|off]` (#416): Settings → Accounts' "at a usage limit, move…". Only a person
+    sets it (as `ccc conversation account`): an agent would decide which account every conversation spends."""
+    from ccc import account_switch, agent_calls
 
     if storage is None:
         from ccc.cli import default_db_path
@@ -89,6 +90,9 @@ def _auto_switch(args, storage) -> int:
 
         storage = Storage(str(default_db_path()))
     if args.value is not None:
+        if (caller if caller is not None else agent_calls.find(storage)).agent:
+            print(_("Only you move a conversation to another account, not an agent."))
+            return agent_calls.FORBIDDEN
         account_switch.set_globally_allowed(storage, args.value == "on")
     if account_switch.globally_allowed(storage):
         print(_("At a usage limit ccc moves a conversation to another signed-in account with room left (unless the "
@@ -99,10 +103,10 @@ def _auto_switch(args, storage) -> int:
     return 0
 
 
-def run(args: argparse.Namespace, storage=None) -> int:
+def run(args: argparse.Namespace, storage=None, caller=None) -> int:
     command = args.profile_command
     if command == "auto-switch":
-        return _auto_switch(args, storage)
+        return _auto_switch(args, storage, caller)
     if command == "list":
         default = profiles.default_name()
         print(f"{'(default)':<16} {profiles.default_config_dir()}")

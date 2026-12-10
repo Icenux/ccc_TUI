@@ -30,6 +30,7 @@ EVENTS: dict[str, str] = {
     "approval.waiting": "conversation_id, conversation, folder, request_id, tool, input",
     "limit.hit": "conversation_id, conversation, folder, window, reset_at, waits",
     "limit.reset": "conversation_id, conversation, folder",
+    "account.switched": "conversation_id, conversation, folder, from, to, reason",
     "task.failed": "conversation_id, conversation, folder, item_id, prompt, error",
     "worktree.created": "path, branch, repo, conversation_id, conversation",
     "worktree.removed": "path, branch, repo, conversation_id, conversation",

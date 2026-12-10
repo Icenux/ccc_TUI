@@ -195,3 +195,12 @@ def test_choose_target_never_picks_another_agent(storage, accounts):
     q = storage.create_queue("a", "/tmp/a", SESSION, profile="work")
     usage = {"bot": _usage(0), "": _usage(100), "home": _usage(100)}
     assert account_switch.choose_target(q, usage.get, reserve=None) is None
+
+
+def test_a_fork_that_has_not_run_takes_the_session_it_forks(storage, accounts):
+    _session(accounts[""])  # the session to fork lives under the default account
+    q = storage.create_queue("a", "/tmp/a", "new-id", first_run_flags=["--resume", SESSION, "--fork-session"])
+    assert account_switch.copy_conversation(q, accounts["work"]) is True
+    assert (accounts["work"] / "projects" / "-home-user-proj" / f"{SESSION}.jsonl").exists()
+    plain = storage.create_queue("b", "/tmp/b", "other-id")
+    assert account_switch.copy_conversation(plain, accounts["work"]) is False

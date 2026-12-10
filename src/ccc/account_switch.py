@@ -135,6 +135,17 @@ def copy_session(session_id: str, target_config_dir: Path) -> bool:
     return True
 
 
+def copy_conversation(queue: Queue, target_config_dir: Path) -> bool:
+    """Copy what the conversation needs into the account folder: its session, and when it hasn't run yet but
+    is to fork another one (`--resume X --fork-session`), session X — the fork reads it under the new account.
+    False when there was nothing to copy. Raises OSError."""
+    copied = copy_session(queue.session_id, target_config_dir)
+    flags = list(queue.first_run_flags or [])
+    if not copied and "--resume" in flags[:-1]:
+        copied = copy_session(flags[flags.index("--resume") + 1], target_config_dir)
+    return copied
+
+
 # --- switching by itself at a limit --------------------------------------------------------------
 
 def globally_allowed(storage) -> bool:

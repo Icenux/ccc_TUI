@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from ccc import agent_calls, folders, gitops, managed_sessions, permission_mcp, profiles
+from ccc import account_switch, agent_calls, folders, gitops, managed_sessions, permission_mcp, profiles
 from ccc.i18n import _
 from ccc.launch_options import (
     FORK,
@@ -449,12 +449,22 @@ class QueueRuntime:
                 await self._wait_for_wake_or_poll(POLL_INTERVAL_SECONDS)
                 continue
 
+            if queue.switch_to is not None and not account_switch.busy(queue):
+                # Asked to move to another account (#416): here, where nothing else starts or ends its Claude Code.
+                await self._switch_account(queue, queue.switch_to, "manual")
+                continue
+
             if queue.delivery_mode.managed and not queue.claude_stopped:
                 await self._maintain_managed_session(queue)
                 queue = self.storage.find_queue(queue.id)
                 if queue is None:
                     continue
                 self.queue = queue
+
+            if queue.switch_to is not None:
+                # Claude works in it: the switch waits until it's done (it would cut that work off).
+                await self._wait_for_wake_or_poll(POLL_INTERVAL_SECONDS)
+                continue
 
             if queue.status in (QueueStatus.BLOCKED_ERROR, QueueStatus.PAUSED_LIMIT) or queue.paused:
                 # Waiting for the user (r / a new message / unpause in TUI).
@@ -580,6 +590,48 @@ class QueueRuntime:
                 return
         self._notify(_("▶ {name}: starts working — {prompt}").format(
             name=queue.name, prompt=" ".join(item.prompt_text.split())[:120]), CAT_STARTED)
+
+    async def _switch_account(self, queue: Queue, target: str, reason: str) -> bool:
+        """Move the conversation to account `target` (#416, account_switch): end its Claude Code, copy its
+        session into the account's folder, run it under that account from now on — the loop then starts it
+        again there with --resume. `reason` "manual" (asked for) or "limit" (by itself). False when it
+        couldn't: the conversation stays where it was (a request is dropped, with a notification)."""
+        def failed(text: str) -> bool:
+            if queue.switch_to is not None:
+                self.storage.clear_account_switch(queue.id)
+            self._notify(_("⇄ {name}: could not move to {account} — {error}").format(
+                name=queue.name, account=account_switch.label(target), error=text), CAT_ATTENTION)
+            return False
+
+        try:
+            account_switch.check(queue, target)
+        except account_switch.SwitchError as exc:
+            return failed(str(exc))
+        if queue.delivery_mode.managed and await asyncio.to_thread(managed_sessions.is_running, queue.id):
+            await asyncio.to_thread(managed_sessions.end, queue.id)  # before copying: it may still write
+        try:
+            await asyncio.to_thread(account_switch.copy_conversation, queue, profiles.config_dir(target))
+        except OSError as exc:
+            logger.exception("Could not copy the session of '%s' to %s", queue.name, account_switch.label(target))
+            return failed(str(exc))
+        self.storage.set_queue_profile(queue.id, target)
+        self.storage.clear_account_switch(queue.id)
+        if queue.status in (QueueStatus.WAITING_RETRY, QueueStatus.PAUSED_LIMIT):
+            # It waited for the old account's limit: the new one's are asked before anything is sent.
+            self.storage.update_queue_status(queue.id, QueueStatus.IDLE)
+        self._managed_was_blocked = False
+        self._last_maintenance = 0.0  # start its Claude Code under the new account right away
+        from ccc import ccc_events
+
+        ccc_events.emit(self.storage, "account.switched", {**ccc_events.conversation_data(queue),
+                                                          "from": queue.profile, "to": target, "reason": reason})
+        if reason == "limit":
+            text = _("⇄ {name}: usage limit of {old} reached — it goes on under {new}.")
+        else:
+            text = _("⇄ {name}: moved from {old} to {new}.")
+        self._notify(text.format(name=queue.name, old=account_switch.label(queue.profile),
+                                 new=account_switch.label(target)), CAT_LIMITS)
+        return True
 
     def _hold_for_reserve(self, queue: Queue, until: datetime, reserve: int) -> None:
         """Usage is above the user's reserve: wait for the window's reset

@@ -59,12 +59,23 @@ def find_transcript_path(session_id: str) -> Path | None:
     project-path encoding scheme (replaces every non-alphanumeric
     character with "-", confirmed live on this machine; e.g. both "/" and
     "_" in a real path both became "-"), which would be fragile to
-    reconstruct by hand. Returns None if no matching file exists."""
-    for root in every_project_root():
-        matches = list(root.glob(f"*/{session_id}.jsonl"))
-        if matches:
-            return matches[0]
-    return None
+    reconstruct by hand. Returns None if no matching file exists.
+
+    A conversation moved to another account (#416) has a copy in each: the
+    live one is the one Claude Code writes to, the newest."""
+    matches = [path for root in every_project_root() for path in root.glob(f"*/{session_id}.jsonl")]
+    return newest(matches)
+
+
+def newest(paths: list[Path]) -> Path | None:
+    """The most recently changed of the files (one gone meanwhile counts as oldest); None for none."""
+    def changed(path: Path) -> float:
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            return float("-inf")
+
+    return max(paths, key=changed, default=None)
 
 
 TOOL_PREVIEW_MAX_CHARS = 80

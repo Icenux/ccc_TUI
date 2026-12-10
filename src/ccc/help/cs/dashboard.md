@@ -91,7 +91,8 @@ Co s posledními dvěma: [Limity využití a zablokované fronty](limits.md).
 - **Chyby**: poslední selhané běhy a co konverzaci teď blokuje.
   Stránka se obnovuje sama;
 - `+` přidá konverzaci úkol, `r` ji znovu rozběhne, když je zablokovaná
-  nebo pozastavená na limitu. `Esc` vrací zpět.
+  nebo pozastavená na limitu, `A` ji přesune na
+  [jiný účet](limits.md#přesun-na-jiný-účet). `Esc` vrací zpět.
 
 ![Detail fronty](../../../../docs/screenshots/queue_detail.png)
 

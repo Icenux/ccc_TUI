@@ -436,3 +436,24 @@ def test_tool_preview_shows_the_main_input_as_written():
     assert tool_preview({"file_path": "src/a.py", "old_string": "x"}) == "src/a.py"
     assert tool_preview({"pattern": "def main", "path": "src"}) == "def main"
     assert tool_preview({"todos": []}) == '{"todos": []}'
+
+
+def test_find_transcript_prefers_the_newest_copy(tmp_path, monkeypatch):
+    # #416: a conversation moved to another account has a copy in both; the live one is the newest.
+    import os
+
+    from ccc import profiles
+
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "default")
+    other = profiles.add("work", str(tmp_path / "claude-work"))
+    session = "9219c2bb-c393-4aed-ab94-fdab69a93891"
+    old = tmp_path / "default" / "-p" / f"{session}.jsonl"
+    new = other.config_dir / "projects" / "-p" / f"{session}.jsonl"
+    for path in (old, new):
+        path.parent.mkdir(parents=True)
+        path.write_text("")
+    os.utime(old, (1000, 1000))
+    os.utime(new, (2000, 2000))
+    assert find_transcript_path(session) == new
+    os.utime(old, (3000, 3000))
+    assert find_transcript_path(session) == old

@@ -192,6 +192,7 @@ doesn't slow typing down.
 | `r` | stopped on an error: run the failed task again; paused at a limit: carry on — see [Usage limits](limits.md) |
 | `p` | [approve a tool call](approvals.md) Claude is waiting on |
 | `x` | [archive](archive.md) the conversation |
+| `A` | move the conversation to another Claude account, with its whole history — see [Usage limits](limits.md#moving-to-another-account) |
 | `Del` | delete the conversation from ccc (asks first; Claude Code's transcript stays) |
 | `/` | search — in Conversations, the Archive or everywhere (you choose in the window; it starts where you are); messages, Claude's replies and the tools it ran; `Enter` on a hit opens it |
 | `f` | filter the list by name, folder and state (see *Filtering the list*) |

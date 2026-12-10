@@ -62,6 +62,10 @@ Below them:
   your usage limit, the conversation waits for the reset and carries on by
   itself. Off: it stops and waits for you. See
   [Usage limits](limits.md).
+- **At a usage limit, move to another account** (only with another Claude
+  account added) — *as in Settings*, *yes* or *no*: may ccc move the
+  conversation to another account with room left instead of waiting. See
+  [Usage limits](limits.md#moving-to-another-account).
 - **Remote control (phone / claude.ai)** — you can also continue the
   conversation from the Claude mobile app. See
   [Remote control](remote-control.md).

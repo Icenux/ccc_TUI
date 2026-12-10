@@ -95,7 +95,8 @@ What to do with the last two: [Usage limits & blocked queues](limits.md).
 - **Errors**: the latest runs that failed, and what blocks the
   conversation now. The page refreshes by itself;
 - `+` adds a task to this conversation, `r` gets it going again when it's
-  blocked or paused at a limit. `Esc` goes back.
+  blocked or paused at a limit, `A` moves it to
+  [another account](limits.md#moving-to-another-account). `Esc` goes back.
 
 ![Queue detail](../../../docs/screenshots/queue_detail.png)
 

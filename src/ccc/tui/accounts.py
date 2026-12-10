@@ -4,7 +4,8 @@ first of all a folder Claude Code already uses on this computer
 (~/.claude-NAME, signed in there before), so nothing has to be typed in a
 terminal. Signing in (`claude auth login`, ccc steps aside meanwhile),
 connecting Claude Code's status line (ccc.statusline) and adding another
-agent / API (AgentApiModal) are here too. Changes apply at once, like
+agent / API (AgentApiModal) are here too, and whether ccc may move a
+conversation to another account by itself at a usage limit (#416). Changes apply at once, like
 `ccc profile`."""
 from __future__ import annotations
 
@@ -13,9 +14,9 @@ from pathlib import Path
 
 from rich.text import Text
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
-from textual.widgets import Button, DataTable, Input, Select, Static, TextArea
+from textual.widgets import Button, Checkbox, DataTable, Input, Select, Static, TextArea
 
-from ccc import keymap, profiles, statusline
+from ccc import account_switch, keymap, profiles, statusline
 from ccc.export_paths import home_short
 from ccc.i18n import _
 from ccc.tui.layout import CccModal, ConfirmModal, MODAL_CSS
@@ -50,6 +51,10 @@ class AccountsPanel(Vertical):
     }
     """
 
+    def __init__(self, storage=None):
+        super().__init__()
+        self.storage = storage  # None: the switch at a limit isn't offered (it lives in ccc's database)
+
     def compose(self):
         yield DataTable(id="accounts-table", cursor_type="row", zebra_stripes=True)
         yield Horizontal(Static(_("Colour"), classes="settings-label"),
@@ -68,6 +73,12 @@ class AccountsPanel(Vertical):
                        "The status line tells ccc how full a conversation's context is; a status line of "
                        "your own stays, ccc hands it over."), classes="settings-hint")
         yield Static(id="accounts-info")
+        if self.storage is not None:
+            yield Checkbox(_("At a usage limit, move the conversation to another account with room left"),
+                           value=account_switch.globally_allowed(self.storage), id="accounts-switch-at-limit")
+            yield Static(_("With its whole history, to the signed-in Claude account that is least used; with none, "
+                           "it waits for the reset. A conversation may say otherwise for itself (New conversation, "
+                           "s in its Tasks)."), classes="settings-hint")
         yield Static(_("Add an account"), classes="accounts-heading")
         yield Horizontal(Static(_("Found"), classes="settings-label"),
                          Select([], prompt=_("choose…"), id="accounts-found"), classes="settings-row")
@@ -269,6 +280,11 @@ class AccountsPanel(Vertical):
         select.set_options([(home_short(folder), str(folder)) for _name, folder in found])
         select.disabled = not found
         select.prompt = _("choose…") if found else _("nothing more found")
+
+    def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
+        if event.checkbox.id == "accounts-switch-at-limit" and self.storage is not None:
+            event.stop()
+            account_switch.set_globally_allowed(self.storage, event.value)
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "accounts-color":

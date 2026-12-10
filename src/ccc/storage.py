@@ -462,6 +462,10 @@ class Storage:
             # A conversation an agent started (#411): the conversation it came from, and how many agents deep.
             self._add_column(conn, "queues", "parent_id", "INTEGER")
             self._add_column(conn, "queues", "agent_depth", "INTEGER NOT NULL DEFAULT 0")
+            # Moving a conversation to another account (#416): the switch asked for, and whether ccc may do it by
+            # itself at a usage limit (NULL: as Settings says).
+            self._add_column(conn, "queues", "switch_to", "TEXT")
+            self._add_column(conn, "queues", "switch_account", "INTEGER")
         make_private(self.db_path)
 
 
@@ -953,6 +957,28 @@ class Storage:
                 conn.execute("DELETE FROM board_tiles WHERE queue_id = ?", (queue_id,))
                 self._renumber_tiles(conn)
                 conn.commit()
+
+    def request_account_switch(self, queue_id: int, profile: str) -> None:
+        """Ask the daemon to move the conversation to account `profile` ("" = the default one, #416)."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("UPDATE queues SET switch_to = ?, updated_at = ? WHERE id = ?",
+                         (profile, datetime.now().isoformat(), queue_id))
+
+    def clear_account_switch(self, queue_id: int) -> None:
+        with closing(self._connect()) as conn, conn:
+            conn.execute("UPDATE queues SET switch_to = NULL WHERE id = ?", (queue_id,))
+
+    def set_queue_profile(self, queue_id: int, profile: str) -> None:
+        """The account the conversation runs under from now on (#416)."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("UPDATE queues SET profile = ?, updated_at = ? WHERE id = ?",
+                         (profile, datetime.now().isoformat(), queue_id))
+
+    def set_queue_switch_account(self, queue_id: int, value: bool | None) -> None:
+        """May ccc move the conversation to another account at a usage limit (#416)? None = as Settings says."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("UPDATE queues SET switch_account = ?, updated_at = ? WHERE id = ?",
+                         (None if value is None else int(value), datetime.now().isoformat(), queue_id))
 
     def set_claude_stopped(self, queue_id: int, value: bool) -> None:
         """The user ended the conversation's Claude Code (True): the daemon
@@ -2399,6 +2425,8 @@ class Storage:
             profile=row["profile"] or "",
             parent_id=row["parent_id"],
             agent_depth=row["agent_depth"] or 0,
+            switch_to=row["switch_to"],
+            switch_account=None if row["switch_account"] is None else bool(row["switch_account"]),
         )
 
     @staticmethod

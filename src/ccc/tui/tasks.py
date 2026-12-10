@@ -10,7 +10,7 @@ from textual.containers import Container
 from textual.content import Content
 from textual.widgets import DataTable, Input, Static, TextArea
 
-from ccc import keymap
+from ccc import account_switch, keymap
 from ccc.i18n import _
 from ccc.limits import next_reset
 from ccc.models import ItemStatus, QueueItem
@@ -156,6 +156,7 @@ class TasksModal(CccModal):
         keymap.binding("tasks.down", "move(1)", _("Move down")),
         keymap.binding("tasks.pause", "toggle_pause", _("Pause/resume")),
         keymap.binding("tasks.auto", "toggle_auto", _("Auto-continue")),
+        keymap.binding("tasks.switch_account", "toggle_switch_account", _("Switch account")),
         keymap.binding("window.cancel", "close", _("Close")),
     ]
 
@@ -196,7 +197,7 @@ class TasksModal(CccModal):
         queue = self.storage.find_queue(self.queue_id)
         if queue is None:
             return None
-        return (queue.auto_continue, queue.paused,
+        return (queue.auto_continue, queue.paused, queue.switch_account,
                 [(i.id, i.prompt_text, i.not_before) for i in self.storage.list_pending_items(self.queue_id)])
 
     def _refresh_if_changed(self) -> None:
@@ -228,6 +229,8 @@ class TasksModal(CccModal):
             Content.assemble(
                 (_("Auto-continue: "), "bold"), (auto, "green" if queue.auto_continue else "yellow"), " (o)   ·   ",
                 (_("Queue: "), "bold"), (state, "yellow" if queue.paused else "green"), " (p)",
+                *(("   ·   ", (_("Switch account at a limit: "), "bold"),
+                   account_switch.setting_text(self.storage, queue), " (s)") if account_switch.offered() else ()),
             )
         )
         table = self.query_one("#tasks-table", DataTable)
@@ -320,6 +323,13 @@ class TasksModal(CccModal):
         queue = self.storage.find_queue(self.queue_id)
         if queue is not None:
             self.storage.set_queue_auto_continue(self.queue_id, not queue.auto_continue)
+            self._refresh()
+
+    def action_toggle_switch_account(self) -> None:
+        """At a usage limit, may ccc move it to another account (#416): as in Settings → yes → no → …"""
+        queue = self.storage.find_queue(self.queue_id)
+        if queue is not None:
+            self.storage.set_queue_switch_account(self.queue_id, account_switch.next_setting(queue.switch_account))
             self._refresh()
 
     def action_close(self) -> None:

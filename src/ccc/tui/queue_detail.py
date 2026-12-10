@@ -7,7 +7,7 @@ from textual.containers import Container, Horizontal, VerticalScroll
 from textual.content import Content
 from textual.widgets import Button, Input, Static, TextArea
 
-from ccc import keymap, overview
+from ccc import account_switch, keymap, overview
 from ccc.i18n import _
 from ccc.launch_options import describe_flags
 from ccc.models import DeliveryMode
@@ -119,6 +119,7 @@ class QueueDetailScreen(SidebarScreen):
     BINDINGS = [
         keymap.binding("screen.back", "back", _("Back")),
         keymap.binding("screen.retry", "retry_queue", _("Retry blocked"), show=False),
+        keymap.binding("screen.switch_account", "switch_account", _("Switch account"), show=False),
         keymap.binding("screen.add_prompt", "add_prompt", _("Add prompt"), show=False),
         keymap.binding("screen.review", "review", _("Review")),
         keymap.binding("screen.goal", "goal", _("Goal")),
@@ -198,6 +199,10 @@ class QueueDetailScreen(SidebarScreen):
             Content(
                 _("Launch: {flags}").format(flags=describe_flags(queue.launch_flags)) + f"  ·  {auto}"
                 + (_("  ·  queue paused") if queue.paused else "")
+                + (_("  ·  switch account at a limit: {value}").format(
+                    value=account_switch.setting_text(self.storage, queue)) if account_switch.offered() else "")
+                + (_("  ·  moving to {account}…").format(account=account_switch.label(queue.switch_to))
+                   if queue.switch_to is not None else "")
             ),
             Content.assemble((_("Session: ") + queue.session_id, "dim")),
         ]
@@ -215,6 +220,13 @@ class QueueDetailScreen(SidebarScreen):
     def default_project_path(self) -> str:
         queue = self.storage.find_queue(self.queue_id)
         return queue.project_path if queue is not None else ""
+
+    def action_switch_account(self) -> None:
+        """A: move the conversation to another Claude account (#416)."""
+        from ccc.tui.switch_account import SwitchAccountModal
+
+        if self.storage.find_queue(self.queue_id) is not None:
+            self.app.push_screen(SwitchAccountModal(self.storage, self.queue_id), lambda _target: self._refresh_info())
 
     def action_retry_queue(self) -> None:
         if self.storage.retry_queue(self.queue_id):

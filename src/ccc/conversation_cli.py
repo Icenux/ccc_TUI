@@ -7,6 +7,9 @@
   wait ID --until idle|blocked|done|any   until it is in that state
   read ID [--turns N] [--json]            its last answer (N last turns), plain text from the transcript
   new FOLDER [--name …] [--mode …] …      a new conversation, as the New conversation window starts one
+  account ID NAME [--wait]                move it to another Claude account, with its whole history (#416);
+                                          NAME `default` = the account ccc was started with
+  auto-switch ID on|off|default           may ccc move it to another account by itself at a usage limit
 
 States: `working` (Claude works, or a task waits to start), `blocked` (waits for you: a tool's approval, a
 question), `limit` (paused at a usage limit), `error`, `done` (finished, you haven't looked yet), `idle`.
@@ -88,6 +91,18 @@ def add_parser(subparsers) -> None:
     new.add_argument("--worktree", action="store_true", help=_("in a git worktree of its own (needs bypass)"))
     new.add_argument("--headless", action="store_true", help=_("headless (claude -p) instead of an interactive one"))
     new.add_argument("--json", **as_json)
+
+    account = sub.add_parser("account", help=_("Move the conversation to another Claude account, with its whole history"))
+    account.add_argument("conversation", **which)
+    account.add_argument("account", help=_("the account's name; default = the one ccc was started with"))
+    account.add_argument("--wait", action="store_true", help=_("wait until ccc has moved it"))
+    account.add_argument("--timeout", type=float, default=60.0, help=_("give up waiting after this many seconds (exit code 2)"))
+    account.add_argument("--json", **as_json)
+
+    auto = sub.add_parser("auto-switch", help=_(
+        "May ccc move the conversation to another account by itself at a usage limit (default: as Settings say)"))
+    auto.add_argument("conversation", **which)
+    auto.add_argument("value", choices=("on", "off", "default"))
 
 
 # --- what a conversation is doing --------------------------------------------------------------
@@ -424,4 +439,56 @@ def run(storage, args: argparse.Namespace, sleep=time.sleep, clock=time.monotoni
         else:
             print(reply if code == OK else now)
         return code
+    if command == "account":
+        return _switch_account(storage, args, queue, sleep, clock, caller)
+    if command == "auto-switch":
+        from ccc import account_switch
+
+        if caller.agent:
+            raise agent_calls.Forbidden(_("Only you move a conversation to another account, not an agent."))
+        storage.set_queue_switch_account(queue.id, {"on": True, "off": False}.get(args.value))
+        print(_("“{name}” at a usage limit: move to another account — {value}.").format(
+            name=queue.name, value=account_switch.setting_text(storage, storage.get_queue(queue.id))))
+        return OK
     return WRONG
+
+
+def account_name(value: str) -> str:
+    """An account as given on the command line: `default` (unless an account has that name) or "" is the one
+    ccc was started with."""
+    from ccc import profiles
+
+    value = value.strip()
+    return "" if value in ("", "default") and profiles.get(value) is None else value
+
+
+def _switch_account(storage, args, queue, sleep, clock, caller) -> int:
+    """`account`: ask for the switch (the daemon does it once Claude isn't working in it); --wait for it."""
+    from ccc import account_switch
+
+    if caller.agent:
+        raise agent_calls.Forbidden(_("Only you move a conversation to another account, not an agent."))
+    target = account_name(args.account)
+    try:
+        account_switch.request(storage, queue.id, target)
+    except account_switch.SwitchError as error:
+        raise ValueError(str(error)) from error
+    name = account_switch.label(target)
+    if not args.wait:
+        _print(args, {"conversation": queue.id, "account": target, "done": False},
+               _("“{name}” moves to {account} as soon as Claude isn't working in it.").format(name=queue.name, account=name))
+        return OK
+    deadline = clock() + args.timeout
+    while (now := storage.find_queue(queue.id)) is not None and now.switch_to is not None:
+        if clock() >= deadline:
+            _print(args, {"conversation": queue.id, "account": now.profile, "done": False, "timeout": True},
+                   _("Not moved yet (is ccc's daemon running?)."))
+            return TIMEOUT
+        sleep(POLL_SECONDS)
+    if now is not None and now.profile == target:
+        _print(args, {"conversation": queue.id, "account": target, "done": True},
+               _("“{name}” runs under {account} now.").format(name=queue.name, account=name))
+        return OK
+    _print(args, {"conversation": queue.id, "account": now.profile if now else None, "done": False},
+           _("“{name}” could not move to {account} (Notifications say why).").format(name=queue.name, account=name))
+    return CANT

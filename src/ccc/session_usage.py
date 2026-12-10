@@ -91,11 +91,13 @@ class UsageCollector:
         self._offsets: dict[Path, int] = {}
 
     def _transcripts(self, session_id: str) -> list[Path]:
-        for root in ([self.projects_root] if self.projects_root else transcript.every_project_root()):
-            main = list(root.glob(f"*/{session_id}.jsonl"))
-            if main:
-                return main[:1] + sorted(root.glob(f"*/{session_id}/subagents/*.jsonl"))
-        return []
+        """The session's transcript and its subagents' — of the newest copy when the conversation
+        moved to another account (#416) and the old one keeps a stale copy."""
+        roots = [self.projects_root] if self.projects_root else transcript.every_project_root()
+        main = transcript.newest([path for root in roots for path in root.glob(f"*/{session_id}.jsonl")])
+        if main is None:
+            return []
+        return [main, *sorted(main.parent.glob(f"{session_id}/subagents/*.jsonl"))]
 
     def collect(self, storage) -> int:
         """Read new replies of every interactive conversation; returns how

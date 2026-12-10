@@ -65,6 +65,8 @@ ccc-tui`); změněné v Nastavení platí hned.
 | `ccc workflow approve BĚH` / `reject BĚH` | odpoví na schválení, na kterém běh čeká (`--note "…"`, `--node UZEL`) |
 | `ccc workflow secrets list` / `set NÁZEV` / `remove NÁZEV` | tajemství pro `{{secrets.NAZEV}}` (na hodnotu se zeptá nebo ji přečte ze standardního vstupu; nikdy se neukáže) |
 | `ccc conversation list` / `state` / `send` / `wait` / `read` / `new` | konverzace z shellu, i pro [agenty](agent-cli.md): poslat prompt a počkat na odpověď, založit konverzaci |
+| `ccc conversation account ID NÁZEV [--wait]` | přesunout konverzaci na jiný účet Claude i s celou historií (`default`: účet, se kterým bylo ccc spuštěno) — viz [Limity využití](limits.md#přesun-na-jiný-účet); ne pro agenty |
+| `ccc conversation auto-switch ID on\|off\|default` / `ccc profile auto-switch [on\|off]` | smí ccc konverzaci (všechny konverzace) při vyčerpání limitu samo přesunout na jiný účet; `default`: podle Nastavení |
 | `ccc tile list` / `new` / `run` / `read` / `wait-output` / `wait` / `resume` / `dismiss` | dlaždice [boardu](board.md) z shellu: spustit příkaz ve shellové dlaždici a počkat na jeho výstup |
 | `ccc integration install` / `uninstall` / `status claude [--account NÁZEV\|--all]` | hooky Claude Code, které shellové dlaždici [boardu](board.md#přesněji-hooky-claude-code-volitelné) přesně řeknou, co v ní Claude Code dělá (volitelné) |
 | `ccc agent-guide` | návod pro agenta: [Agenti řídí ccc](agent-cli.md) |

@@ -65,6 +65,8 @@ ccc-tui`); changed in Settings they work right away.
 | `ccc workflow approve RUN` / `reject RUN` | answer the approval a run waits at (`--note "…"`, `--node NODE`) |
 | `ccc workflow secrets list` / `set NAME` / `remove NAME` | secrets for `{{secrets.NAME}}` (the value is asked for or read from standard input; never shown) |
 | `ccc conversation list` / `state` / `send` / `wait` / `read` / `new` | conversations from the shell, also for [agents](agent-cli.md): send a prompt and wait for the answer, start one |
+| `ccc conversation account ID NAME [--wait]` | move a conversation to another Claude account, with its whole history (`default`: the one ccc was started with) — see [Usage limits](limits.md#moving-to-another-account); not for agents |
+| `ccc conversation auto-switch ID on\|off\|default` / `ccc profile auto-switch [on\|off]` | may ccc move it (every conversation) to another account by itself at a usage limit; `default`: as Settings say |
 | `ccc tile list` / `new` / `run` / `read` / `wait-output` / `wait` / `resume` / `dismiss` | a [board](board.md)'s tiles from the shell: run a command in a shell tile and wait for its output |
 | `ccc integration install` / `uninstall` / `status claude [--account NAME\|--all]` | Claude Code's hooks that tell a [board](board.md#sharper-claude-codes-hooks-optional)'s shell tile exactly what Claude Code in it does (optional) |
 | `ccc agent-guide` | the guide for an agent: [Agents driving ccc](agent-cli.md) |

@@ -59,6 +59,10 @@ Pod nimi:
   Claude narazí na tvůj limit využití, konverzace počká na obnovení
   a sama pokračuje. Vypnuto: zastaví se a čeká na tebe. Viz
   [Limity využití](limits.md).
+- **Při vyčerpání limitu přesunout na jiný účet** (jen když je přidaný
+  další účet Claude) — *podle Nastavení*, *ano* nebo *ne*: smí ccc místo
+  čekání přesunout konverzaci na jiný účet, který má volno. Viz
+  [Limity využití](limits.md#přesun-na-jiný-účet).
 - **Vzdálené ovládání (telefon / claude.ai)** — v konverzaci můžeš
   pokračovat i z mobilní aplikace Claude. Viz
   [Vzdálené ovládání](remote-control.md).

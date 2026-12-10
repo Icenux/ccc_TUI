@@ -32,6 +32,48 @@ What happens after the reset depends on the conversation's
 | on | `waiting_retry` `‖` | carries on by itself |
 | off | `paused_limit` `‖` | waits for you: press `r` (or send a message) |
 
+## Moving to another account
+
+With more than one [Claude account](settings.md) on this computer, a
+conversation doesn't have to wait: it can go on under another account,
+with its whole history.
+
+- **By hand:** `A` in [Conversations](conversations.md), on the
+  [Dashboard](dashboard.md) or in a conversation's detail. The window
+  lists your other Claude accounts with how full their limits are, the
+  one with the most room first. Choose one with `Enter`.
+- **By itself at a limit:** in [Settings](settings.md) → Accounts, tick
+  *At a usage limit, move the conversation to another account with room
+  left*. A conversation may say otherwise for itself: *as in Settings /
+  yes / no* when [starting it](new-conversation.md), or `s` in its
+  [task queue](tasks.md). At a limit (or above your usage reserve) ccc
+  then moves it to the signed-in Claude account that is least used and
+  it goes on there. With no account that has room, it waits as above.
+
+What a move does:
+
+- ccc copies the conversation's session (its transcript, tool results,
+  subagents and the points `/rewind` goes back to) into the new
+  account's folder and continues it there with `--resume`. The old
+  account keeps its copy; nothing is deleted.
+- An interactive conversation's Claude Code starts again under the new
+  account. While Claude is working in it, the move waits until it's done.
+- A conversation that waited for the old account's limit goes on at once.
+- The first message under the new account reads the whole conversation
+  again (nothing of it is cached there yet), so a long conversation
+  costs that account more at first.
+- MCP servers, plugins and agents are those of the new account (each
+  account has its own).
+- The conversation stays under the new account; ccc doesn't move it back
+  when the old account's limit resets.
+
+Only conversations of Claude Code move: an agent / API that is not Claude
+Code keeps its own history. A [notification](notifications.md) says each
+move, and workflows can react to it (`account.switched`, see
+[Workflow](workflow.md)). From the shell: `ccc conversation account`,
+`ccc conversation auto-switch` and `ccc profile auto-switch`
+([command line](command-line.md)).
+
 ## Usage reserve
 
 Want to keep part of your limit for yourself? Set a **usage reserve** in

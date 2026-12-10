@@ -161,6 +161,7 @@ in it).
 | `approval.waiting` | a conversation waits for you to [approve](approvals.md) a tool | `conversation_id`, `conversation`, `folder`, `request_id`, `tool`, `input` |
 | `limit.hit` | a conversation stopped at a usage [limit](limits.md) | `conversation_id`, `conversation`, `folder`, `window` (`5h` / `week`), `reset_at`, `waits` (`auto` / `you`) |
 | `limit.reset` | it goes on by itself after the reset | `conversation_id`, `conversation`, `folder` |
+| `account.switched` | it moved to another [account](limits.md#moving-to-another-account) | `conversation_id`, `conversation`, `folder`, `from`, `to` (`""` = the default account), `reason` (`manual` / `limit`) |
 | `task.failed` | a task ended with an error | `conversation_id`, `conversation`, `folder`, `item_id`, `prompt`, `error` |
 | `worktree.created` | ccc made a conversation's own git worktree | `path`, `branch`, `repo`, `conversation_id`, `conversation` |
 | `worktree.removed` | that worktree's folder is gone (`git worktree remove`) | the same |

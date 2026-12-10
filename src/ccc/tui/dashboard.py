@@ -168,6 +168,7 @@ class DashboardScreen(SidebarScreen):
         keymap.binding("dashboard.archive", "archive_conversation", _("Archive"), show=False),
         keymap.binding("dashboard.delete", "delete_conversation", _("Delete"), show=False),
         keymap.binding("dashboard.filter", "next_filter", _("Filter"), show=False),
+        keymap.binding("screen.switch_account", "switch_account", _("Switch account"), show=False),
     ]
 
     DEFAULT_CSS = """
@@ -616,6 +617,13 @@ class DashboardScreen(SidebarScreen):
 
     def action_next_filter(self) -> None:
         self._set_filter(FILTERS[(FILTERS.index(self._filter) + 1) % len(FILTERS)])
+
+    def action_switch_account(self) -> None:
+        """A: move the selected conversation to another Claude account (#416)."""
+        from ccc.tui.switch_account import SwitchAccountModal
+
+        if (queue_id := self.selected_queue_id()) is not None:
+            self.app.push_screen(SwitchAccountModal(self.storage, queue_id), lambda _target: self.refresh_table())
 
     def selected_queue_id(self) -> int | None:
         queue = self._cursor_queue()

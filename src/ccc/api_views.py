@@ -21,7 +21,7 @@ from datetime import date
 from http import HTTPStatus
 from pathlib import Path
 
-from ccc import api_scope, groups, i18n, routines
+from ccc import account_switch, api_scope, groups, i18n, routines
 from ccc.api_common import ApiError, flag_of, int_of, iso, route, text_of
 from ccc.i18n import _
 from ccc.models import RoutineTarget
@@ -282,6 +282,8 @@ class ViewEndpoints:
             "notify_telegram": category_states(s, "telegram"),
             "notify_discord": category_states(s, "discord"),
             "launch_presets": sorted(list_presets(s)),
+            # May ccc move a conversation to another account at a usage limit (#416, Settings → Accounts)?
+            "switch_at_limit": account_switch.globally_allowed(s),
         }
 
     def change_settings(self, body: dict) -> dict:
@@ -316,6 +318,8 @@ class ViewEndpoints:
         choice("usage_reserve", set(current["reserve_choices"]) | {None}, RESERVE_KEY, off=None)
         choice("review_model", {v for v, _label in MODEL_CHOICES}, MODEL_KEY)
         choice("export_send", {v for v, _label in SEND_CHOICES}, EXPORT_SEND_KEY)
+        if "switch_at_limit" in body:  # saved with the rest: a refused field leaves it as it was too
+            changes[account_switch.SETTING_KEY] = "1" if flag_of(body, "switch_at_limit", False) else "0"
         if "continue_text" in body:
             changes["continue_text"] = text_of(body, "continue_text").strip() or DEFAULT_CONTINUE_TEXT
         for key, setting in (("export_folder", EXPORT_FOLDER_KEY), ("archive_folder", ARCHIVE_FOLDER_KEY)):

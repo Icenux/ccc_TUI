@@ -79,6 +79,17 @@ def approved_project_servers(project: str, names, profile: str = "") -> set[str]
     return approved - disabled  # a rejection anywhere wins
 
 
+def switched_off(project_path: str, profile: str = "") -> set[str]:
+    """Servers the user switched off for `project_path` in Claude Code's /mcp (`disabledMcpServers` of the
+    project's entry in ~/.claude.json): ccc doesn't start them for the project's conversations either (#430)."""
+    if not project_path.strip():
+        return set()
+    project = str(Path(project_path).expanduser())
+    entry = (json_object(claude_json_path(profile)).get("projects") or {}).get(project)
+    listed = entry.get("disabledMcpServers") if isinstance(entry, dict) else None
+    return {n for n in listed if isinstance(n, str)} if isinstance(listed, list) else set()
+
+
 def discover(project_path: str, profile: str = "") -> dict[str, dict]:
     """Servers Claude Code would load in `project_path`, by name: user
     config, then the project's approved .mcp.json servers, then local (per
@@ -191,10 +202,12 @@ def selected_names(flags: list[str] | None) -> list[str] | None:
 def resolve_flags(flags: list[str] | None, project_path: str, profile: str = "") -> list[str] | None:
     """`flags` with the marker replaced by what `claude` understands:
     --strict-mcp-config plus --mcp-config for the allowed servers that still
-    exist. Without a marker `flags` come back unchanged."""
+    exist and the user hasn't switched off in Claude Code's /mcp (#430).
+    Without a marker `flags` come back unchanged."""
     if flags is None or not any(f.startswith(MARKER) for f in flags):
         return flags
-    wanted = selected_names(flags) or []
+    off = switched_off(project_path, profile)
+    wanted = [name for name in selected_names(flags) or [] if name not in off]
     found = discover(project_path, profile)
     for name in wanted:
         if name not in found:

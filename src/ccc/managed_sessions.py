@@ -16,7 +16,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 
-from ccc import mcp_servers, plugins, profiles, tmux
+from ccc import mcp_servers, plugins, profiles, session_choices, tmux, transcript
 from ccc.i18n import _
 from ccc.live_delivery import DeliveryResult
 from ccc.models import DeliveryMode, Queue
@@ -70,9 +70,14 @@ def build_interactive_command(queue: Queue, has_transcript: bool, extra: list[st
         session = ["--resume", queue.session_id]
     else:
         session = ["--session-id", queue.session_id]
-    remote = ["--remote-control", queue.name.lstrip("- \t") or "conversation"] if queue.delivery_mode == DeliveryMode.REMOTE_CONTROL else []
+    # What the user set inside this conversation with /model and /remote-control wins over its launch flags (#430).
+    choices = (session_choices.read(transcript.find_transcript_path(queue.session_id)) if has_transcript
+               else session_choices.Choices())
+    remote_on = (queue.delivery_mode == DeliveryMode.REMOTE_CONTROL if choices.remote_control is None
+                 else choices.remote_control)
+    remote = ["--remote-control", queue.name.lstrip("- \t") or "conversation"] if remote_on else []
     launch = plugins.resolve_flags(mcp_servers.resolve_flags(queue.launch_flags, queue.project_path, queue.profile), queue.profile) or []
-    return ["claude", *session, *remote, *launch, *(extra or [])]
+    return ["claude", *session, *remote, *session_choices.apply(launch, choices), *(extra or [])]
 
 
 def is_running(queue_id: int) -> bool:

@@ -93,6 +93,14 @@ Under Claude a bar shows your [preset prompts](settings.md) — click one
 to use it. `Alt+0` is also in ccc's bar at the bottom. Claude's pane stays
 while its conversation is open; `Ctrl+X` ends Claude Code.
 
+**Your changes in Claude Code stay.** What you set inside the
+conversation with Claude Code's own commands wins over what the
+conversation was started with and over ccc's defaults — also when ccc
+starts its Claude Code again (after a restart of ccc, a usage limit, a
+crash): the model from `/model`, Remote Control switched on or off with
+`/remote-control`, and MCP servers you switched off in `/mcp` (ccc doesn't
+start them for that folder either).
+
 **What needs you** — a tool approval waiting, an error, paused at a usage
 limit, a finished run you haven't seen — is marked in the list; ccc writes
 nothing of it into Claude's pane. `Alt+N` (also from Claude Code) opens

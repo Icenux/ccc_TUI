@@ -110,6 +110,10 @@ class Queue:
     # this many agents deep (0: started by you).
     parent_id: int | None = None
     agent_depth: int = 0
+    # #416: the account the daemon is asked to move it to ("" = the default one); None = no switch asked for.
+    switch_to: str | None = None
+    # #416: may ccc move it to another account when a usage limit runs out? None = as Settings says.
+    switch_account: bool | None = None
 
 
 @dataclass

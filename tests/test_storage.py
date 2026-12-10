@@ -815,3 +815,41 @@ def test_record_model_usage_saves_what_the_runner_reports(storage):
     assert _tokens_by_model(storage) == {"claude-sonnet-5": 116, "claude-opus-5": 2}
     storage.record_model_usage(run_id, {})
     assert storage.queue_token_total(q.id) == 118
+
+
+def test_account_switch_request_and_profile(tmp_path):
+    # #416: a switch is asked for (switch_to; "" is the default account) and done by the daemon.
+    storage = Storage(tmp_path / "h.db")
+    q = storage.create_queue("a", "/tmp/a", "s1", profile="work")
+    assert (q.switch_to, q.switch_account) == (None, None)
+    storage.request_account_switch(q.id, "")
+    assert storage.get_queue(q.id).switch_to == ""
+    storage.request_account_switch(q.id, "home")
+    assert storage.get_queue(q.id).switch_to == "home"
+    storage.set_queue_profile(q.id, "home")
+    storage.clear_account_switch(q.id)
+    q = storage.get_queue(q.id)
+    assert (q.profile, q.switch_to) == ("home", None)
+
+
+def test_switch_account_setting_has_three_states(tmp_path):
+    storage = Storage(tmp_path / "h.db")
+    q = storage.create_queue("a", "/tmp/a", "s1")
+    for value in (True, False, None):
+        storage.set_queue_switch_account(q.id, value)
+        assert storage.get_queue(q.id).switch_account is value
+
+
+def test_migration_adds_the_account_switch_columns(tmp_path):
+    db = tmp_path / "old.db"
+    conn = _sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE queues (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, project_path TEXT NOT NULL, "
+        "session_id TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'idle', next_retry_at TEXT, last_error TEXT, "
+        "created_at TEXT NOT NULL, updated_at TEXT NOT NULL, always_resume INTEGER NOT NULL DEFAULT 0, "
+        "delivery_mode TEXT NOT NULL DEFAULT 'headless')"
+    )
+    conn.execute("INSERT INTO queues (name, project_path, session_id, created_at, updated_at) VALUES ('x','/x','sx','2026-01-01T00:00:00','2026-01-01T00:00:00')")
+    conn.commit(); conn.close()
+    q = Storage(db).list_queues()[0]
+    assert (q.switch_to, q.switch_account) == (None, None)

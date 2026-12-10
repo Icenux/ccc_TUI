@@ -93,6 +93,13 @@ Pod Claudem je lišta s tvými [přednastavenými prompty](settings.md) —
 kliknutím prompt použiješ. `Alt+0` je i v liště ccc dole. Panel s Claudem
 zůstává, dokud je jeho konverzace otevřená; `Ctrl+X` Claude Code ukončí.
 
+**Tvoje změny v Claude Code zůstanou.** Co si v konverzaci nastavíš
+vlastními příkazy Claude Code, má přednost před tím, s čím byla
+konverzace spuštěná, i před výchozím nastavením ccc — i když ccc její
+Claude Code spustí znovu (po restartu ccc, po limitu, po pádu): model
+z `/model`, Remote Control zapnuté nebo vypnuté přes `/remote-control`
+a MCP servery vypnuté v `/mcp` (ccc je pro tu složku nespustí ani samo).
+
 **Co tě potřebuje** — čekající schválení nástroje, chyba, pauza na limitu,
 dokončený běh, který jsi ještě neviděl — je označené v seznamu; do panelu
 s Claudem ccc nic z toho nepíše. `Alt+N` (i z Claude Code) otevře to

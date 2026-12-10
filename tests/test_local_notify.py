@@ -1,5 +1,5 @@
 """ccc's own notifications (#268): kept in the database whatever Telegram / Discord do, shown on the desktop by the
-daemon with ccc's sound, in the TUI (corner note, Notifications view I), in a terminal logged in over SSH (OSC 777
+daemon with ccc's sound, in the TUI (Notifications view I), in a terminal logged in over SSH (OSC 777
 through tmux), and by `ccc notifications`."""
 import argparse
 import asyncio
@@ -294,14 +294,8 @@ def _offline(monkeypatch, tmp_path):
     monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
 
 
-def _popups(app):
-    from ccc.tui.notification_popup import NotificationPopup
-
-    return [(p.border_title, p.text, p.has_class("-urgent")) for p in app.screen.query(NotificationPopup)]
-
-
 @pytest.mark.asyncio
-async def test_tui_shows_its_own_window_and_lists_it_in_the_view(tmp_path, monkeypatch, _offline):
+async def test_tui_draws_no_window_and_lists_it_in_the_view(tmp_path, monkeypatch, _offline):
     from ccc.tui.app import CCContinueApp
     from ccc.tui.notifications_page import NotificationsScreen
 
@@ -317,9 +311,8 @@ async def test_tui_shows_its_own_window_and_lists_it_in_the_view(tmp_path, monke
         app.check_notifications()
         await app.workers.wait_for_complete()
         await pilot.pause()
-        # Newest on top, the urgent one marked.
-        assert _popups(app) == [("🔔 ccc · Queue", "done", False),
-                                ("🔔 ccc · Needs you", "✋ approve", True)]
+        # #427: nothing of it drawn on ccc's screen.
+        assert not [w for w in app.screen.walk_children() if "notification" in type(w).__name__.lower()]
         assert terminal == ["✋ approve", "done"]
         await pilot.press("I")
         await pilot.pause()
@@ -332,39 +325,3 @@ async def test_tui_shows_its_own_window_and_lists_it_in_the_view(tmp_path, monke
         assert [r["text"] for r in app.storage.list_notifications()] == ["✋ approve", "from before"]
 
 
-@pytest.mark.asyncio
-async def test_tui_window_keeps_three_and_a_click_opens_the_view(tmp_path, monkeypatch, _offline):
-    from ccc.tui.app import CCContinueApp
-    from ccc.tui.notification_popup import NotificationPopup
-    from ccc.tui.notifications_page import NotificationsScreen
-
-    app = CCContinueApp(str(tmp_path / "history.db"))
-    monkeypatch.setattr(CCContinueApp, "_terminal_is_remote", staticmethod(lambda: False))
-    async with app.run_test(size=(140, 45)) as pilot:
-        await pilot.pause()
-        for n in range(5):
-            app.storage.add_notification(f"n{n}", CAT_QUEUE)
-        app.check_notifications()
-        await app.workers.wait_for_complete()
-        await pilot.pause()
-        assert [text for _t, text, _u in _popups(app)] == ["n4", "n3", "n2"]
-        await pilot.click(NotificationPopup)
-        await pilot.pause()
-        assert isinstance(app.screen, NotificationsScreen)
-
-
-@pytest.mark.asyncio
-async def test_tui_window_can_be_switched_off(tmp_path, monkeypatch, _offline):
-    from ccc.tui.app import CCContinueApp
-
-    storage = Storage(tmp_path / "history.db")
-    local_notify.set_switch(storage, local_notify.TOAST_KEY, False)
-    app = CCContinueApp(str(tmp_path / "history.db"))
-    monkeypatch.setattr(CCContinueApp, "_terminal_is_remote", staticmethod(lambda: False))
-    async with app.run_test(size=(140, 45)) as pilot:
-        await pilot.pause()
-        app.storage.add_notification("done", CAT_QUEUE)
-        app.check_notifications()
-        await app.workers.wait_for_complete()
-        await pilot.pause()
-        assert _popups(app) == []

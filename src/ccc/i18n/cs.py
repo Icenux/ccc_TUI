@@ -2691,8 +2691,6 @@ CS: dict[str, str] = {
     "Delete the notification": "Smazat notifikaci",
     "Delete every notification (asks first)": "Smazat všechny notifikace (nejdřív se zeptá)",
     "Which notifications ccc keeps and where it shows them": "Které notifikace ccc uchová a kde je ukáže",
-    "In ccc's window": "V okně ccc",
-    "ccc's own notification window in the corner of ccc": "vlastní okénko notifikace v rohu ccc",
     "On this computer's desktop": "Na ploše tohoto počítače",
     "a system notification where ccc runs (notify-send)": "systémová notifikace tam, kde ccc běží (notify-send)",
     "Sound": "Zvuk",
@@ -2710,7 +2708,6 @@ CS: dict[str, str] = {
     "No PipeWire / PulseAudio here: ccc opens without its sound on this computer.":
         "Tady není PipeWire / PulseAudio: ccc se otevře bez zvuku na tomto počítači.",
     "ssh is not installed.": "ssh není nainstalované.",
-    "I · all notifications": "I · všechny notifikace",
     "ccc's notifications: the newest ones, or every new one as it comes (--follow)": "Notifikace ccc: ty nejnovější, nebo každou novou, jak přijde (--follow)",
     "how many of the newest (default 20)": "kolik nejnovějších (výchozí 20)",
     "then wait and print every new one": "pak čekat a vypsat každou novou",

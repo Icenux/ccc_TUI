@@ -9,9 +9,6 @@ jako přečtené.
 
 ## Kde je uvidíte
 
-- **V okně ccc** — vlastní okénko notifikace v pravém horním rohu, ať
-  jste v ccc kdekoli. I přes SSH: ccc ho kreslí na své obrazovce. Po
-  chvíli se samo zavře; kliknutím na něj otevřete tento pohled.
 - **Na ploše** počítače, na kterém ccc běží — systémová notifikace
   (`notify-send`) s vlastním zvukem ccc. Ukazuje ji démon, takže přijde i
   se zavřeným oknem ccc. Bez plochy (na serveru) se nic nestane.

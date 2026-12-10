@@ -256,9 +256,8 @@ class CCContinueApp(App):
         if not new:
             return
         self._notified_up_to = new[-1]["id"]
-        toast = local_notify.switch(self.storage, local_notify.TOAST_KEY)
         terminal = local_notify.switch(self.storage, local_notify.TERMINAL_KEY) and self._terminal_is_remote()
-        self.call_from_thread(self.show_notifications, new, toast, terminal)
+        self.call_from_thread(self.show_notifications, new, terminal)
 
     @staticmethod
     def _terminal_is_remote() -> bool:
@@ -270,15 +269,12 @@ class CCContinueApp(App):
             return local_notify.remote_client_attached(cli_pane.client_pids())
         return local_notify.over_ssh(os.environ)
 
-    def show_notifications(self, rows: list[dict], toast: bool, terminal: bool) -> None:
-        from ccc.tui import notification_popup
-
-        for row in rows:
-            heading = local_notify.title(row["category"])
-            if toast:
-                notification_popup.show(self.screen, heading, row["text"], row["category"])
-            if terminal:
-                self.terminal_notification(heading, row["text"])
+    def show_notifications(self, rows: list[dict], terminal: bool) -> None:
+        """New notifications: ccc draws none of them on its screen (#427) — only the terminal over SSH gets
+        its desktop notification, and the Notifications view (I) is refreshed."""
+        if terminal:
+            for row in rows:
+                self.terminal_notification(local_notify.title(row["category"]), row["text"])
         refresh = getattr(self.screen, "notifications_changed", None)
         if refresh is not None:
             refresh()

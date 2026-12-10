@@ -8,10 +8,6 @@ since you last looked is marked `●`; opening the view marks it read.
 
 ## Where you see them
 
-- **In ccc's window** — ccc's own notification window in the top right
-  corner, wherever you are in ccc. Over SSH too: ccc draws it on its own
-  screen. It closes by itself after a while; a click on it opens this
-  view.
 - **On the desktop** of the computer ccc runs on — a system notification
   (`notify-send`) with ccc's own sound. The daemon shows it, so it comes
   with ccc's window closed too. Without a desktop (a server) nothing

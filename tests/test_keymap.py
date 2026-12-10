@@ -118,3 +118,10 @@ def test_import_refuses_other_files(tmp_path, content):
 def test_import_of_a_missing_file_says_so(tmp_path):
     with pytest.raises(ValueError, match="Can't read"):
         keymap.read_export(tmp_path / "missing.json")
+
+
+def test_a_saved_key_of_a_removed_action_is_skipped(tmp_path):
+    """"End Claude Code" (Ctrl+X) is gone (#435): a keymap saved with it still loads, without it."""
+    storage = Storage(str(tmp_path / "ccc.db"))
+    storage.set_setting(keymap.SETTING_KEY, json.dumps({"conversations.stop_claude": "ctrl+y", "app.quit": "ctrl+q"}))
+    assert keymap.load(storage) == {"app.quit": "ctrl+q"}

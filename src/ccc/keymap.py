@@ -118,10 +118,6 @@ ACTIONS: tuple[KeyAction, ...] = (
     KeyAction("conversations.export", "e", N_("Export the conversation as Markdown"), _CONVERSATIONS),
     KeyAction("conversations.focus_claude", "alt+0", N_("Switch between ccc and Claude Code (on a board: ccc and the tiles)"),
               _CLAUDE_PANES, tmux=True),
-    # Not in tmux: Ctrl+X is Claude Code's own key (Ctrl+X Ctrl+E / Ctrl+K), so it works
-    # while ccc has the keyboard (Alt+0 from Claude Code's pane).
-    KeyAction("conversations.stop_claude", "ctrl+x", N_("End Claude Code of the conversation (asks first)"),
-              ("conversations",)),
     *[KeyAction(f"conversations.preset{n}", f"alt+{n}", N_("Preset prompt {n}"), _CLAUDE_PANES, tmux=True)
       for n in range(1, 10)],
     # Boards (#264): several conversations and shells side by side.

@@ -79,7 +79,7 @@ prompts under it. tmux stays only as the window ccc lives in (it keeps
 running and you can attach from anywhere) and as the host of the
 conversations' sessions, so nothing changes for the daemon, the API or
 the phone app. The keys are the same: Alt+0 moves the keyboard between
-the list and Claude Code, Ctrl+X ends Claude Code.
+the list and Claude Code.
 Drag with the mouse to select text — it goes to the clipboard when you
 let go; the wheel scrolls Claude's history.
 

@@ -160,20 +160,6 @@ async def test_a_switch_to_an_account_gone_meanwhile_is_dropped(storage, project
     assert storage.get_queue(q.id).profile == "" and tmux.ended == []
 
 
-async def test_ended_claude_code_stays_ended(storage, project_dir, tmux, work):
-    q = start_conversation(storage, project_dir, DEFAULT_SELECTION)
-    _transcript(q.session_id)
-    storage.set_claude_stopped(q.id, True)
-
-    async def body():
-        account_switch.request(storage, q.id, "work")
-        assert await _until(lambda: storage.get_queue(q.id).profile == "work")
-        await asyncio.sleep(0.2)
-
-    await _run(storage, body)
-    assert tmux.started == [] and storage.get_queue(q.id).claude_stopped
-
-
 # --- by itself at a usage limit -------------------------------------------------------------------
 
 def _usage(percent):

@@ -27,6 +27,12 @@ def _windows(usage: ProUsage | None) -> list:
     return found + list(usage.per_model)
 
 
+def highest_use(usage: ProUsage | None) -> float | None:
+    """How full the account's fullest limit that applies now is, in percent; None: unknown."""
+    windows = _windows(usage)
+    return max(w.utilization_pct for w in windows) if windows else None
+
+
 def _local(dt: datetime) -> datetime:
     return dt.astimezone().replace(tzinfo=None) if dt.tzinfo else dt
 

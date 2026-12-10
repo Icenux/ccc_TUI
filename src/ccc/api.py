@@ -82,6 +82,7 @@ from urllib.parse import parse_qs, urlsplit
 from ccc import agents, goals, groups, i18n, launch_options, mcp_servers, overview, plugins, profiles, statusline, updates
 from ccc.api_agents import AgentEndpoints
 from ccc.api_notes import NoteEndpoints
+from ccc.api_pipelines import PipelineEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
 from ccc.api_subagents import SubagentEndpoints
 from ccc import api_audit, api_scope
@@ -190,7 +191,7 @@ class _Transcript:
     events: list[TranscriptEvent] = field(default_factory=list)
 
 
-class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints, NoteEndpoints):
+class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints, NoteEndpoints, PipelineEndpoints):
     """The endpoints without HTTP: route() takes a request and returns
     (status, JSON-able body), raising ApiError for an error."""
 
@@ -254,7 +255,8 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/prompt-presets", lambda ids, q, b: self.prompt_presets()),
             ok(r"/devices", lambda ids, q, b: self.devices(int_of(q, CALLER), q.get("all") in ("1", "true"))),
             ok(r"/devices/(\d+)", lambda ids, q, b: self.remove_device(*ids), "DELETE"),
-        ] + self._agent_routes() + self._subagent_routes() + self._subagent_run_routes() + self._view_routes() + self._note_routes()
+        ] + (self._agent_routes() + self._subagent_routes() + self._subagent_run_routes() + self._view_routes()
+             + self._note_routes() + self._pipeline_routes())
 
     def route(self, method: str, path: str, query: dict[str, str], body: dict) -> tuple[HTTPStatus, object]:
         if not path.startswith(PREFIX + "/"):

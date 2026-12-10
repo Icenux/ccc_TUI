@@ -75,3 +75,28 @@ def test_daily_totals_and_delete_include_session_usage(tmp_path):
     assert storage.queue_token_total(rc.id, day=datetime.now().date()) == 100
     storage.delete_queue(rc.id)
     assert [entry[2:] for entry in storage.token_entries()] == [("claude-opus-5-5", 100)]  # history survives
+
+
+def test_collector_reads_the_newest_copy_of_a_moved_conversation(tmp_path, monkeypatch):
+    # #416: after an account switch the old account keeps a stale copy; the usage is in the newest one.
+    import os
+
+    from ccc import profiles
+
+    storage = Storage(tmp_path / "h.db")
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "default")
+    other = profiles.add("work", str(tmp_path / "claude-work"))
+    rc = _rc_queue(storage, tmp_path)
+    old = tmp_path / "default" / "-x" / "sess-rc.jsonl"
+    new = other.config_dir / "projects" / "-x" / "sess-rc.jsonl"
+    for path, lines in ((old, _line("a")), (new, _line("a") + _line("b"))):
+        path.parent.mkdir(parents=True)
+        path.write_text(lines)
+    os.utime(old, (1000, 1000))
+    sub = new.parent / "sess-rc" / "subagents"
+    sub.mkdir(parents=True)
+    (sub / "agent-a.jsonl").write_text(_line("s", tokens=(1, 1, 1, 1)))
+
+    assert UsageCollector()._transcripts("sess-rc") == [new, sub / "agent-a.jsonl"]
+    UsageCollector().collect(storage)
+    assert storage.queue_token_total(rc.id) == 200 + 4

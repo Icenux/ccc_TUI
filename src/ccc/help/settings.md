@@ -50,7 +50,7 @@ The Android app's *ccc settings* has the same kinds of tabs (plus
 | Monthly analytics archive | see [Analytics](analytics.md) |
 | Updates | look for new versions of ccc, on or off — see below |
 | Pair a new device | a QR code for the Android app — see [Android app & API](android-api.md) |
-| Devices | the list of phones signed in to the Android app's API, right in the tab: sign one out (or *Sign out all*), history, activity — see [Android app & API](android-api.md) |
+| Devices | the list of phones signed in to the Android app's API, right in the tab: the *Rights* of each (admin, or restricted to its folders, conversations and accounts), sign one out (or *Sign out all*), history, activity — see [Android app & API](android-api.md#what-a-device-may-do) |
 | What the phone may do | the folders the app may start conversations in, whether it may skip permission checks (asks first), and *Security check* (`ccc api doctor`) — see [Android app & API](android-api.md#folders-and-permission-checks) |
 | Data | where the database and its daily backups are, *Back up now* |
 

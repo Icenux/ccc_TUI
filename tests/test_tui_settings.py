@@ -836,3 +836,39 @@ async def test_buttons_that_throw_something_away_ask_first(tmp_path):
             await pilot.press("y")
             await pilot.pause()
             assert not still_there(), button
+
+
+@pytest.mark.asyncio
+async def test_a_device_is_restricted_in_its_rights_window(tmp_path):
+    """#364: Rights → Restricted, a folder, no account, may start conversations → saved; the list says so."""
+    from textual.widgets import Button, Checkbox, DataTable, Select, SelectionList
+
+    from ccc import api, device_rights
+    from ccc.tui.device_rights import RightsModal
+
+    app = _app(tmp_path)
+    phone, _token = api.add_device(app.storage, "Helper")
+    project = tmp_path / "projekty" / "proj"
+    project.mkdir(parents=True)
+    async with app.run_test(size=(120, 50)) as pilot:
+        settings = await _open_connection_tab(pilot, app)
+        table = settings.query_one("#devices-table", DataTable)
+        assert "admin" in str(table.get_row_at(0)[1])
+        settings.query_one("#devices-rights", Button).press()
+        await _wait_for(pilot, lambda: isinstance(app.screen, RightsModal))
+        modal = app.screen
+        assert modal.query_one("#rights-folders", SelectionList).disabled  # the admin's: nothing to choose
+        modal.query_one("#rights-role", Select).value = "restricted"
+        await pilot.pause()
+        assert not modal.query_one("#rights-folders", SelectionList).disabled
+        modal.query_one("#rights-folder-input").value = str(project)
+        modal.query_one("#rights-folder-add", Button).press()
+        await pilot.pause()
+        modal.query_one("#rights-accounts", SelectionList).deselect_all()
+        modal.query_one("#rights-create", Checkbox).value = True
+        modal.query_one("#rights-save", Button).press()
+        await _wait_for(pilot, lambda: app.screen is settings)
+        rights = device_rights.load(app.storage, phone.id)
+        assert (rights.restricted, rights.folders, rights.accounts, rights.can_create) == \
+            (True, (str(project.resolve()),), (), True)
+        assert "restricted" in str(table.get_row_at(0)[1])

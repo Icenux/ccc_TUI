@@ -12,7 +12,7 @@ from textual import work
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, DataTable, Input, Select, Static
 
-from ccc import api, api_scope, keymap, pairing
+from ccc import api, api_scope, device_rights, keymap, pairing
 from ccc.i18n import _
 from ccc.models import REVOKED_BY_COMPUTER
 from ccc.storage import Storage
@@ -250,6 +250,7 @@ class DevicesPanel(Vertical):
         yield DataTable(id="devices-table", cursor_type="row", zebra_stripes=True)
         yield Static(id="devices-info")
         yield Horizontal(
+            Button(_("Rights"), id="devices-rights"),
             Button(_("Sign out"), id="devices-revoke"),
             Button(_("History"), id="devices-history"),
             Button(_("Activity"), id="devices-activity"),
@@ -265,7 +266,8 @@ class DevicesPanel(Vertical):
     def _columns(self) -> None:
         table = self.query_one("#devices-table", DataTable)
         table.clear(columns=True)
-        table.add_columns(_("Device"), _("Paired"), _("Last seen"), _("Address"), *([_("Signed out")] if self._history else []))
+        table.add_columns(_("Device"), _("Rights"), _("Paired"), _("Last seen"), _("Address"),
+                          *([_("Signed out")] if self._history else []))
 
     @staticmethod
     def _when(moment: datetime | None) -> str:
@@ -306,7 +308,9 @@ class DevicesPanel(Vertical):
         row = table.cursor_row
         table.clear()
         for device in devices:
-            cells = [device.name, self._when(device.created_at), self._when(device.last_seen_at), device.last_ip or "—"]
+            rights = device_rights.load(self.storage, device.id)
+            cells = [device.name, _("admin") if rights.admin else _("restricted"), self._when(device.created_at),
+                     self._when(device.last_seen_at), device.last_ip or "—"]
             if self._history:
                 cells.append(f"{self._when(device.revoked_at)}  {api.revoked_label(device, short=True)}")
             table.add_row(*cells, key=str(device.id))
@@ -314,6 +318,7 @@ class DevicesPanel(Vertical):
         if ids:
             table.move_cursor(row=ids.index(select) if select in ids else min(row, len(ids) - 1))
         self.query_one("#devices-revoke", Button).disabled = self._history or not devices
+        self.query_one("#devices-rights", Button).disabled = self._history or not devices
         self.query_one("#devices-revoke-all", Button).disabled = self._history or not devices
         if not devices:
             self._info(Text(_("No device has been signed out yet.") if self._history
@@ -326,6 +331,7 @@ class DevicesPanel(Vertical):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         handler = {"devices-revoke": self._revoke, "devices-history": self._toggle_history,
+                   "devices-rights": self._rights,
                    "devices-revoke-all": self._revoke_all,
                    "devices-activity": lambda: self.app.push_screen(ActivityModal(self.storage))}.get(event.button.id or "")
         if handler:
@@ -351,6 +357,24 @@ class DevicesPanel(Vertical):
                 if device.name == name:
                     table.move_cursor(row=index)
             self._info(Text(_("Paired: {name}").format(name=name), style="green"))
+
+    def _rights(self) -> None:
+        """What the selected device may (#364): the Rights window."""
+        from ccc.tui.device_rights import RightsModal
+
+        table = self.query_one("#devices-table", DataTable)
+        if not table.row_count:
+            return
+        device = self.storage.device_by_id(int(table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value))
+        if device is None:
+            return
+
+        def saved(done: bool | None) -> None:
+            if done:
+                self.refresh_list()
+                self._info(Text(_("Rights saved."), style="green"))
+
+        self.app.push_screen(RightsModal(self.storage, device), saved)
 
     def _revoke(self) -> None:
         table = self.query_one("#devices-table", DataTable)

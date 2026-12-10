@@ -32,6 +32,9 @@ def _real(path: str | Path) -> Path:
     return Path(os.path.realpath(os.path.expanduser(str(path))))
 
 
+real = _real  # ~ expanded, symlinks followed (ccc.device_rights compares folders the same way)
+
+
 def roots(storage) -> list[Path]:
     """The allowed roots as set; empty = not set."""
     return [_real(line) for line in (storage.get_setting(ROOTS_KEY) or "").splitlines() if line.strip()]

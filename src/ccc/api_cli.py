@@ -38,6 +38,20 @@ def add_parser(subparsers) -> None:
     devices.add_argument("--all", action="store_true", help=_("also the devices signed out (history, read only)"))
     revoke = sub.add_parser("revoke", help=_("Sign a device out"))
     revoke.add_argument("id", type=int, help=_("its number from `ccc api devices`"))
+    rights = sub.add_parser("rights", help=_("What a device may: everything (admin) or only its folders, "
+                                              "conversations and accounts (restricted)"))
+    rights.add_argument("id", type=int, help=_("its number from `ccc api devices`"))
+    role = rights.add_mutually_exclusive_group()
+    role.add_argument("--admin", action="store_true", help=_("everything, as a device without rights set"))
+    role.add_argument("--restricted", action="store_true",
+                      help=_("only what is given below (any of the options below restricts it too)"))
+    for name, metavar, what in (("folder", "FOLDER", _("a folder whose conversations it sees and where it may start new ones")),
+                                ("conversation", "ID", _("a conversation it sees besides those in its folders")),
+                                ("account", "NAME", _('a Claude account it may use ("" = the one ccc was started with)'))):
+        kind = int if name == "conversation" else str
+        rights.add_argument(f"--add-{name}", action="append", default=[], metavar=metavar, type=kind, help=what)
+        rights.add_argument(f"--remove-{name}", action="append", default=[], metavar=metavar, type=kind)
+    rights.add_argument("--create", choices=("on", "off"), help=_("whether it may start conversations"))
 
 
 def run(storage, db_path: str, args: argparse.Namespace) -> int:
@@ -95,6 +109,8 @@ def run(storage, db_path: str, args: argparse.Namespace) -> int:
             return 1
         print(_("Signed out."))
         return 0
+    if args.api_command == "rights":
+        return _rights(storage, args)
     if api.has_token(storage) and not args.new:
         print(_("A token is set. ccc keeps only its fingerprint, so it can't show it again — "
                 "`ccc api token --new` makes a new one (every device is signed out)."))
@@ -144,3 +160,59 @@ def _roots(storage, add: str | None, remove: str | None) -> int:
     for folder in chosen or api_scope.allowed_folders(storage):
         print(f"  {folder}")
     return 0
+
+
+def _rights(storage, args: argparse.Namespace) -> int:
+    """`ccc api rights ID [--admin | --restricted] [--add-/--remove-folder|conversation|account …] [--create on|off]`."""
+    from ccc import device_rights
+
+    device = storage.device_by_id(args.id)
+    if device is None or device.revoked_at is not None:
+        print(_("No such device."))
+        return 1
+    draft = device_rights.Draft.of(device_rights.load(storage, device.id))
+    changes = (args.add_folder, args.remove_folder, args.add_conversation, args.remove_conversation,
+               args.add_account, args.remove_account)
+    if args.admin:
+        draft.restricted = False
+    elif args.restricted or any(changes) or args.create:
+        draft.restricted = True
+        try:
+            draft.folders = [f for f in draft.folders if api_scope.real(f) not in {api_scope.real(r) for r in args.remove_folder}]
+            for folder in args.add_folder:
+                real = api_scope.real(folder)
+                if not real.is_dir():
+                    raise ValueError(_("'{path}' is not an existing directory").format(path=folder))
+                draft.folders.append(str(real))
+            removed = {int(c) for c in args.remove_conversation}
+            draft.conversations = [c for c in draft.conversations if c not in removed]
+            for raw in args.add_conversation:
+                if storage.find_queue(int(raw)) is None:
+                    raise ValueError(_("No conversation {id}.").format(id=raw))
+                draft.conversations.append(int(raw))
+        except ValueError as exc:
+            print(exc)
+            return 1
+        draft.accounts = [a for a in draft.accounts if a not in {r.strip() for r in args.remove_account}]
+        draft.accounts += [a.strip() for a in args.add_account]
+        if args.create:
+            draft.can_create = args.create == "on"
+    device_rights.save(storage, device.id, draft.rights())
+    _show_rights(storage, device)
+    return 0
+
+
+def _show_rights(storage, device) -> None:
+    from ccc import device_rights
+
+    rights = device_rights.load(storage, device.id)
+    name = api_audit.clean(device.name, api.DEVICE_NAME_LENGTH)
+    if rights.admin:
+        print(_("{name}: admin — everything.").format(name=name))
+        return
+    print(_("{name}: restricted.").format(name=name))
+    print("  " + _("Folders:") + " " + (", ".join(rights.folders) or "—"))
+    names = {q.id: q.name for q in storage.list_queues()}
+    print("  " + _("Conversations besides:") + " " + (", ".join(f"{c} {names.get(c, '?')}" for c in rights.conversations) or "—"))
+    print("  " + _("Accounts:") + " " + (", ".join(a or _("as ccc was started") for a in rights.accounts) or "—"))
+    print("  " + _("May start conversations:") + " " + (_("yes") if rights.can_create else _("no")))

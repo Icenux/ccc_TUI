@@ -137,6 +137,7 @@ name the default keys.
 | `Ctrl+↓` | Move down |
 | `p` | Pause / resume the queue |
 | `o` | Toggle auto-continue |
+| `s` | At a usage limit, move to another account: as in Settings / yes / no |
 | `Ctrl+S` | Save in the task editor |
 
 ## Tasks & Routines (t)

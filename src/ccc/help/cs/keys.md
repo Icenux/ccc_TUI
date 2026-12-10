@@ -137,6 +137,7 @@ uvádějí výchozí klávesy.
 | `Ctrl+↓` | Posunout dolů |
 | `p` | Pozastavit / obnovit frontu |
 | `o` | Zapnout / vypnout automatické pokračování |
+| `s` | Při vyčerpání limitu přesunout na jiný účet: podle Nastavení / ano / ne |
 | `Ctrl+S` | Uložit v editoru úkolu |
 
 ## Úkoly a routiny (t)

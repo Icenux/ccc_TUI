@@ -23,6 +23,7 @@ removes, `Ctrl+↑` / `Ctrl+↓` reorders — in the table that has the cursor.
 | `Ctrl+↑` / `Ctrl+↓` | move it up / down |
 | `p` | pause / resume the whole queue (a task already running finishes) |
 | `o` | turn [auto-continue](limits.md) on / off |
+| `s` | at a usage limit, [move to another account](limits.md#moving-to-another-account): as in Settings → yes → no (shown only with another Claude account added) |
 | `Esc` | close |
 
 The top line shows whether auto-continue is on and whether the queue

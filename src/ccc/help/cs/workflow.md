@@ -159,6 +159,7 @@ id), `"folder": "~/projekty"` (ta složka a všechno v ní).
 | `approval.waiting` | konverzace čeká, až [schválíš](approvals.md) nástroj | `conversation_id`, `conversation`, `folder`, `request_id`, `tool`, `input` |
 | `limit.hit` | konverzace se zastavila na [limitu](limits.md) | `conversation_id`, `conversation`, `folder`, `window` (`5h` / `week`), `reset_at`, `waits` (`auto` / `you`) |
 | `limit.reset` | po resetu pokračuje sama | `conversation_id`, `conversation`, `folder` |
+| `account.switched` | přesunula se na jiný [účet](limits.md#přesun-na-jiný-účet) | `conversation_id`, `conversation`, `folder`, `from`, `to` (`""` = výchozí účet), `reason` (`manual` / `limit`) |
 | `task.failed` | úkol skončil chybou | `conversation_id`, `conversation`, `folder`, `item_id`, `prompt`, `error` |
 | `worktree.created` | ccc založilo konverzaci vlastní git worktree | `path`, `branch`, `repo`, `conversation_id`, `conversation` |
 | `worktree.removed` | složka toho worktree zmizela (`git worktree remove`) | totéž |

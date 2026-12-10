@@ -23,6 +23,7 @@ konverzace. Klávesa `t` kdekoli otevře **Úkoly a routiny**: všechny úkoly, 
 | `Ctrl+↑` / `Ctrl+↓` | posune ho nahoru / dolů |
 | `p` | pozastaví / obnoví celou frontu (úkol, který už běží, doběhne) |
 | `o` | zapne / vypne [automatické pokračování](limits.md) |
+| `s` | při vyčerpání limitu [přesunout na jiný účet](limits.md#přesun-na-jiný-účet): podle Nastavení → ano → ne (jen když je přidaný další účet Claude) |
 | `Esc` | zavře |
 
 Horní řádek ukazuje, jestli je zapnuté automatické pokračování a jestli

@@ -11,12 +11,17 @@ GET  /api/v1/pipeline-runs/{id}             a run with its nodes: status, what e
 POST /api/v1/pipeline-runs/{id}/stop        stop it (409 when it has ended)
 POST /api/v1/pipeline-runs/{id}/answer      {"approve": bool, "note"}: the step it waits at (409 when none waits)
 
-Every one but the list answers with the run as GET pipeline-runs/{id} shows it."""
+Every one but the list answers with the run as GET pipeline-runs/{id} shows it.
+
+Starting one is allowed only when the computer allows the app to skip permission checks
+(`ccc api skip-permissions on`, ccc.api_scope): a workflow's AI nodes run with bypassPermissions, its shell nodes
+run commands — in folders the workflow names, not the allowed roots — and the app's inputs go into them. Without
+it the app may still follow the runs, approve or reject a step and stop a run (`can_run` in the list says which)."""
 from __future__ import annotations
 
 from http import HTTPStatus
 
-from ccc import pipelines
+from ccc import api_scope, pipelines
 from ccc.api_common import ApiError, flag_of, int_of, iso, route, text_of
 from ccc.i18n import _
 from ccc.models import PipelineRun
@@ -75,6 +80,7 @@ class PipelineEndpoints:
                 "inputs": [{"name": name, "default": spec["default"], "description": spec.get("description", "")}
                            for name, spec in d["inputs"].items()],
                 "last_run": self._run_summary(last[0]) if last else None,
+                "can_run": api_scope.skip_allowed(self.storage),
             })
         return listed
 
@@ -103,6 +109,10 @@ class PipelineEndpoints:
 
     def run_pipeline(self, name: str, body: dict) -> dict:
         self._pipeline(name)
+        if not api_scope.skip_allowed(self.storage):
+            raise ApiError(HTTPStatus.FORBIDDEN, _("Starting a workflow from the app is not allowed: its steps run "
+                                                   "commands and Claude without permission checks. Allow it on the "
+                                                   "computer: ccc api skip-permissions on"))
         inputs = body.get("inputs")
         inputs = {} if inputs is None else inputs
         if not isinstance(inputs, dict) or not all(isinstance(v, str) for v in inputs.values()):

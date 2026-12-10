@@ -71,7 +71,7 @@ Without the service, `ccc api serve` runs it in the terminal
 
 Everything ccc's window does, made for the phone: the conversations,
 the task queue, reviews, goals, hooks,
-routines, live sessions, analytics, settings — and an interactive
+[workflows](workflow.md), routines, live sessions, analytics, settings — and an interactive
 conversation's Claude Code, live, with keys for its menus.
 
 **Notifications** (Connection → *Notify while the app is closed*): the
@@ -113,7 +113,10 @@ not the phone — decides where and how freely the app may start one:
   gets `403`.
 - **Bypass permissions:** refused (`403`) from the app until
   `ccc api skip-permissions on` (`off` takes it back). Meanwhile the app's
-  default is *Manual*: you approve in the app.
+  default is *Manual*: you approve in the app. The same switch lets the app
+  start a [workflow](workflow.md) (its steps run commands and Claude without
+  permission checks); following runs, approving a step and stopping a run
+  need nothing.
 
 Both are also in *Settings → Connection and updates → What the phone may do*.
 
@@ -240,4 +243,10 @@ settings it shows are the ones that apply to both sides.
 | `GET /permissions` | every [approval](approvals.md) waiting |
 | `POST /permissions/{id}` | `{"decision": "allow" \| "always" \| "deny"}` |
 | `GET /usage?account=` | the [usage limits](limits.md) of an account (left out: the default one of new conversations, empty: the one ccc was started with; null when unknown), as Anthropic reports them: `account`, `plan` and `tier` (from its login, e.g. `max`, `default_claude_max_20x`), `plan_name` (as Claude Code names the plan, e.g. `Ultra`), `limits` (`kind`, `percent`, `resets_at`, `active` — whether it applies now —, `severity`, `model` for a single model's limit) and `credits` (usage credits carry it on past them); `five_hour`, `seven_day`, `per_model` as before |
-| `GET /events` | Server-Sent Events: `changed` with `{"conversations": [ids], "removed": [ids]}` whenever one changes |
+| `GET /pipelines` | the [workflows](workflow.md): `name`, `title`, `description`, `steps` (the nodes in their order, one line), `triggers`, `enabled`, `next_run_at`, `inputs` (`name`, `default`, `description`) and `last_run`. Never a workflow's nodes, commands or secrets |
+| `GET /pipelines/{name}/runs?limit=` | its runs, the newest first (20 unless `limit`): `id`, `status` and `status_label`, `finished`, `trigger`, `error`, times, `waiting_node` (the approval step it waits at, else null) |
+| `POST /pipelines/{name}/run` | `{"inputs": {"name": "text"}}` starts it (inputs left out take their defaults; an unknown one is `400`); answers `201` with the run. Only with `ccc api skip-permissions on` (`can_run` in the list), else `403`: its steps run commands and Claude without permission checks |
+| `GET /pipeline-runs/{id}` | a run as above with its `input` and `nodes`: `id`, `type` and `type_label`, `status` and `status_label` (`pending`: not started yet), `input`, `output`, `error` (masked, at most 4000 characters), `attempt` |
+| `POST /pipeline-runs/{id}/stop` | stops it (`409` when it has ended) |
+| `POST /pipeline-runs/{id}/answer` | `{"approve": true \| false, "note"}` the step it waits at (`409` when none waits — e.g. answered from another device) |
+| `GET /events` | Server-Sent Events: `changed` with `{"conversations": [ids], "removed": [ids]}` whenever one changes; `"pipelines": true` when a workflow or one of its runs changed (`"update": true`: a new ccc version) |

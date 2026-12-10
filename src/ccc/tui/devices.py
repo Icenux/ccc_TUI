@@ -435,7 +435,7 @@ class ApiAccessPanel(Vertical):
             [(_("No — the phone asks for approvals"), "off"), (_("Yes — the phone may skip every check"), "on")],
             value="on" if api_scope.skip_allowed(self.storage) else "off", allow_blank=False, id="api-skip",
         ), classes="settings-row")
-        yield Static(_("Whether the app may start conversations that skip every permission check "
+        yield Static(_("Whether the app may start conversations that skip every permission check, and workflows "
                        "(Claude then runs any command without asking)."), classes="settings-hint")
         yield Static(id="api-access-info")
         yield Horizontal(Button(_("Security check"), id="api-doctor"), classes="devices-buttons")

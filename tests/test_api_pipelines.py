@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from ccc import api, pipelines
+from ccc import api, api_scope, pipelines
 from ccc.storage import Storage
 
 P = "/api/v1"
@@ -16,6 +16,7 @@ def storage(tmp_path):
 
 @pytest.fixture
 def endpoint(storage):
+    api_scope.set_skip_allowed(storage, True)  # starting one from the app needs it (test_run_needs_skip_permissions)
     pipelines.save(storage, pipelines.validate({
         "name": "digest", "title": "Morning digest", "description": "What happened overnight",
         "inputs": {"topic": {"default": "ccc", "description": "what about"}},
@@ -40,7 +41,7 @@ def test_list_pipelines(storage, endpoint):
     assert one["steps"] == pipelines.describe(storage.find_pipeline("digest").definition)
     assert one["triggers"] == ["manually"] and one["enabled"] is True and one["next_run_at"] is None
     assert one["inputs"] == [{"name": "topic", "default": "ccc", "description": "what about"}]
-    assert one["last_run"] is None
+    assert one["last_run"] is None and one["can_run"] is True
     assert "definition" not in one
 
     run = pipelines.start(storage, "digest")
@@ -133,3 +134,29 @@ def test_answer_needs_approve(storage, endpoint):
     run = pipelines.start(storage, "digest")
     storage.add_node_run(run.id, "ask", "approval", 1, status="waiting")
     assert _error(lambda: endpoint.answer_pipeline_run(run.id, {})).status == 400
+
+
+def test_a_workflow_run_is_a_change_for_the_events_stream(storage, endpoint):
+    before = endpoint.snapshot()
+    assert endpoint.changes(before, endpoint.snapshot()) is None
+    run = pipelines.start(storage, "digest")
+    after = endpoint.snapshot()
+    assert endpoint.changes(before, after) == {"conversations": [], "removed": [], "pipelines": True}
+    storage.add_node_run(run.id, "ask", "approval", 1, status="waiting")  # it waits for you now
+    assert endpoint.changes(after, endpoint.snapshot()) == {"conversations": [], "removed": [], "pipelines": True}
+    later = endpoint.snapshot()
+    storage.update_pipeline("digest", enabled=False)
+    assert endpoint.changes(later, endpoint.snapshot())["pipelines"] is True
+
+
+def test_run_needs_skip_permissions(storage, endpoint):
+    """A workflow runs commands and Claude without permission checks: the app starts one only when the computer
+    allows that (as for a conversation started with "Bypass permissions"); following, approving, stopping stay."""
+    api_scope.set_skip_allowed(storage, False)
+    assert endpoint.pipelines_list()[0]["can_run"] is False
+    assert _error(lambda: endpoint.route("POST", f"{P}/pipelines/digest/run", {}, {})).status == 403
+    assert storage.list_pipeline_runs() == []
+    run = pipelines.start(storage, "digest")  # started on the computer
+    storage.add_node_run(run.id, "ask", "approval", 1, status="waiting")
+    assert endpoint.answer_pipeline_run(run.id, {"approve": True})["waiting_node"] is None
+    assert endpoint.stop_pipeline_run(run.id)["status"] == "stopped"

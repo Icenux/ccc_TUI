@@ -1569,7 +1569,7 @@ CS: dict[str, str] = {
     "Folders the app may start conversations in (none set: only those ccc already knows)": "Složky, ve kterých smí appka zakládat konverzace (nenastaveno: jen ty, které ccc už zná)",
     "allow this folder and everything inside it": "povolit tuto složku a vše v ní",
     "stop allowing this folder": "přestat tuto složku povolovat",
-    "Whether the app may start conversations that skip every permission check": "Zda smí appka zakládat konverzace, které přeskočí všechny kontroly oprávnění",
+    "Whether the app may start conversations that skip every permission check, and workflows": "Zda smí appka zakládat konverzace, které přeskočí všechny kontroly oprávnění, a spouštět workflow",
     "leave out to show the state": "bez hodnoty se jen ukáže stav",
     "The app may start conversations that skip permission checks: {state}.": "Appka smí zakládat konverzace bez kontroly oprávnění: {state}.",
     "yes": "ano",
@@ -2012,8 +2012,8 @@ CS: dict[str, str] = {
     "Skip permissions": "Bez oprávnění",
     "No — the phone asks for approvals": "Ne — telefon žádá o schválení",
     "Yes — the phone may skip every check": "Ano — telefon smí přeskočit každou kontrolu",
-    "Whether the app may start conversations that skip every permission check (Claude then runs any command without asking).":
-        "Jestli smí appka zakládat konverzace bez jakékoli kontroly oprávnění (Claude pak spustí jakýkoli příkaz bez ptaní).",
+    "Whether the app may start conversations that skip every permission check, and workflows (Claude then runs any command without asking).":
+        "Jestli smí appka zakládat konverzace bez jakékoli kontroly oprávnění a spouštět workflow (Claude pak spustí jakýkoli příkaz bez ptaní).",
     "Let the phone start conversations that skip every permission check? Whoever holds a signed-in phone can then have Claude run any command on this computer without asking.":
         "Dovolit telefonu zakládat konverzace bez kontroly oprávnění? Kdokoli s přihlášeným telefonem pak může nechat Clauda spustit na tomhle počítači jakýkoli příkaz bez ptaní.",
     "Security check": "Bezpečnostní kontrola",
@@ -2407,6 +2407,10 @@ CS: dict[str, str] = {
     "No workflow run {id}.": "Běh workflow {id} neexistuje.",
     "inputs must map input names to texts.": "inputs musí přiřadit názvům vstupů texty.",
     "The run has ended.": "Běh už skončil.",
+    "Starting a workflow from the app is not allowed: its steps run commands and Claude without permission checks. "
+    "Allow it on the computer: ccc api skip-permissions on":
+        "Spustit workflow z aplikace není dovoleno: jeho kroky spouštějí příkazy a Clauda bez kontroly oprávnění. "
+        "Povolte to na počítači: ccc api skip-permissions on",
     "Approve or reject? (approve: true or false)": "Schválit, nebo zamítnout? (approve: true nebo false)",
     "The run waits for no approval.": "Běh nečeká na žádné schválení.",
     "waits to run": "čeká na spuštění",

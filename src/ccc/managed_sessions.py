@@ -16,7 +16,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 
-from ccc import mcp_servers, plugins, profiles, session_choices, tmux, transcript
+from ccc import images, mcp_servers, plugins, profiles, session_choices, tmux, transcript
 from ccc.i18n import _
 from ccc.live_delivery import DeliveryResult
 from ccc.models import DeliveryMode, Queue
@@ -77,7 +77,8 @@ def build_interactive_command(queue: Queue, has_transcript: bool, extra: list[st
                  else choices.remote_control)
     remote = ["--remote-control", queue.name.lstrip("- \t") or "conversation"] if remote_on else []
     launch = plugins.resolve_flags(mcp_servers.resolve_flags(queue.launch_flags, queue.project_path, queue.profile), queue.profile) or []
-    return ["claude", *session, *remote, *session_choices.apply(launch, choices), *(extra or [])]
+    # The images sent in conversations (ccc.images): read without a question to approve.
+    return ["claude", *session, *remote, *session_choices.apply(launch, choices), *images.launch_flags(), *(extra or [])]
 
 
 def is_running(queue_id: int) -> bool:

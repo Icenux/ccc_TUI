@@ -36,8 +36,9 @@ požadavek potřebuje token.
    se bere za odinstalované (odinstalace serveru nic neřekne) — a jeho token
    přestane platit. Samotné přerušené spojení (uspaný telefon, restart API) nikoho neodhlásí. Připojí-li se přihlášená aplikace jiným tokenem (nový QR kód nebo
    ručně), nejdřív odhlásí své staré zařízení, aby se tentýž telefon
-   v seznamu nehromadil. Aplikace ukazuje stejnou historii v *Připojení →
-   Zařízení → Historie*. Aplikace se zneplatněným tokenem to pozná při dalším
+   v seznamu nehromadil. Seznam i historie jsou jen na počítači: zařízení
+   se o žádném jiném nedozví a v aplikaci smí odhlásit jen samo sebe.
+   Aplikace se zneplatněným tokenem to pozná při dalším
    požadavku (skončí i otevřený proud událostí): token zapomene,
    přestane se ptát a ukáže přihlašovací obrazovku.
 4. V aplikaci zadej adresu (stačí `<počítač>.<tailnet>.ts.net`) a token
@@ -109,7 +110,7 @@ Omezené zařízení:
   uvnitř povolených níže), jen pod **svými účty** (`""` je účet, se kterým byl
   spuštěn ccc) a nikdy bez kontroly oprávnění;
 - nedosáhne na nic z ccc samotného — nastavení, [workflow](workflow.md),
-  rutiny, poznámky, analytiku, živé relace, agenty, ostatní zařízení,
+  rutiny, poznámky, analytiku, živé relace, agenty,
   aktualizaci ani restart ccc: `403`;
 - v proudu událostí slyší jen o svých konverzacích.
 
@@ -256,7 +257,7 @@ jen to, co platí pro obě strany.
 | `GET /launch-presets` | předvolby okna Nová konverzace a poslední volba (ukládají se v TUI v okně Nová konverzace); `POST /launch-presets/delete` `{"name"}` jednu smaže |
 | `GET /prompt-presets` | přednastavené prompty (Alt+1 … 9 v ccc) |
 | `POST /pair` | `{"code", "name"}` — bez tokenu: vymění párovací kód z QR za nové zařízení; vrátí `{"token", "device_id", "name", "version"}`, 401 při špatném, použitém nebo prošlém kódu |
-| `GET /devices` | přihlášená zařízení: jméno, vytvoření, naposledy vidět, adresa; `current` označí volajícího. `DELETE /devices/{id}` jedno hned odhlásí (i otevřená spojení; řádek zůstane jako historie). `GET /devices?all=1` přidá odhlášená s `revoked_at` a `revoked_by` (`app`, `computer`, `inactive`, `token`) |
+| `GET /devices` | jen vlastní zařízení volajícího (jméno, vytvoření, naposledy vidět, adresa, `current`: true); ostatní zařízení se vypisují a odhlašují na počítači. `DELETE /devices/{id}` volajícího hned odhlásí (i otevřená spojení; řádek zůstane jako historie); id jiného zařízení odpoví `404` |
 | `GET /groups` | seskupení a tvé vlastní skupiny; `POST /groups/rename` `{"old", "new"}`, `POST /groups/delete` `{"name"}` |
 | `GET /search?q=` | hledání ve všech konverzacích (i archivovaných), nejnovější první |
 | `GET /waiting` | konverzace, které tě potřebují, nejnaléhavější první (Alt+N v ccc) |

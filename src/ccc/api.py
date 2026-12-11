@@ -43,11 +43,11 @@ POST /api/v1/restart                      restart ccc's services (GET /status sa
 GET  /api/v1/waiting                      conversations that need you (Alt+N)
 GET  /api/v1/prompt-presets               the preset prompts (Alt+1 … 9)
 POST /api/v1/pair                         {"code", "name"}: the one request without a token — trades a pairing code (ccc.pairing) for a device and its token
-GET  /api/v1/devices                      the devices signed in; "current" marks the caller; ?all=1 adds the signed-out ones (history, with revoked_at / revoked_by)
+GET  /api/v1/devices                      the caller's own device ("current": true); the others are managed on the computer
 POST /api/v1/conversations/{id}/rename   {"name"}: rename a conversation
 GET  /api/v1/notes (and POST, /notes/item, /notes/rename)   ccc's own Markdown notes (#223) — see ccc.api_notes
 GET  /api/v1/pipelines (…/runs, POST …/run; /pipeline-runs/{id}, POST …/stop, …/answer)   workflows (#435) — see ccc.api_pipelines
-DELETE /api/v1/devices/{id}               sign a device out (the caller too); the row stays as history
+DELETE /api/v1/devices/{id}               sign the caller's own device out; the row stays as history
 GET  /api/v1/launch-presets               New conversation presets and the last choice
 GET  /api/v1/sessions?path=               Claude Code sessions of a folder (to resume one)
 GET  /api/v1/mcp-servers?path=            names of the MCP servers configured for a folder (to choose from)
@@ -256,8 +256,8 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/allowed-folders", lambda ids, q, b: self.allowed_folders()),
             ok(r"/launch-presets", lambda ids, q, b: self.launch_presets()),
             ok(r"/prompt-presets", lambda ids, q, b: self.prompt_presets()),
-            ok(r"/devices", lambda ids, q, b: self.devices(int_of(q, CALLER), q.get("all") in ("1", "true"))),
-            ok(r"/devices/(\d+)", lambda ids, q, b: self.remove_device(*ids), "DELETE"),
+            ok(r"/devices", lambda ids, q, b: self.devices(int_of(q, CALLER))),
+            ok(r"/devices/(\d+)", lambda ids, q, b: self.remove_device(int_of(q, CALLER), *ids), "DELETE"),
         ] + (self._agent_routes() + self._subagent_routes() + self._subagent_run_routes() + self._view_routes()
              + self._note_routes() + self._pipeline_routes())
 
@@ -302,16 +302,15 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         return {"device": {"id": device.id, "name": device.name} if device else None,
                 **device_rights.describe(device_rights.load(self.storage, caller))}
 
-    def devices(self, caller: int | None, history: bool = False) -> dict:
-        """Who is signed in: each device's name, when it was made and last
-        seen, from which address. With history also the devices signed out
-        (read only): "revoked_at" and "revoked_by" ("app", "computer", "inactive" or
-        "token") say when and how; both are null for a device still signed in."""
+    def devices(self, caller: int | None) -> dict:
+        """The caller's own device: its name, when it was made and last seen, from which address. No device
+        learns about the others (Icenux/ccc_android#110): who else is signed in is shown and managed on the
+        computer (Settings → Connection and updates → Devices, `ccc api devices`). The list keeps its shape
+        (one entry, "current": true; "revoked_at" and "revoked_by" are null) so an older app still finds itself."""
         return {"devices": [
             {"id": d.id, "name": d.name, "created_at": iso(d.created_at), "last_seen_at": iso(d.last_seen_at),
-             "last_ip": d.last_ip, "current": d.id == caller,
-             "revoked_at": iso(d.revoked_at), "revoked_by": d.revoked_by or None}
-            for d in self.storage.list_devices(include_revoked=history)]}
+             "last_ip": d.last_ip, "current": True, "revoked_at": None, "revoked_by": None}
+            for d in self.storage.list_devices() if caller is None or d.id == caller]}
 
     def pair(self, body: dict, ip: str) -> dict:
         """A phone that scanned the QR: its code for a device of its own."""
@@ -325,8 +324,9 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         self.storage.touch_device(device.id, ip)
         return {"token": token, "device_id": device.id, "name": device.name, "version": updates.running_version()}
 
-    def remove_device(self, device_id: int) -> dict:
-        if not self.storage.revoke_device(device_id, REVOKED_BY_APP):
+    def remove_device(self, caller: int | None, device_id: int) -> dict:
+        """A device signs itself out; another device is no business of it (it isn't even told one exists)."""
+        if caller is not None and device_id != caller or not self.storage.revoke_device(device_id, REVOKED_BY_APP):
             raise ApiError(HTTPStatus.NOT_FOUND, _("No such device."))
         return {"ok": True}
 

@@ -804,18 +804,18 @@ def test_a_new_ccc_version_is_a_change_of_its_own(storage):
     assert server.changes(again, server.snapshot()) is None
 
 
-def test_http_devices_are_listed_and_signed_out(server, storage):
+def test_http_a_device_sees_and_signs_out_only_itself(server, storage):
     base, token = server
     other, other_token = api.add_device(storage, "Tablet")
     status, result = _call(f"{base}/api/v1/devices?_device={other.id}", token)
     assert status == 200
-    by_name = {d["name"]: d for d in result["devices"]}
-    assert by_name["Tablet"]["current"] is False  # the caller can't claim to be another device
-    assert [d["name"] for d in result["devices"] if d["current"]] == ["Token"]
-    assert by_name["Token"]["last_seen_at"] is not None
-    assert _call(f"{base}/api/v1/devices/{other.id}", token, "DELETE")[0] == 200
-    assert _call(f"{base}/api/v1/status", other_token)[0] == 401
+    # Only the caller, whatever it claims (Icenux/ccc_android#110): the others are the computer's business.
+    [me] = result["devices"]
+    assert me["name"] == "Token" and me["current"] is True and me["last_seen_at"] is not None
     assert _call(f"{base}/api/v1/devices/{other.id}", token, "DELETE")[0] == 404
+    assert _call(f"{base}/api/v1/status", other_token)[0] == 200
+    assert _call(f"{base}/api/v1/devices/{other.id}", other_token, "DELETE")[0] == 200
+    assert _call(f"{base}/api/v1/status", other_token)[0] == 401
 
 
 def test_http_events_stream_ends_when_its_device_is_signed_out(server, storage, monkeypatch):
@@ -979,14 +979,12 @@ def test_devices_added_columns_are_migrated_into_an_old_database(tmp_path):
     assert storage.list_devices() == []
 
 
-def test_http_devices_history_is_listed_with_all_and_cannot_be_deleted_again(server, storage):
+def test_http_no_device_reads_the_history_of_the_others(server, storage):
     base, token = server
-    other, _other_token = api.add_device(storage, "Tablet")
-    assert _call(f"{base}/api/v1/devices/{other.id}", token, "DELETE")[0] == 200
-    assert [d["name"] for d in _call(f"{base}/api/v1/devices", token)[1]["devices"]] == ["Token"]
-    everyone = {d["name"]: d for d in _call(f"{base}/api/v1/devices?all=1", token)[1]["devices"]}
-    assert everyone["Tablet"]["revoked_by"] == "app" and everyone["Tablet"]["revoked_at"]
-    assert everyone["Token"]["revoked_at"] is None and everyone["Token"]["revoked_by"] is None
+    other, other_token = api.add_device(storage, "Tablet")
+    assert _call(f"{base}/api/v1/devices/{other.id}", other_token, "DELETE")[0] == 200
+    assert [d["name"] for d in _call(f"{base}/api/v1/devices?all=1", token)[1]["devices"]] == ["Token"]
+    assert [d.revoked_by for d in storage.list_devices(include_revoked=True) if d.id == other.id] == ["app"]
     assert _call(f"{base}/api/v1/devices/{other.id}", token, "DELETE")[0] == 404
     assert _call(f"{base}/api/v1/devices/{other.id}", token, "POST", {"name": "x"})[0] == 404
 

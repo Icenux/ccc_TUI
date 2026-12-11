@@ -97,7 +97,7 @@ def test_ccc_s_own_things_are_closed_to_a_restricted_device(world):
                          ("GET", "/notes"), ("GET", "/live-sessions"), ("GET", "/agents"), ("POST", "/update"),
                          ("POST", "/restart"), ("POST", "/groups/rename")):
         assert refused(world, "helper", method, path) == HTTPStatus.FORBIDDEN
-    assert refused(world, "helper", "DELETE", f"/devices/{world['admin']}") == HTTPStatus.FORBIDDEN
+    assert refused(world, "helper", "DELETE", f"/devices/{world['admin']}") == HTTPStatus.NOT_FOUND
     assert call(world, "admin", "GET", "/settings")[0] == HTTPStatus.OK
 
 

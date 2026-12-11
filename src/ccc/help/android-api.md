@@ -39,8 +39,9 @@ token.
    (an uninstall cannot tell ccc) — and its token stops working. A dropped connection alone
    (a sleeping phone, a restart of the API) signs nothing out. When an app that is signed in connects with another token
    (a new QR code, or a typed one), it signs its old device out first, so
-   the same phone doesn't pile up in the list. The app shows the same
-   history under *Connection → Devices → History*. An app whose token was
+   the same phone doesn't pile up in the list. The list and the history
+   are only on the computer: a device learns about no other device, and in
+   the app it can sign out only itself. An app whose token was
    revoked notices on its next request (the open events stream ends too):
    it forgets the token, stops asking and shows the sign-in screen.
 4. In the app enter the address (just `<computer>.<tailnet>.ts.net`
@@ -118,7 +119,7 @@ A restricted device:
   (`""` is the one ccc was started with), and never skipping the permission
   checks;
 - reaches none of ccc's own things — settings, [workflows](workflow.md),
-  routines, notes, analytics, live sessions, the agents, the other devices,
+  routines, notes, analytics, live sessions, the agents,
   updating or restarting ccc: `403`;
 - hears in the events stream only of its conversations.
 
@@ -266,7 +267,7 @@ settings it shows are the ones that apply to both sides.
 | `GET /launch-presets` | the New conversation presets and the last choice (saved in the TUI's New conversation window); `POST /launch-presets/delete` `{"name"}` removes one |
 | `GET /prompt-presets` | the preset prompts (Alt+1 … 9 in ccc) |
 | `POST /pair` | `{"code", "name"}` — no token needed: trades a pairing code from the QR for a new device; answers `{"token", "device_id", "name", "version"}`, 401 when the code is wrong, used or run out |
-| `GET /devices` | the devices signed in: name, made, last seen, address; `current` marks the caller. `DELETE /devices/{id}` signs one out at once (open connections too; the row stays as history). `GET /devices?all=1` adds the signed-out ones with `revoked_at` and `revoked_by` (`app`, `computer`, `inactive`, `token`) |
+| `GET /devices` | the caller's own device only (name, made, last seen, address, `current`: true); the other devices are listed and signed out on the computer. `DELETE /devices/{id}` signs the caller out at once (open connections too; the row stays as history); another device's id answers `404` |
 | `GET /groups` | the grouping and your own groups; `POST /groups/rename` `{"old", "new"}`, `POST /groups/delete` `{"name"}` |
 | `GET /search?q=` | search every conversation (archived too), newest first |
 | `GET /waiting` | conversations that need you, most urgent first (Alt+N in ccc) |

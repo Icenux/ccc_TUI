@@ -105,11 +105,6 @@ def _move(api, rights, caller, ids, query, body) -> None:
         _account_given(rights, account)
 
 
-def _own_device(api, rights, caller, ids, query, body) -> None:
-    if ids[0] != caller:
-        raise forbidden()
-
-
 def _open(*_args) -> None:
     pass
 
@@ -153,10 +148,6 @@ def _allowed_folders(api, rights, caller, result: dict) -> dict:
     return dict(result, folders=[str(f) for f in device_rights.allowed_folders(api.storage, rights)], roots=True)
 
 
-def _devices(api, rights, caller, result: dict) -> dict:
-    return dict(result, devices=[d for d in result["devices"] if d["id"] == caller])
-
-
 # (method, route pattern) → (check, filter). Routes of one conversation (CONVERSATION…) are open with the
 # conversation check, except those in CLOSED_CONVERSATION_ROUTES; POST …/account checks the account too.
 OPEN: dict[tuple[str, str], tuple[Callable, Callable | None]] = {
@@ -181,8 +172,8 @@ OPEN: dict[tuple[str, str], tuple[Callable, Callable | None]] = {
     ("GET", "/allowed-folders"): (_open, _allowed_folders),
     ("GET", "/launch-presets"): (_open, None),
     ("GET", "/prompt-presets"): (_open, None),
-    ("GET", "/devices"): (_open, _devices),
-    ("DELETE", "/devices/(\\d+)"): (_own_device, None),
+    ("GET", "/devices"): (_open, None),  # every device sees and signs out only itself (Api.devices)
+    ("DELETE", "/devices/(\\d+)"): (_open, None),
     ("GET", "/workflow-templates"): (_open, None),
     ("POST", "/reviews/(\\d+)/apply"): (_review, None),
     ("POST", CONVERSATION + "/account"): (_move, None),

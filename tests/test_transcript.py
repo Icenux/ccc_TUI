@@ -418,6 +418,21 @@ def test_claude_codes_own_meta_lines_are_no_human_message(tmp_path, monkeypatch)
     assert (summary.first_prompt, summary.message_count) == ("do work", 1)
 
 
+def test_claude_codes_summary_after_compacting_is_only_a_mark(tmp_path):
+    """The summary Claude Code writes after compacting the context is a user line nobody wrote: only a mark that the
+    context was compacted, not the person's message (ccc_android#126)."""
+    path = tmp_path / "sid.jsonl"
+    path.write_text(
+        _line({"type": "user", "message": {"role": "user", "content": "do work"}, "timestamp": "2026-09-04T10:33:00.000Z"})
+        + _line({"type": "user", "isCompactSummary": True, "isVisibleInTranscriptOnly": True,
+                 "message": {"role": "user", "content": "This session is being continued from a previous conversation…"},
+                 "timestamp": "2026-09-04T11:00:00.000Z"})
+        + _line({"type": "user", "message": {"role": "user", "content": "go on"}, "timestamp": "2026-09-04T11:01:00.000Z"})
+    )
+    events, _offset = parse_transcript_events(path)
+    assert [(e.kind, e.text) for e in events] == [("human", "do work"), ("compact", ""), ("human", "go on")]
+
+
 def test_the_default_transcripts_are_where_claude_code_keeps_them(tmp_path, monkeypatch):
     """Started with CLAUDE_CONFIG_DIR, the account's transcripts are in that folder, not in ~/.claude (#375)."""
     from ccc import transcript

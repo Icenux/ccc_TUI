@@ -149,6 +149,10 @@ def _events_from_line(data: dict) -> list[TranscriptEvent]:
     if line_type == "user":
         if data.get("isMeta"):
             return []  # written by Claude Code itself (a caveat, a skill's text), not by the person
+        if data.get("isCompactSummary"):
+            # Claude Code's own summary after compacting the context ("This session is being continued…"): a user
+            # line, but nobody wrote it. Only a mark that the context was compacted is shown (ccc_android#126).
+            return [TranscriptEvent(kind="compact", text="", timestamp=timestamp)]
         content = message.get("content")
         if isinstance(content, str):
             return [TranscriptEvent(kind="human", text=content, timestamp=timestamp)]

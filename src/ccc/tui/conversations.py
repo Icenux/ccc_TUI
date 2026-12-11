@@ -295,6 +295,11 @@ class ConversationsScreen(SidebarScreen):
     ConversationsScreen .message-box-assistant {
         border: round $ccc-claude;
     }
+    ConversationsScreen .compact-mark {
+        width: 100%;
+        text-align: center;
+        margin: 1 0;
+    }
     ConversationsScreen .message-box-queued {
         border: round $ccc-line;
         color: $text-muted;
@@ -1091,6 +1096,10 @@ class ConversationsScreen(SidebarScreen):
                 collapsed=True,
                 classes="tool-call",
             )
+        if event.kind == "compact":
+            # Claude Code's summary after compacting: not the person's message, only a mark (ccc_android#126).
+            return Static(Content.assemble(("── " + _("Context compacted") + " ──", "dim"), "  ", (time_str, "dim")),
+                          classes="compact-mark")
         header = Static(Content.assemble((_("You") if event.kind == "human" else "Claude", "bold"), "  ", (time_str, "dim")))
         if event.kind == "human":
             return Vertical(header, Static(Content(event.text)), classes="message-box message-box-human")

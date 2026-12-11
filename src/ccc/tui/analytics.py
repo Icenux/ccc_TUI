@@ -51,15 +51,17 @@ def _limit_label(limit) -> str:
 
 
 def build_usage_gauges(usage: ProUsage | None) -> list[UsageGauge]:
-    """One gauge per limit the account has: the ones Anthropic lists as
-    applying now (which ones depends on the plan — a 5-hour window, a weekly
-    one, one per model — and may change, so none is assumed). Without
+    """One gauge per limit the account has: every one Anthropic lists for it
+    (which ones depends on the plan — a 5-hour window, a weekly one, one per
+    model — and may change, so none is assumed). Not only those marked
+    active: Anthropic marks the one binding now, so a Pro plan showed its
+    5-hour window or its week, never both (Icenux/ccc_android#109). Without
     Anthropic's list: the windows it reports."""
     if usage is None:
         return []
     if usage.limits:
         return [UsageGauge(_limit_label(x), x.percent, _format_reset(x.resets_at) if x.resets_at else "")
-                for x in usage.limits if x.active]
+                for x in usage.limits]
     gauges = []
     if usage.five_hour:
         gauges.append(UsageGauge(_("5-hour"), usage.five_hour.utilization_pct, _format_reset(usage.five_hour.resets_at)))

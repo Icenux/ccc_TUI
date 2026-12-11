@@ -278,7 +278,7 @@ def test_day_axis_labels_days_under_the_bars():
     assert day_axis(0, 40) == ""
 
 
-def test_gauges_are_the_limits_anthropic_lists_as_applying():
+def test_gauges_are_every_limit_anthropic_lists():
     from datetime import datetime, timezone
     from ccc.usage_api import Limit, ProUsage, WindowUsage
 
@@ -290,8 +290,9 @@ def test_gauges_are_the_limits_anthropic_lists_as_applying():
         Limit("weekly_scoped", 90, reset, active=False, model="Opus"),
     ])
     gauges = build_usage_gauges(usage)
-    # A plan without a 5-hour window shows none — even though an old field still says 100 %.
-    assert [(g.label, g.percentage) for g in gauges] == [("Weekly (all models)", 6.4), ("Weekly · Fable", 2)]
+    # The list, not the old fields (the 5-hour one still says 100 %); the ones not binding now too (ccc_android#109).
+    assert [(g.label, g.percentage) for g in gauges] == [
+        ("5-hour", 0), ("Weekly (all models)", 6.4), ("Weekly · Fable", 2), ("Weekly · Opus", 90)]
 
 
 @pytest.mark.asyncio

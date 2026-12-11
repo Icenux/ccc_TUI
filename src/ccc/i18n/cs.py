@@ -2891,4 +2891,7 @@ CS: dict[str, str] = {
     "Only PNG, JPEG, GIF or WebP images can be sent.": "Poslat jde jen obrázek PNG, JPEG, GIF nebo WebP.",
     "At most {n} images in one message.": "V jedné zprávě nejvýš {n} obrázky.",
     "No such image.": "Takový obrázek tu není.",
+    # Claude Code's summary after compacting (ccc_android#126)
+    "context compacted": "kontext zkompaktován",
+    "Context compacted": "Kontext zkompaktován",
 }

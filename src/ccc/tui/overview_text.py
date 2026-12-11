@@ -18,6 +18,7 @@ def kind_label(kind: str) -> str:
         "assistant_text": "Claude",
         "tool_call": _("tool"),
         "tool_result": _("result"),
+        "compact": _("context compacted"),
     }.get(kind, kind)
 
 STATE_STYLES = {

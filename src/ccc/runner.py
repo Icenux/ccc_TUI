@@ -6,7 +6,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from ccc import mcp_servers, plugins, profiles
+from ccc import images, mcp_servers, plugins, profiles
 from ccc.i18n import _
 from ccc.models import RunStatus
 
@@ -249,7 +249,8 @@ def build_command(
         flags = plugins.resolve_flags(mcp_servers.resolve_flags(flags, project_path, profile), profile)
     # The prompt goes last, after "--": one that starts with a dash ("- item") would otherwise be read as an
     # option ("error: unknown option") and the task would fail before Claude starts.
-    command = ["claude", *session_flag, *first, "-p", "--output-format", "json", *flags]
+    # The images sent in conversations (ccc.images): read without a question to approve.
+    command = ["claude", *session_flag, *first, "-p", "--output-format", "json", *flags, *images.launch_flags()]
     return command if prompt_on_stdin(prompt) else [*command, "--", prompt]
 
 

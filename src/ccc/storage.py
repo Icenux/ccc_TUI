@@ -1047,8 +1047,9 @@ class Storage:
             conn.execute("DELETE FROM queues WHERE id = ?", (queue_id,))
             conn.commit()
         if row is not None:
-            from ccc import ccc_events
+            from ccc import ccc_events, images
 
+            images.delete_for(queue_id)  # the images sent in it (ccc_android#113) go with it
             ccc_events.emit(self, "conversation.deleted", {"conversation_id": queue_id, "conversation": row["name"],
                                                            "folder": row["project_path"]})
 

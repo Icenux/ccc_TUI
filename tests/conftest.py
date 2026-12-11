@@ -38,6 +38,12 @@ def _no_real_tmux(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _images_dir(tmp_path_factory, monkeypatch):
+    """The images sent in conversations (ccc.images) in a folder of the test's own — none until one is sent."""
+    monkeypatch.setenv("CCC_IMAGES_DIR", str(tmp_path_factory.mktemp("ccc-images") / "images"))
+
+
+@pytest.fixture(autouse=True)
 def tmux_dir(tmp_path_factory, monkeypatch):
     """ccc's tmux sockets (ccc.tmux) in a directory of the test's own, and
     no servers from before #280: the real ones on this machine must not

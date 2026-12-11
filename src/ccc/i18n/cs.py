@@ -2883,4 +2883,12 @@ CS: dict[str, str] = {
     'admin': 'admin',
     'restricted': 'omezené',
     'Rights saved.': 'Práva uložena.',
+
+    # Images in a conversation (ccc_android#113)
+    "An image is empty.": "Obrázek je prázdný.",
+    "An image is bigger than 5 MB.": "Obrázek je větší než 5 MB.",
+    "An image isn't valid base64.": "Obrázek není platné base64.",
+    "Only PNG, JPEG, GIF or WebP images can be sent.": "Poslat jde jen obrázek PNG, JPEG, GIF nebo WebP.",
+    "At most {n} images in one message.": "V jedné zprávě nejvýš {n} obrázky.",
+    "No such image.": "Takový obrázek tu není.",
 }

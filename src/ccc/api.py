@@ -21,7 +21,9 @@ GET  /api/v1/status                       daemon, counts, language, the update f
 GET  /api/v1/conversations[?archived=1]   the list, with groups, each folder's git state and the latest goal loop
 GET  /api/v1/conversations/{id}           one, with its queued messages and approvals
 GET  /api/v1/conversations/{id}/messages  the transcript (?after=N new ones, ?before=N older, ?limit=)
-POST /api/v1/conversations/{id}/messages  {"text"}: queue a message
+POST /api/v1/conversations/{id}/messages  {"text", "images": [base64]}: queue a message, with up to 4 images (PNG, JPEG, GIF, WebP, 5 MB each)
+GET  /api/v1/conversations/{id}/images/{name}  an image sent in the conversation (a message's "image_files")
+GET  /api/v1/conversations/{id}/messages/{index}/images/{n}  a picture of a transcript event (its "images": how many)
 POST /api/v1/conversations/{id}/retry     retry / resume a blocked or paused one
 POST /api/v1/conversations/{id}/seen      mark it read
 DELETE /api/v1/conversations/{id}         delete it from ccc (not while it runs)
@@ -86,7 +88,7 @@ from ccc.api_notes import NoteEndpoints
 from ccc.api_pipelines import PipelineEndpoints
 from ccc.api_subagent_runs import SubagentRunEndpoints
 from ccc.api_subagents import SubagentEndpoints
-from ccc import api_audit, api_rights, api_scope, device_rights
+from ccc import api_audit, api_rights, api_scope, device_rights, images
 from ccc.api_common import ApiError, account_of, fingerprint, flag_of, ids_of, int_of, iso, route, text_of
 from ccc.api_views import ViewEndpoints
 from ccc.heartbeat import daemon_alive
@@ -106,6 +108,16 @@ CALLER = "_device"  # the device making the request, put in the query by the han
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8737
 MAX_BODY = 1024 * 1024
+# A message may carry images (ccc_android#113): base64 of images.MAX_PER_MESSAGE × images.MAX_BYTES and its text.
+MAX_MESSAGE_BODY = images.MAX_PER_MESSAGE * images.MAX_BYTES * 4 // 3 + MAX_BODY
+_MESSAGE_PATH = re.compile(r"/api/v1/conversations/\d+/messages")
+
+
+@dataclass
+class RawBody:
+    """An answer that is a file, not JSON: an image of a conversation."""
+    data: bytes
+    content_type: str
 MESSAGES_LIMIT = 200
 MESSAGES_MAX = 1000  # however many are asked for (the app asks for 100)
 DEVICE_NAME_LENGTH = 60
@@ -222,6 +234,8 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/conversations/(\d+)/messages", lambda ids, q, b: self.messages(
                 *ids, after=int_of(q, "after"), before=int_of(q, "before"), limit=int_of(q, "limit") or MESSAGES_LIMIT)),
             ok(r"/conversations/(\d+)/messages", lambda ids, q, b: self.send(*ids, b), "POST", HTTPStatus.CREATED),
+            ok(r"/conversations/(\d+)/images/([0-9a-f]{32}\.(?:png|jpg|gif|webp))", lambda ids, q, b: self.image(*ids)),
+            ok(r"/conversations/(\d+)/messages/(\d+)/images/(\d+)", lambda ids, q, b: self.transcript_image(*ids)),
             ok(r"/conversations/(\d+)/retry", lambda ids, q, b: self.retry(*ids), "POST"),
             ok(r"/conversations/(\d+)/seen", lambda ids, q, b: self.seen(*ids), "POST"),
             ok(r"/conversations/(\d+)/rename", lambda ids, q, b: self.rename(*ids, b), "POST"),
@@ -481,6 +495,10 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                     "time": iso(e.timestamp),
                     "tool_use_id": e.tool_use_id,
                     "detail": e.detail,
+                    # Pictures of the event itself (GET …/messages/{index}/images/{n}) and those its text names
+                    # (GET …/images/{name}): ccc_android#113.
+                    "images": len(e.images),
+                    "image_files": images.names_in(e.text) if e.kind == "human" else [],
                 }
                 for i, e in enumerate(events[start:end], start)
             ],
@@ -495,12 +513,51 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             raise ApiError(HTTPStatus.CONFLICT, str(exc)) from exc
 
     def send(self, queue_id: int, body: dict) -> dict:
+        """{"text", "images": [base64, …]}: a message, with images if any (ccc_android#113) — each kept on the
+        computer and named in the message by a line "[Image: /path]", which Claude Code reads."""
         self._active(queue_id)
-        text = body.get("text")
-        if not isinstance(text, str) or not text.strip():
+        text = body.get("text", "")
+        sent = body.get("images") or []
+        if not isinstance(text, str) or not isinstance(sent, list):
             raise ApiError(HTTPStatus.BAD_REQUEST, _("The message is empty."))
-        item = send_message(self.storage, queue_id, text)
+        if len(sent) > images.MAX_PER_MESSAGE:
+            raise ApiError(HTTPStatus.BAD_REQUEST, _("At most {n} images in one message.").format(n=images.MAX_PER_MESSAGE))
+        try:
+            pictures = [images.decode(one) for one in sent]  # all checked before any is kept
+        except images.ImageRefused as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from exc
+        if not text.strip() and not pictures:
+            raise ApiError(HTTPStatus.BAD_REQUEST, _("The message is empty."))
+        paths = [images.save(queue_id, data) for data in pictures]
+        item = send_message(self.storage, queue_id, images.with_images(text, paths))
         return {"id": item.id, "text": item.prompt_text}
+
+    def image(self, queue_id: int, name: str) -> RawBody:
+        """One image sent in the conversation, by the name its message gives — never another file."""
+        self._queue(queue_id)
+        path = images.file_of(queue_id, name)
+        if path is None:
+            raise ApiError(HTTPStatus.NOT_FOUND, _("No such image."))
+        return RawBody(path.read_bytes(), images.TYPES[path.suffix])
+
+    def transcript_image(self, queue_id: int, index: int, number: int) -> RawBody:
+        """The number-th picture of a transcript event (GET …/messages gives how many: "images") — one pasted
+        in the terminal, a screenshot Claude took and read."""
+        import base64
+        import binascii
+
+        events = self._events(self._queue(queue_id).session_id)
+        pictures = events[index].images if 0 <= index < len(events) else ()
+        if not 0 <= number < len(pictures):
+            raise ApiError(HTTPStatus.NOT_FOUND, _("No such image."))
+        media_type, encoded = pictures[number]
+        try:
+            data = base64.b64decode(encoded)
+        except (binascii.Error, ValueError) as exc:
+            raise ApiError(HTTPStatus.NOT_FOUND, _("No such image.")) from exc
+        if images.kind_of(data) is None:
+            raise ApiError(HTTPStatus.NOT_FOUND, _("No such image."))
+        return RawBody(data, images.TYPES[images.kind_of(data)])
 
     def retry(self, queue_id: int) -> dict:
         self._queue(queue_id)
@@ -1154,7 +1211,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._events()
                 return
             query[CALLER] = str(self._device.id)
-            body = self._body() if method == "POST" else {}
+            body = self._body(url.path) if method == "POST" else {}
             status, result = self.api.route(method, url.path, query, body)
         except api_scope.FolderNotAllowed as exc:
             status, result = exc.status, {"error": exc.message}
@@ -1236,9 +1293,10 @@ class _Handler(BaseHTTPRequestHandler):
             return HTTPStatus.BAD_REQUEST, {"error": str(exc)}
         return HTTPStatus.ACCEPTED, {"run": run.id}
 
-    def _body(self) -> dict:
+    def _body(self, path: str = "") -> dict:
         length = self._declared_length()
-        if length is None or length > MAX_BODY:  # a chunked body was never read either: refused, not taken for empty
+        limit = MAX_MESSAGE_BODY if _MESSAGE_PATH.fullmatch(path) else MAX_BODY
+        if length is None or length > limit:  # a chunked body was never read either: refused, not taken for empty
             raise ApiError(HTTPStatus.BAD_REQUEST, _("Bad request body."))
         raw = self.rfile.read(length) if length else b"{}"
         self._body_read = True
@@ -1251,9 +1309,14 @@ class _Handler(BaseHTTPRequestHandler):
         return body
 
     def _send(self, status: HTTPStatus, result: object) -> None:
-        data = json.dumps(result, ensure_ascii=False).encode()
+        if isinstance(result, RawBody):
+            data, kind = result.data, result.content_type
+        else:
+            data, kind = json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8"
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", kind)
+        if isinstance(result, RawBody):
+            self.send_header("Cache-Control", "private, max-age=86400")  # an image's name never changes
         self.send_header("Content-Length", str(len(data)))
         if self._body_left_unread():
             self.send_header("Connection", "close")  # also makes the server close it (close_connection)

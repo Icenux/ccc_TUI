@@ -51,6 +51,8 @@ class TranscriptEvent:
     tool_use_id: str | None = None
     # tool_call: the full input as pretty JSON (text is a short preview).
     detail: str | None = None
+    # The pictures in it, as (media type, base64) — a pasted image, a screenshot Claude read (ccc_android#113).
+    images: tuple[tuple[str, str], ...] = ()
 
 
 def find_transcript_path(session_id: str) -> Path | None:
@@ -106,6 +108,18 @@ def tool_preview(tool_input) -> str:
     return text
 
 
+def _images_of(content) -> tuple[tuple[str, str], ...]:
+    """The base64 images among a message's or a tool result's blocks."""
+    if not isinstance(content, list):
+        return ()
+    found = []
+    for block in content:
+        source = block.get("source") if isinstance(block, dict) and block.get("type") == "image" else None
+        if isinstance(source, dict) and source.get("type") == "base64" and isinstance(source.get("data"), str):
+            found.append((str(source.get("media_type") or "image/png"), source["data"]))
+    return tuple(found)
+
+
 def _tool_result_text(content) -> str:
     if isinstance(content, str):
         text = content
@@ -146,14 +160,16 @@ def _events_from_line(data: dict) -> list[TranscriptEvent]:
                 block.get("text", "") for block in content
                 if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
             )
-            if text:
-                events.append(TranscriptEvent(kind="human", text=text, timestamp=timestamp))
+            pictures = _images_of(content)
+            if text or pictures:
+                events.append(TranscriptEvent(kind="human", text=text, timestamp=timestamp, images=pictures))
             events.extend(
                 TranscriptEvent(
                     kind="tool_result",
                     text=_tool_result_text(block.get("content")),
                     timestamp=timestamp,
                     tool_use_id=block.get("tool_use_id"),
+                    images=_images_of(block.get("content")),
                 )
                 for block in content
                 if isinstance(block, dict) and block.get("type") == "tool_result"

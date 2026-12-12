@@ -44,7 +44,9 @@ def every_project_root() -> list[Path]:
 
 @dataclass
 class TranscriptEvent:
-    kind: str  # "human" | "assistant_text" | "tool_call" | "tool_result"
+    # "human" | "assistant_text" | "tool_call" | "tool_result" | "compact" | "command" (a slash command the person
+    # ran: "/model opus") | "command_output" (what it printed), ccc_android#132.
+    kind: str
     text: str
     timestamp: datetime
     # tool_call / tool_result: pairs a result with its call.
@@ -138,6 +140,47 @@ def parse_timestamp(raw: str) -> datetime:
     return datetime.fromisoformat(raw.replace("Z", "+00:00"))
 
 
+# How Claude Code writes a slash command into the transcript: tags around the command, its arguments and what it
+# printed. Any command reads the same — a built-in one, the person's own, a skill — so no name is known here.
+_COMMAND_RE = re.compile(r"\s*(?:<(command-(?:name|message|args))>(.*?)</\1>\s*)+", re.DOTALL)
+_COMMAND_PART_RE = re.compile(r"<(command-(?:name|args))>(.*?)</\1>", re.DOTALL)
+_LOCAL_RE = re.compile(r"\s*<(local-command-(?:stdout|stderr|caveat))>(.*?)</\1>\s*", re.DOTALL)
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def _person_events(text: str, timestamp: datetime, pictures: tuple = ()) -> list[TranscriptEvent]:
+    """A user line's text: what the person wrote ("human"), or the slash commands they ran and what those printed,
+    which come first. Claude Code writes a command run just before a message into that message's line —
+    "/remote-control" and "OK, now…" are two things, and the message must not be lost behind the command.
+    The caveat Claude Code adds for the model ("run directly in Claude Code…") and an empty output are left out."""
+    events: list[TranscriptEvent] = []
+    position = 0
+    while position < len(text):
+        command = _COMMAND_RE.match(text, position)
+        if command and command.group(0).strip():
+            parts = {tag: value.strip() for tag, value in _COMMAND_PART_RE.findall(command.group(0))}
+            name = parts.get("command-name", "")
+            if name:
+                line = ("/" + name.lstrip("/") + " " + parts.get("command-args", "")).strip()
+                events.append(TranscriptEvent(kind="command", text=line, timestamp=timestamp))
+            position = command.end()
+            continue
+        local = _LOCAL_RE.match(text, position)
+        if local:
+            printed = _ANSI_RE.sub("", local.group(2)).strip()
+            if printed and local.group(1) != "local-command-caveat":
+                events.append(TranscriptEvent(kind="command_output", text=printed, timestamp=timestamp))
+            position = local.end()
+            continue
+        break
+    rest = text[position:]
+    if position == 0:
+        rest = text  # a message as written, its spaces kept
+    if rest.strip() or pictures:
+        events.append(TranscriptEvent(kind="human", text=rest, timestamp=timestamp, images=pictures))
+    return events
+
+
 def _events_from_line(data: dict) -> list[TranscriptEvent]:
     line_type = data.get("type")
     message = data.get("message") or {}
@@ -155,7 +198,7 @@ def _events_from_line(data: dict) -> list[TranscriptEvent]:
             return [TranscriptEvent(kind="compact", text="", timestamp=timestamp)]
         content = message.get("content")
         if isinstance(content, str):
-            return [TranscriptEvent(kind="human", text=content, timestamp=timestamp)]
+            return _person_events(content, timestamp)
         if isinstance(content, list):
             events = []
             # A prompt sent with an attachment (an image, a file) is a list too: its text blocks are what the
@@ -166,7 +209,7 @@ def _events_from_line(data: dict) -> list[TranscriptEvent]:
             )
             pictures = _images_of(content)
             if text or pictures:
-                events.append(TranscriptEvent(kind="human", text=text, timestamp=timestamp, images=pictures))
+                events.extend(_person_events(text, timestamp, pictures))
             events.extend(
                 TranscriptEvent(
                     kind="tool_result",

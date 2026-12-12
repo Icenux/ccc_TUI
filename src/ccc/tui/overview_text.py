@@ -19,6 +19,8 @@ def kind_label(kind: str) -> str:
         "tool_call": _("tool"),
         "tool_result": _("result"),
         "compact": _("context compacted"),
+        "command": _("command"),
+        "command_output": _("command output"),
     }.get(kind, kind)
 
 STATE_STYLES = {

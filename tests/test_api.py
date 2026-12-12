@@ -539,6 +539,24 @@ def test_search_export_and_files(storage, tmp_path, projects):
     assert endpoint.files(q.id, "limit") == ["src/limits.py"]
 
 
+def test_the_slash_commands_of_a_conversation_are_its_claude_codes(storage, tmp_path, monkeypatch):
+    from ccc import slash_commands
+
+    q = _queue(storage, tmp_path)
+    endpoint = api.Api(storage)
+    assert endpoint.route("GET", f"/api/v1/conversations/{q.id}/commands", {}, {})[1] == {
+        "commands": [{"name": c.name, "description": "", "argument_hint": "", "aliases": []} for c in slash_commands.FALLBACK],
+        "from_claude": False}
+
+    asked = []
+    monkeypatch.setattr(slash_commands, "fetch", lambda folder, account=None: asked.append(folder) or [
+        slash_commands.SlashCommand("model", "Set the AI model", "<model>", ("m",))])
+    assert endpoint.slash_commands(q.id) == {
+        "commands": [{"name": "model", "description": "Set the AI model", "argument_hint": "<model>", "aliases": ["m"]}],
+        "from_claude": True}
+    assert asked == [q.project_path]
+
+
 def test_waiting_prompt_presets_and_sessions(storage, tmp_path, projects, monkeypatch):
     from ccc.prompt_presets import PromptPreset, save_prompt_presets
 

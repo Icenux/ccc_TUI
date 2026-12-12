@@ -300,6 +300,18 @@ class ConversationsScreen(SidebarScreen):
         text-align: center;
         margin: 1 0;
     }
+    ConversationsScreen .command-line {
+        width: 100%;
+        text-align: right;
+        margin: 1 1 0 0;
+        color: $ccc-human;
+    }
+    ConversationsScreen .command-output {
+        padding: 0 2;
+        border-left: tall $panel-lighten-2;
+        margin: 0 0 1 2;
+        color: $text-muted;
+    }
     ConversationsScreen .message-box-queued {
         border: round $ccc-line;
         color: $text-muted;
@@ -1100,6 +1112,11 @@ class ConversationsScreen(SidebarScreen):
             # Claude Code's summary after compacting: not the person's message, only a mark (ccc_android#126).
             return Static(Content.assemble(("── " + _("Context compacted") + " ──", "dim"), "  ", (time_str, "dim")),
                           classes="compact-mark")
+        if event.kind == "command":
+            # A slash command the person ran ("/model opus"), any command: as typed, not a message (ccc_android#132).
+            return Static(Content.assemble((event.text, "bold"), "  ", (time_str, "dim")), classes="command-line")
+        if event.kind == "command_output":
+            return Static(Content(event.text), classes="command-output")
         header = Static(Content.assemble((_("You") if event.kind == "human" else "Claude", "bold"), "  ", (time_str, "dim")))
         if event.kind == "human":
             return Vertical(header, Static(Content(event.text)), classes="message-box message-box-human")

@@ -433,6 +433,40 @@ def test_claude_codes_summary_after_compacting_is_only_a_mark(tmp_path):
     assert [(e.kind, e.text) for e in events] == [("human", "do work"), ("compact", ""), ("human", "go on")]
 
 
+def test_a_slash_command_and_what_it_printed_are_their_own_events(tmp_path):
+    """Any slash command Claude Code wrote into the transcript is a "command" ("/model Opus"), what it printed a
+    "command_output" without colours, the caveat for the model nothing. A message written after a command in the
+    same line stays the person's message (ccc_android#132)."""
+    command = ("<command-name>/remote-control</command-name>\n            <command-message>remote-control</command-message>"
+               "\n            <command-args></command-args>\n")
+    path = tmp_path / "sid.jsonl"
+    path.write_text(
+        _line({"type": "user", "message": {"role": "user", "content": "<local-command-caveat>Caveat: run directly in Claude"
+                                                                    " Code.</local-command-caveat>"},
+               "timestamp": "2026-09-04T10:30:00.000Z"})
+        + _line({"type": "user", "message": {"role": "user", "content": "<command-name>/model</command-name>\n"
+                 "            <command-message>model</command-message>\n            <command-args>Opus</command-args>"},
+                 "timestamp": "2026-09-04T10:31:00.000Z"})
+        + _line({"type": "user", "message": {"role": "user", "content": "<local-command-stdout>Set model to \x1b[1mOpus 5.5"
+                                                                      "\x1b[22m</local-command-stdout>"},
+                 "timestamp": "2026-09-04T10:31:01.000Z"})
+        + _line({"type": "user", "message": {"role": "user", "content": [
+            {"type": "text", "text": command}, {"type": "text", "text": "<local-command-stdout></local-command-stdout>\n"},
+            {"type": "text", "text": "OK, now the tests"}]}, "timestamp": "2026-09-04T10:32:00.000Z"})
+        + _line({"type": "user", "message": {"role": "user", "content": "<command-message>pr-description is running…"
+                 "</command-message>\n<command-name>/pr-description</command-name>\n<command-args>main</command-args>"},
+                 "timestamp": "2026-09-04T10:33:00.000Z"})
+        + _line({"type": "user", "message": {"role": "user", "content": "what does <command-name> mean?"},
+                 "timestamp": "2026-09-04T10:34:00.000Z"})
+    )
+    events, _offset = parse_transcript_events(path)
+    assert [(e.kind, e.text) for e in events] == [
+        ("command", "/model Opus"), ("command_output", "Set model to Opus 5.5"),
+        ("command", "/remote-control"), ("human", "OK, now the tests"),
+        ("command", "/pr-description main"), ("human", "what does <command-name> mean?"),
+    ]
+
+
 def test_the_default_transcripts_are_where_claude_code_keeps_them(tmp_path, monkeypatch):
     """Started with CLAUDE_CONFIG_DIR, the account's transcripts are in that folder, not in ~/.claude (#375)."""
     from ccc import transcript

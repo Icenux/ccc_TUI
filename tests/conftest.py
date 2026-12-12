@@ -75,6 +75,16 @@ def _models(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _slash_commands(tmp_path_factory, monkeypatch):
+    """Claude Code's slash commands (ccc.slash_commands): never asked from a test — no claude runs —, kept in a
+    folder of the test's own. Without an answer the few of FALLBACK are offered."""
+    from ccc import slash_commands
+
+    monkeypatch.setattr(slash_commands, "CACHE_PATH", tmp_path_factory.mktemp("ccc-slash") / "slash_commands_cache.json")
+    monkeypatch.setattr(slash_commands, "fetch", lambda folder, account=None: None)
+
+
+@pytest.fixture(autouse=True)
 def tmux_dir(tmp_path_factory, monkeypatch):
     """ccc's tmux sockets (ccc.tmux) in a directory of the test's own, and
     no servers from before #280: the real ones on this machine must not

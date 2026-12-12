@@ -46,6 +46,8 @@ class FakeTmux:
             return DeliveryResult(delivered=True)
 
         monkeypatch.setattr(ms, "paste_and_submit", paste)
+        monkeypatch.setattr(ms, "paste_into_prompt",
+                            lambda qid, text: paste(qid, text) if ms.takes_typed_input(self.pane_text) else None)
 
         def discover():
             return [
@@ -140,7 +142,11 @@ async def test_delivers_while_claude_works_but_never_into_a_dialog(storage, proj
     async def body():
         await asyncio.sleep(0.2)
         assert tmux.pasted == []  # an approval waits on the screen
-        tmux.pane_text = "● Waiting for the background tests…\n\n────\n❯ \n────\n  ⏵⏵ accept edits on\n"
+        tmux.pane_text = "Something new, no input box under it\n ❯ Go on\n"
+        await asyncio.sleep(0.2)
+        assert tmux.pasted == []  # not sure it is the input box: wait
+        rule = "─" * 40
+        tmux.pane_text = f"● Waiting for the background tests…\n\n{rule}\n❯ \n{rule}\n  ⏵⏵ accept edits on\n"
         assert await _until(lambda: tmux.pasted == ["line 1\nline 2"])
         assert await _until(lambda: not storage.list_pending_items(q.id))
 

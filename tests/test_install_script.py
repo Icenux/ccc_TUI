@@ -61,8 +61,9 @@ def test_an_update_writes_the_units_again_and_reloads_systemd_before_the_restart
     unit = (units / "ccc.service").read_text()
     assert "KillMode=process" in unit and f'ExecStart="{checkout}/.venv/bin/ccc-daemon"' in unit
     assert "@" not in unit
-    reload, restart = calls.index("--user daemon-reload"), calls.index("--user restart ccc.service ccc-tui.service")
+    reload, restart = calls.index("--user daemon-reload"), calls.index("--user restart ccc.service")  # the TUI quits by itself (#447)
     assert reload < restart  # the new unit is in force when the daemon is stopped
+    assert not any("ccc-tui.service" in call for call in calls if "restart" in call)
     assert not any("--now" in call for call in calls)  # nothing is started by the script itself
     assert not (units / "ccc-api.service").exists()  # only what was installed before
 

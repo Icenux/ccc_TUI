@@ -15,6 +15,27 @@ def _running_ccc_has_no_version(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _not_in_the_developers_checkout(monkeypatch):
+    """ccc looks at the checkout it runs from (updates: its branch, uncommitted changes, a fetch to update) — in the
+    tests that is the developer's own repository. No test may run git there: a git killed at its timeout left its
+    .git/index.lock behind, and the developer's next commit failed. A test that wants a checkout makes its own."""
+    from pathlib import Path
+
+    from ccc import updates
+    from ccc.instance import PROJECT_DIR
+
+    real = updates._git
+    own = PROJECT_DIR.resolve()
+
+    def guarded(repo, *args, **kwargs):
+        if Path(repo).resolve() == own:
+            raise OSError("no git in the developer's checkout from a test")
+        return real(repo, *args, **kwargs)
+
+    monkeypatch.setattr(updates, "_git", guarded)
+
+
+@pytest.fixture(autouse=True)
 def _no_live_usage_api(monkeypatch):
     # The daemon reads the account's usage (a live HTTPS request) before
     # starting items and after rate limits. Tests must never hit the

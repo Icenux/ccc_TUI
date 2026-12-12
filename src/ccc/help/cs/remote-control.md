@@ -9,8 +9,8 @@ zkontrolovat dlouhý úkol a odpovědět na Claudovu otázku.
   a v jejím detailu fronty (`Enter` na Přehledu). Objeví se i v seznamu
   tvých relací v aplikaci Claude.
 - Zprávy z telefonu i z ccc jdou do téže konverzace; [fronta
-  úkolů](tasks.md) v ccc funguje dál — úkol se vloží, kdykoli je Claude
-  nečinný.
+  úkolů](tasks.md) v ccc funguje dál — úkol se vloží, jakmile Claude Code
+  přijímá psaní, jako bys ho napsal(a).
 - Schválení nástrojů se v takové konverzaci odpovídá přímo v relaci —
   v jejím panelu v ccc nebo v telefonu.
 - Pokud Claude během práce narazí na limit využití, nejdřív se zařadí

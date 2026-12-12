@@ -51,10 +51,13 @@ ním čekají taky. Seznam úkolů má sloupec *Kdy* a řádek pod konverzací
 
 ## Jak se úkol posílá
 
-- **Claude Code vedle ccc** (konverzace založené přes `N`): ccc počká,
-  až bude Claude nečinný, a úkol do něj vloží, jako bys ho napsal(a).
-  Odpověď je přímo v Claude Code. Nečinný znamená, že Claude dokončil svůj
-  tah — co nechal běžet na pozadí (shell, monitor), úkol nezdrží.
+- **Claude Code vedle ccc** (konverzace založené přes `N`): ccc úkol
+  vloží, jako bys ho napsal(a), i když Claude pracuje nebo čeká na něco
+  na pozadí. Claude Code si ho přečte během svého tahu nebo hned po něm,
+  stejně jako to, co napíšeš do jeho terminálu. Odpověď je přímo
+  v Claude Code. ccc počká jen tehdy, když je na obrazovce dialog
+  (schválení nástroje, otázka, důvěra ve složku), kde by Enter vybral
+  volbu, a když je dosažen limit využití.
 - **Konverzace na pozadí:** každý úkol je jeden běh `claude -p`; odpověď
   se objeví v přepisu v ccc.
   V git repozitáři se výsledek může commitnout — viz [Git](git.md).

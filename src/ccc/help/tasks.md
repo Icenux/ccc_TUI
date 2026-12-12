@@ -52,11 +52,13 @@ under the conversation says when the next task starts (*Next task at
 
 ## How a task is sent
 
-- **Claude Code beside ccc** (conversations started with `N`): ccc waits
-  until Claude is idle and pastes the task in, as if you typed it. The
-  reply is right there in Claude Code. Idle means Claude has finished its
-  turn — something it left running in the background (a shell, a monitor)
-  doesn't hold the task back.
+- **Claude Code beside ccc** (conversations started with `N`): ccc pastes
+  the task in as if you typed it, also while Claude works or waits for
+  something in the background — Claude Code then reads it during or right
+  after its turn, as it does with what you type into its terminal. The
+  reply is right there in Claude Code. ccc waits only while a dialog is on
+  its screen (a tool's approval, a question, the folder trust), where Enter
+  would pick a choice, and while a usage limit is reached.
 - **Headless conversations:** each task is one `claude -p` run; the reply
   appears in ccc's transcript. In a git repository the result can be committed — see
   [Git](git.md).

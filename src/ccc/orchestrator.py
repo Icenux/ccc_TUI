@@ -952,10 +952,24 @@ class QueueRuntime:
             await self._limit_reached(queue, retry_at)
         self._managed_was_blocked = blocked
 
+    async def _takes_typed_input(self, queue: Queue, session) -> bool:
+        """Claude Code takes a message typed into it now, as in its terminal: idle, or working / waiting for a
+        background task — then Enter queues it and Claude reads it within or after its turn. Not while a dialog waits
+        on its screen (an approval, a question, the folder trust: Enter would choose there) nor on a usage limit
+        (Icenux/ccc_android#138: a message waited in ccc's queue while Claude Code only waited for results)."""
+        if session.status == "idle":
+            return True
+        if session.state == "blocked":
+            return False
+        from ccc import tile_agents
+
+        pane = await asyncio.to_thread(managed_sessions.capture, queue.id)
+        return bool(pane.strip()) and managed_sessions.limit_message(pane) is None and tile_agents.waiting_dialog(pane) is None
+
     async def _process_managed_item(self, queue: Queue, item: QueueItem) -> None:
         """Paste a queued prompt into the conversation's managed interactive
-        process once it's idle (it may be busy with a message sent from the
-        phone / claude.ai)."""
+        process as soon as it takes typed input (_takes_typed_input) — also while
+        it works, as typing into its terminal does."""
         waiting_since = asyncio.get_running_loop().time()
         reported = False
         while True:
@@ -975,7 +989,7 @@ class QueueRuntime:
                 # this wait and the dialog wait for each other forever.
                 await self._maintain_managed_session(current)
                 session = await self._managed_agent(current)
-                if session is not None and session.status == "idle":
+                if session is not None and await self._takes_typed_input(current, session):
                     break
             await self._wait_for_wake_or_poll(POLL_INTERVAL_SECONDS)
 

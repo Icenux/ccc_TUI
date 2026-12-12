@@ -46,6 +46,8 @@ class FakeTmux:
             return DeliveryResult(delivered=True)
 
         monkeypatch.setattr(ms, "paste_and_submit", paste)
+        monkeypatch.setattr(ms, "paste_into_prompt",
+                            lambda qid, text: paste(qid, text) if ms.takes_typed_input(self.pane_text) else None)
 
         def discover():
             return [
@@ -128,15 +130,23 @@ async def test_daemon_starts_process_and_reads_url_and_trust(storage, project_di
     assert "--remote-control" in cmd and "conv" in cmd
 
 
-async def test_delivers_only_when_idle(storage, project_dir, tmux):
+async def test_delivers_while_claude_works_but_never_into_a_dialog(storage, project_dir, tmux):
+    """As typing into its terminal: Claude Code takes a message while it works or waits for results (Enter queues
+    it there) — not while a dialog waits for a choice, where Enter would choose (Icenux/ccc_android#138)."""
     q = _rc(storage, project_dir)
     tmux.status = "busy"
+    tmux.pane_text = ("● Edit src/api/limits.py\n\n Do you want to make this edit to limits.py?\n ❯ 1. Yes\n"
+                      "   2. Yes, allow all edits during this session\n   3. No, and tell Claude what to do differently\n")
     storage.add_queue_item(q.id, "line 1\nline 2")
 
     async def body():
         await asyncio.sleep(0.2)
-        assert tmux.pasted == []
-        tmux.status = "idle"
+        assert tmux.pasted == []  # an approval waits on the screen
+        tmux.pane_text = "Something new, no input box under it\n ❯ Go on\n"
+        await asyncio.sleep(0.2)
+        assert tmux.pasted == []  # not sure it is the input box: wait
+        rule = "─" * 40
+        tmux.pane_text = f"● Waiting for the background tests…\n\n{rule}\n❯ \n{rule}\n  ⏵⏵ accept edits on\n"
         assert await _until(lambda: tmux.pasted == ["line 1\nline 2"])
         assert await _until(lambda: not storage.list_pending_items(q.id))
 

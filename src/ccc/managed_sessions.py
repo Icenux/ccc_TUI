@@ -369,6 +369,39 @@ def end(queue_id: int, sleep=time.sleep, clock=time.monotonic) -> None:
 _LIMIT_RE = re.compile(r"^⎿\s+You['’]ve hit your [\w\- ]{1,30}?limit\b")
 
 
+# Claude Code's input box: its prompt line between two rules (newer: "────"; older: a "╭──╮ │ > │ ╰──╯" box), with only
+# its status lines (mode, hints) under the lower rule.
+_RULE_RE = re.compile(r"^[╭╰]?[─━]{10,}[╮╯]?$")
+_CHOICE_RE = re.compile(r"^❯\s*\d+\.\s")
+_STATUS_LINES = 6  # a status line of your own can be a few lines high
+
+
+def prompt_on_screen(pane: str) -> bool:
+    """True when Claude Code's input box is the latest thing on its screen — typing goes into it (also while Claude
+    works, where Enter queues the message). False with a dialog in its place (an approval, a question, the folder
+    trust, anything new) and when unsure: what is pasted with Enter must never pick a dialog's choice
+    (Icenux/ccc_android#138)."""
+    lines = [ln.strip() for ln in pane.splitlines() if ln.strip()]
+    rules = [i for i, line in enumerate(lines) if _RULE_RE.match(line)]
+    if len(rules) < 2 or len(lines) - 1 - rules[-1] > _STATUS_LINES:
+        return False
+    box = [line.strip("│").strip() for line in lines[rules[-2] + 1:rules[-1]]]
+    return bool(box) and box[0].startswith(("❯", ">")) and not _CHOICE_RE.match(box[0])
+
+
+def takes_typed_input(pane: str) -> bool:
+    """The screen of a working Claude Code takes a typed message: its input box, no usage limit."""
+    return prompt_on_screen(pane) and limit_message(pane) is None
+
+
+def paste_into_prompt(queue_id: int, text: str) -> DeliveryResult | None:
+    """Paste and submit `text` if Claude Code's input box is on its screen right now (looked at just before the
+    paste, takes_typed_input); None, nothing pasted, when it isn't."""
+    if not takes_typed_input(capture(queue_id)):
+        return None
+    return paste_and_submit(queue_id, text)
+
+
 def limit_message(pane: str) -> str | None:
     """The "You've hit your 5-hour limit · resets 8pm" notice when it is the
     latest thing on the screen (nothing was answered or typed after it), else

@@ -11,7 +11,7 @@ long task from your phone and answer Claude's question.
   sessions.
 - Messages you send from the phone and from ccc go into the same
   conversation; ccc's [task queue](tasks.md) keeps working too — a task is
-  pasted in whenever Claude is idle.
+  pasted in as soon as Claude Code takes typed input, as if you typed it.
 - Tool approvals for such a conversation are answered in the session
   itself — in its pane in ccc or on the phone.
 - If Claude hits a usage limit mid-work, a continue message is queued

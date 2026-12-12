@@ -323,3 +323,56 @@ def test_shell_tiles_survive_a_hung_tmux(monkeypatch):
 
     monkeypatch.setattr(ms, "_tmux", hung)
     assert ms.shell_pids() == {} and ms.capture_shell(1) == ""
+
+
+PROMPT_BOX = """● Running the tests in the background…
+  ⎿  Waiting for the background task
+
+────────────────────────────────────────
+❯ 
+────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
+"""
+
+APPROVAL = """● Edit src/api/limits.py
+────────────────────────────────────────
+ Edit file
+ Do you want to make this edit to limits.py?
+ ❯ 1. Yes
+   2. Yes, allow all edits during this session
+   3. No, and tell Claude what to do differently (esc)
+"""
+
+QUESTION = """────────────────────────────────────────
+ Which database should the cache use?
+ ❯ 1. Redis
+   2. Postgres
+────────────────────────────────────────
+ Enter to select · ↑/↓ to navigate · Esc to cancel
+"""
+
+
+def test_a_working_claude_code_takes_typing_only_with_its_input_box_on_the_screen():
+    """A message is pasted with Enter into a working Claude Code only when its input box is the latest thing on the
+    screen — never into a dialog, a known or a new one, where Enter would choose (Icenux/ccc_android#138)."""
+    assert ms.takes_typed_input(PROMPT_BOX)
+    assert ms.takes_typed_input(PROMPT_BOX.replace("❯ \n", "❯ half a message I typed\n"))
+    assert ms.takes_typed_input("╭──────────────────────────╮\n│ > │\n╰──────────────────────────╯\n  ? for shortcuts\n")
+    assert not ms.takes_typed_input(APPROVAL)
+    assert not ms.takes_typed_input(QUESTION)
+    assert not ms.takes_typed_input(_new_trust(True))
+    assert not ms.takes_typed_input("")
+    assert not ms.takes_typed_input(PROMPT_BOX + "\n".join(f" line {i}" for i in range(8)))  # something else under it
+    limit = PROMPT_BOX.replace("  ⎿  Waiting", "  ⎿  You've hit your 5-hour limit · resets 8pm\n  ⎿  Waiting")
+    assert ms.prompt_on_screen(limit) and not ms.takes_typed_input(limit)
+
+
+def test_paste_into_prompt_looks_at_the_screen_right_before_it_pastes(monkeypatch):
+    from ccc.live_delivery import DeliveryResult
+
+    pasted = []
+    monkeypatch.setattr(ms, "paste_and_submit", lambda qid, text: pasted.append(text) or DeliveryResult(True))
+    monkeypatch.setattr(ms, "capture", lambda qid: APPROVAL)
+    assert ms.paste_into_prompt(3, "next") is None and pasted == []
+    monkeypatch.setattr(ms, "capture", lambda qid: PROMPT_BOX)
+    assert ms.paste_into_prompt(3, "next").delivered and pasted == ["next"]

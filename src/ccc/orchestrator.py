@@ -952,12 +952,25 @@ class QueueRuntime:
             await self._limit_reached(queue, retry_at)
         self._managed_was_blocked = blocked
 
+    async def _takes_typed_input(self, queue: Queue, session) -> bool:
+        """Claude Code takes a message typed into it now, as in its terminal: idle, or working / waiting for a
+        background task with its input box on the screen — then Enter queues the message and Claude reads it within
+        or after its turn. Not while a dialog is in the box's place (Enter would choose there) nor on a usage limit
+        (Icenux/ccc_android#138: a message waited in ccc's queue while Claude Code only waited for results)."""
+        if session.status == "idle":
+            return True
+        if session.state == "blocked":
+            return False
+        pane = await asyncio.to_thread(managed_sessions.capture, queue.id)
+        return managed_sessions.takes_typed_input(pane)
+
     async def _process_managed_item(self, queue: Queue, item: QueueItem) -> None:
         """Paste a queued prompt into the conversation's managed interactive
-        process once it's idle (it may be busy with a message sent from the
-        phone / claude.ai)."""
+        process as soon as it takes typed input (_takes_typed_input) — also while
+        it works, as typing into its terminal does."""
         waiting_since = asyncio.get_running_loop().time()
         reported = False
+        text = self._continue_text() if item.continue_on_retry else item.prompt_text
         while True:
             if not reported and asyncio.get_running_loop().time() - waiting_since > LONG_WAIT_SECONDS:
                 # Leave a trace: a message that never gets through must not be a silent mystery.
@@ -976,11 +989,15 @@ class QueueRuntime:
                 await self._maintain_managed_session(current)
                 session = await self._managed_agent(current)
                 if session is not None and session.status == "idle":
+                    result = await asyncio.to_thread(managed_sessions.paste_and_submit, queue.id, text)
                     break
+                if session is not None and await self._takes_typed_input(current, session):
+                    # Into a working Claude Code only if its input box is still there when pasted.
+                    result = await asyncio.to_thread(managed_sessions.paste_into_prompt, queue.id, text)
+                    if result is not None:
+                        break
             await self._wait_for_wake_or_poll(POLL_INTERVAL_SECONDS)
 
-        text = self._continue_text() if item.continue_on_retry else item.prompt_text
-        result = await asyncio.to_thread(managed_sessions.paste_and_submit, queue.id, text)
         if not result.delivered:
             self._record_error_run(queue, item, result.error or _("delivery to the interactive session failed"))
             return

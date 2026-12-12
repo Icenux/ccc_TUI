@@ -241,7 +241,10 @@ def check_enabled(storage) -> bool:
 def _git(repo: Path, *args: str, timeout: float = 15) -> subprocess.CompletedProcess:
     # Never ask for a password: a fetch that needs one fails.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true", "LC_ALL": "C"}
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=timeout, env=env)
+    # --no-optional-locks: a look (status) never takes the checkout's index.lock — a git killed at its timeout
+    # would leave it behind, and every git in that checkout would then fail until someone removed it.
+    return subprocess.run(["git", "--no-optional-locks", "-C", str(repo), *args], capture_output=True, text=True,
+                          timeout=timeout, env=env)
 
 
 def is_checkout(repo: Path = PROJECT_DIR) -> bool:

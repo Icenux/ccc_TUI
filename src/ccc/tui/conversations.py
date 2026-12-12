@@ -132,6 +132,27 @@ class ConversationList(DataTable):
         self.select_by_key = True
         super().action_select_cursor()
 
+    # True while the list is rebuilt under you (_keep_scroll): DataTable scrolls to its cursor after a rebuild, and a
+    # list you had scrolled to its end jumped back to the first conversation, under the mouse (#448).
+    holding_scroll = False
+
+    def _scroll_cursor_into_view(self, animate: bool = False) -> None:
+        if not self.holding_scroll:
+            super()._scroll_cursor_into_view(animate=animate)
+
+    def keep_scroll(self, rebuild) -> None:
+        """Run `rebuild` (clear and fill the rows, put the cursor back) and leave the list where it was scrolled to."""
+        y = self.scroll_y
+        self.holding_scroll = True
+        rebuild()
+
+        def back() -> None:
+            # After DataTable has measured the new rows (on idle) and run what a moved cursor scheduled.
+            self.scroll_to(y=y, animate=False)
+            self.holding_scroll = False
+
+        self.call_after_refresh(back)
+
     async def _on_click(self, event) -> None:
         # Only the left button works the list; DataTable would also act on
         # the right one.
@@ -1237,9 +1258,9 @@ class ConversationsScreen(SidebarScreen):
             self.storage.mark_seen(self._current_queue_id)
         rows = self._list_rows()
         if [row for row, _label in rows] != self._rows:
-            # New/removed conversation or heading, or another order.
-            self._rebuild_queue_list()
-            self._restore_cursor()
+            # New/removed conversation or heading, or another order: the list stays where you scrolled it (#448).
+            table = self.query_one("#conversation-queue-list", ConversationList)
+            table.keep_scroll(lambda: (self._rebuild_queue_list(), self._restore_cursor()))
         elif [label.plain for _id, label in rows] != self._list_signature:
             # Only a label changed (marker, pending count, git status, context
             # fill): update those cells. A rebuild resets the hover and scroll

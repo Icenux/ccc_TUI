@@ -1102,3 +1102,34 @@ async def test_keys_on_a_conversation_deleted_elsewhere_do_nothing(tmp_path, mon
             action()
             await pilot.pause()
             assert app.screen is screen  # no window for it, and no exception
+
+
+@pytest.mark.asyncio
+async def test_a_list_scrolled_away_stays_there_when_it_is_rebuilt(tmp_path, monkeypatch):
+    """A new conversation (or another order) rebuilds the list: it stayed where you had scrolled it, not back at the
+    first conversation under the mouse (#448). The keyboard still brings the cursor into view."""
+    from ccc.tui.app import CCContinueApp
+
+    monkeypatch.setattr("ccc.transcript.PROJECTS_ROOT", tmp_path / "projects")
+    app = CCContinueApp(str(tmp_path / "history.db"))
+    for i in range(60):
+        app.storage.create_queue(f"proj-{i:02d}", f"/tmp/p{i}", f"s-{i}")
+    async with app.run_test(size=(160, 40)) as pilot:
+        await pilot.pause()
+        await app.push_screen(ConversationsScreen(app.storage))
+        await pilot.pause()
+        table = app.screen.query_one("#conversation-queue-list", DataTable)
+        bottom = table.max_scroll_y
+        assert bottom > 0 and table.cursor_row == 0
+        table.scroll_to(y=bottom, animate=False)
+        await pilot.pause()
+        app.storage.create_queue("new", "/tmp/new", "s-new")
+        await app.screen._refresh_current()
+        await pilot.pause()
+        await pilot.hover("#conversation-queue-list", offset=(3, 2))
+        await pilot.pause()
+        assert table.row_count == 61 and table.scroll_y == bottom
+        table.focus()
+        await pilot.press("down")
+        await pilot.pause()
+        assert table.scroll_y < bottom  # the cursor's row came into view

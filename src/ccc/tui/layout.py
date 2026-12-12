@@ -1026,10 +1026,20 @@ class SidebarScreen(Screen):
         line.display = needed
 
     def _restart_ccc(self) -> None:
-        from ccc import updates
+        """The daemon and the API restart (systemd); this TUI quits and the loop of ccc's tmux starts the new one a
+        second later in the same window (#447) — restarting its service would end the window too."""
+        from ccc import instance, updates
 
         ok, message = updates.restart(self.storage)
-        self.app.notify(message, severity="information" if ok else "warning")
+        if not ok and updates.running_task_reason(self.storage):
+            self.app.notify(message, severity="warning")
+            return
+        if instance.inside_ccc_tmux():
+            self.app.exit()
+        elif ok:
+            self.app.notify(message + " " + _("Start ccc again for its new version here."), timeout=8)
+        else:
+            self.app.notify(message, severity="warning")
 
     def _refresh_update_state(self) -> None:
         """A new release on GitHub (ccc.updates, found by the daemon):

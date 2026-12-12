@@ -55,6 +55,16 @@ REMOTE = "origin"
 CHECK_SECONDS = 24 * 3600.0  # once a day (#306)
 FETCH_TIMEOUT = 40
 UNITS = ("ccc.service", "ccc-tui.service", "ccc-api.service")
+# Never restarted by systemctl (#447): its restart ends ccc's tmux session, and with it the terminal you look at ccc
+# in — the old TUI was gone and no new one came. The TUI quits by itself instead (tui.app.restart_if_upgraded, or at
+# once when you restart from it); the loop in its tmux session starts the new one a second later, in the same window.
+TUI_UNIT = "ccc-tui.service"
+
+
+def _restart_line(units: list[str]) -> str:
+    """The end of a shell line that restarts `units`, the TUI's left out (TUI_UNIT); "" when none is left."""
+    restarted = [unit for unit in units if unit != TUI_UNIT]
+    return " && systemctl --user restart " + " ".join(restarted) if restarted else ""
 NOTES_LINES = 12
 # An install that left no result after this long did not finish (the machine went down, the installer was killed).
 INSTALL_TIMEOUT = timedelta(minutes=15)
@@ -292,8 +302,7 @@ def tool_command(kind: str, version: str, units: list[str]) -> str | None:
     spec = shlex.quote(f"{DISTRIBUTION}=={version}")
     line = (f"{shlex.quote(tool)} tool install --force {spec}" if kind == "uv"
             else f"{shlex.quote(tool)} install --force {spec}")
-    if units:
-        line += " && systemctl --user restart " + " ".join(units)
+    line += _restart_line(units)
     return line
 
 
@@ -436,7 +445,7 @@ def restart(storage, spawn=None, units=None) -> tuple[bool, str]:
     reason = running_task_reason(storage)
     if reason:
         return False, reason
-    active = (units or running_units)()
+    active = [unit for unit in (units or running_units)() if unit != TUI_UNIT]
     if not active:
         return False, _("No ccc service is running under systemd — restart ccc by hand.")
     (spawn or spawn_install)("systemctl --user restart " + " ".join(active), _log_path(storage))
@@ -461,8 +470,7 @@ def install_command(units: list[str], repo: Path = PROJECT_DIR) -> str:
     if not units:
         flags = ["--no-systemd"]
     line = f"{shlex.quote(str(repo / 'bin' / 'install.sh'))} {' '.join(flags)}"
-    if units:
-        line += " && systemctl --user restart " + " ".join(units)
+    line += _restart_line(units)
     return line
 
 
@@ -475,8 +483,7 @@ def package_command(artifact: Path, units: list[str]) -> str:
         # Older ccc called its distribution "ccc": removed first, it would otherwise take files of ccc-tui with it
         # whenever it is uninstalled.
         line = f"{python} -m pip uninstall --quiet --yes ccc && {line}"
-    if units:
-        line += " && systemctl --user restart " + " ".join(units)
+    line += _restart_line(units)
     return line
 
 

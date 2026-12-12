@@ -244,7 +244,9 @@ nainstalován:
   žádný úkol) a TUI, jakmile ho minutu necháš být, nemáš otevřené okno a
   nemáš rozepsaný a neodeslaný text. Konverzace běží dál. Do té doby
   **↻ je třeba restart — klikni** pod *daemon běží* říká, že ještě běží starý
-  kód; klik restartuje služby hned (stejný řádek a tlačítko má telefon).
+  kód; klik hned restartuje daemon a API a TUI se spustí znovu na novém kódu
+  ve stejném okně (stejný řádek a tlačítko má telefon; TUI se tam restartuje
+  nejpozději za minutu a půl).
   První upgrade *na* 0.2.3 nebo novější ještě potřebuje jeden ruční restart:
   `systemctl --user restart ccc ccc-api` a v tmuxu ccc
   `pkill -xf "/usr/lib/ccc/venv/bin/python -m ccc.cli tui"` (za sekundu je

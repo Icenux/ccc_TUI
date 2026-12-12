@@ -113,7 +113,8 @@ def test_apply_moves_the_checkout_to_the_tag_and_starts_the_install(repos, stora
     assert ok and "0.2.0" in message and "restarts" in message
     assert (ccc / "b.txt").exists() and not (ccc / "c.txt").exists()  # the release, not main's head
     command, log = spawned[0]
-    assert "--no-start && systemctl --user restart ccc.service ccc-tui.service )" in command
+    # The TUI's service is never restarted (#447): its restart would end the window ccc is shown in.
+    assert "--no-start && systemctl --user restart ccc.service )" in command
     assert "--no-tui" not in command and "--api" not in command
     assert log.name == "update.log"
     # Started, not done: nothing says "installed" before the installer has said so.
@@ -590,10 +591,13 @@ def test_restart_refuses_while_a_task_runs_and_otherwise_restarts_the_units(stor
     storage.update_queue_status(queue.id, QueueStatus.IDLE)
     spawned = []
     ok, _message = updates.restart(storage, spawn=lambda command, log: spawned.append(command),
-                                   units=lambda: ["ccc.service", "ccc-tui.service"])
-    assert ok and spawned == ["systemctl --user restart ccc.service ccc-tui.service"]
+                                   units=lambda: ["ccc.service", "ccc-tui.service", "ccc-api.service"])
+    # Not the TUI's (#447): restarting it ends ccc's tmux session and the terminal you look at ccc in.
+    assert ok and spawned == ["systemctl --user restart ccc.service ccc-api.service"]
     ok, message = updates.restart(storage, spawn=lambda *a: pytest.fail("nothing to restart"), units=lambda: [])
     assert not ok and "by hand" in message
+    ok, message = updates.restart(storage, spawn=lambda *a: pytest.fail("only the TUI's"), units=lambda: ["ccc-tui.service"])
+    assert not ok
 
 
 def test_restart_also_covers_an_enabled_unit_that_is_not_running(monkeypatch):

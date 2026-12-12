@@ -27,6 +27,9 @@ AGENT_SELECT = "agent_select"
 # agent (`claude --agent <name>`).
 AGENT_PREFIX = "agent:"
 AGENT_FLAG = "--agent"
+# One model of Anthropic's list (ccc.model_catalog, #131): "model_id_<id>". The fixed "Model" options of GROUPS
+# (the families, --model opus …) are what is offered before such a list was ever read, and stay valid in presets.
+MODEL_PREFIX = "model_id_"
 _AGENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")  # what may end up on a command line
 
 
@@ -107,6 +110,29 @@ SESSION_GROUP_KEYS = ("session", "session_extra")
 DEFAULT_SELECTION: frozenset[str] = frozenset({SESSION_NEW, "perm_skip"})
 
 
+def is_model(key: str) -> bool:
+    from ccc import model_catalog
+
+    return key.startswith(MODEL_PREFIX) and model_catalog.VALID_ID.fullmatch(key[len(MODEL_PREFIX):]) is not None
+
+
+def model_options() -> tuple[LaunchOption, ...]:
+    """The "Model" group's options as offered now: every model of Anthropic's list with its version (#131), or the
+    fixed families while no list could be read."""
+    from ccc import model_catalog
+
+    listed = model_catalog.models()
+    if not model_catalog.is_real(listed):
+        return next(g for g in GROUPS if g.key == "model").options
+    return tuple(LaunchOption(MODEL_PREFIX + m.id, m.name, ("--model", m.id), m.name) for m in listed)
+
+
+def groups() -> tuple[OptionGroup, ...]:
+    """GROUPS as a window offers them: the "Model" group with the models of now (model_options)."""
+    return tuple(OptionGroup(g.key, g.title, model_options(), g.exclusive, g.required) if g.key == "model" else g
+                 for g in GROUPS)
+
+
 def is_mcp_server(key: str) -> bool:
     return key.startswith(MCP_PREFIX) and mcp_servers.valid_name(key[len(MCP_PREFIX):])
 
@@ -124,6 +150,8 @@ def agent_names(selection) -> list[str]:
 
 
 def group_of(key: str) -> OptionGroup:
+    if is_model(key):
+        return next(g for g in GROUPS if g.key == "model")
     if is_agent(key):
         return next(g for g in GROUPS if g.key == "agent")
     if is_mcp_server(key):
@@ -157,6 +185,11 @@ def toggle(selection: frozenset[str], key: str, checked: bool) -> frozenset[str]
         if checked:
             sel |= {key, AGENT_SELECT}
         return frozenset(sel)
+    if group.key == "model" and checked:
+        sel = {k for k in sel if not is_model(k)}  # one model: a listed one or a family
+    if is_model(key) and not checked:
+        sel.discard(key)
+        return frozenset(sel)
     if key == AGENT_SELECT and not checked:
         sel = {k for k in sel if not is_agent(k)}
     if key == MCP_SELECT and not checked:
@@ -189,6 +222,9 @@ def persistent_flags(selection: frozenset[str]) -> list[str]:
         for option in group.options:
             if option.key in selection:
                 flags.extend(option.flags)
+    chosen_models = sorted(k[len(MODEL_PREFIX):] for k in selection if is_model(k))
+    if chosen_models:
+        flags += ["--model", chosen_models[0]]
     if MCP_SELECT in selection:
         flags.append(mcp_servers.marker(k[len(MCP_PREFIX):] for k in selection if is_mcp_server(k)))
     if PLUGINS_SELECT in selection:
@@ -214,6 +250,13 @@ def describe_flags(flags: list[str] | None) -> str:
                     parts.append(_(option.short))
                     del remaining[i:i + n]
                     break
+    for i in range(len(remaining) - 1):
+        if remaining[i] == "--model":  # a model of Anthropic's list (#131): its name, "Opus 5.5"
+            from ccc import model_catalog
+
+            parts.append(model_catalog.label(remaining[i + 1]))
+            del remaining[i:i + 2]
+            break
     for i in range(len(remaining) - 1):
         if remaining[i] == AGENT_FLAG:
             parts.append(_("Agent: {name}").format(name=remaining[i + 1]))

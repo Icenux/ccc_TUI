@@ -253,7 +253,7 @@ class ViewEndpoints:
         )
         from ccc.orchestrator import DEFAULT_CONTINUE_TEXT, RESERVE_CHOICES, usage_reserve
         from ccc.presets import list_presets
-        from ccc.reviews import MODEL_CHOICES, MODEL_KEY
+        from ccc.reviews import MODEL_CHOICES, MODEL_KEY, model_choices
 
         s = self.storage
         token_set = bool(s.get_setting(TELEGRAM_TOKEN_KEY))
@@ -269,7 +269,7 @@ class ViewEndpoints:
             "usage_reserve": usage_reserve(s),
             "reserve_choices": RESERVE_CHOICES,
             "review_model": s.get_setting(MODEL_KEY) or "",
-            "review_models": [{"value": v, "label": _(label) if not v else label} for v, label in MODEL_CHOICES],
+            "review_models": [{"value": v, "label": _(label) if not v else label} for v, label in model_choices()],
             "export_folder": s.get_setting(EXPORT_FOLDER_KEY) or "",
             "export_send": s.get_setting(EXPORT_SEND_KEY) or "",
             "send_choices": [{"value": v, "label": _(label)} for v, label in SEND_CHOICES],
@@ -295,7 +295,7 @@ class ViewEndpoints:
             is_discord_webhook, set_category_states,
         )
         from ccc.orchestrator import DEFAULT_CONTINUE_TEXT, RESERVE_KEY
-        from ccc.reviews import MODEL_CHOICES, MODEL_KEY
+        from ccc.reviews import MODEL_CHOICES, MODEL_KEY, model_choices
 
         s = self.storage
         current = self.settings()
@@ -316,7 +316,7 @@ class ViewEndpoints:
         choice("language", {"auto"} | {code for code, _name in i18n.LANGUAGES}, i18n.LANGUAGE_KEY, off="auto")
         choice("groups", {groups.BY_PROJECT, groups.OWN_ONLY}, groups.MODE_KEY)
         choice("usage_reserve", set(current["reserve_choices"]) | {None}, RESERVE_KEY, off=None)
-        choice("review_model", {v for v, _label in MODEL_CHOICES}, MODEL_KEY)
+        choice("review_model", {v for v, _label in model_choices() + MODEL_CHOICES}, MODEL_KEY)
         choice("export_send", {v for v, _label in SEND_CHOICES}, EXPORT_SEND_KEY)
         if "switch_at_limit" in body:  # saved with the rest: a refused field leaves it as it was too
             changes[account_switch.SETTING_KEY] = "1" if flag_of(body, "switch_at_limit", False) else "0"

@@ -50,7 +50,7 @@ allow only one choice.
 | Session (*one*) | **New session** · **Continue last in directory** · **Resume selected…** (pick one of the folder's past Claude Code sessions) · **From pull request…** |
 | | **As a copy (fork)** — with Continue / Resume / From PR: a new conversation that starts from that one, the original stays as it was |
 | Permissions (*one*) | **Bypass permissions** — Claude does everything without asking · **Accept edits** — file edits yes, other tools ask · **Manual** — every tool asks, even edits · **Don't ask** — whatever isn't already allowed is refused, nothing asks · **Auto** — Claude Code decides itself which actions are safe · **Plan** — Claude only plans |
-| Model (*one*) | Opus · Sonnet · Haiku · Fable |
+| Model (*one*) | every model Anthropic offers, with its version (Opus 5.5, Opus 4.8, Sonnet 5.5 …): ccc reads the list with Claude Code's login and keeps it for a day; before it could ever read one, the families Opus · Sonnet · Haiku · Fable |
 | Effort (*one*) | low · medium · high · xhigh · max |
 | MCP servers | **Only selected MCP servers (fewer tokens)** — see [MCP servers](#mcp-servers) |
 | Other | Fallback to Sonnet when overloaded · Claude in Chrome · Safe mode |

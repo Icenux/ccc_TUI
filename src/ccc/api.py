@@ -928,7 +928,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
                     "color": launch_options.GROUP_COLORS.get(group.key),
                     "options": [{"key": o.key, "label": _(o.label)} for o in group.options],
                 }
-                for group in launch_options.GROUPS
+                for group in launch_options.groups()
             ],
             "default": sorted(api_scope.default_selection(self.storage, launch_options.DEFAULT_SELECTION)),
         }
@@ -1040,13 +1040,16 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
         selection = set(options)
         for group in launch_options.GROUPS:
             chosen = selection & {o.key for o in group.options}
+            if group.key == "model":
+                chosen |= {k for k in selection if launch_options.is_model(k)}
             if group.exclusive and len(chosen) > 1:
                 raise ApiError(HTTPStatus.BAD_REQUEST,
                                _("Choose one of: {options}.").format(options=", ".join(sorted(chosen))))
             if group.required and not chosen:
                 selection |= {o.key for o in group.options} & defaults
         known = {o.key for g in launch_options.GROUPS for o in g.options}
-        unknown = {k for k in selection - known if not (launch_options.is_mcp_server(k) or launch_options.is_plugin(k) or launch_options.is_agent(k))}
+        unknown = {k for k in selection - known if not (launch_options.is_mcp_server(k) or launch_options.is_plugin(k) or launch_options.is_agent(k)
+                                                   or launch_options.is_model(k))}
         if unknown:
             raise ApiError(HTTPStatus.BAD_REQUEST,
                            _("Unknown options: {options}.").format(options=", ".join(sorted(unknown))))

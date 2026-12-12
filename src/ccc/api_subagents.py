@@ -25,7 +25,7 @@ import os
 import threading
 from http import HTTPStatus
 
-from ccc import agent_templates, agent_wizard, agents, api_scope
+from ccc import agent_templates, agent_wizard, agents, api_scope, model_catalog
 from ccc.api_common import ApiError, account_of, flag_of, route, text_of
 from ccc.i18n import _
 
@@ -145,7 +145,9 @@ class SubagentEndpoints:
             "templates": templates,
             "access": [{"key": c.key, "label": _(c.label), "tools": list(c.tools)} for c in agent_wizard.ACCESS],
             "effort": [{"key": c.key, "label": _(c.label), "model": c.model} for c in agent_wizard.EFFORT],
-            "models": list(agents.MODELS),
+            "models": agents.model_choices(),
+            # How each model reads (#131): "claude-opus-5-5" → "Opus 5.5"; an older app shows the ids.
+            "model_labels": {m: model_catalog.label(m) for m in agents.model_choices() if m},
             "default_access": agent_wizard.DEFAULT_ACCESS,
             "default_effort": agent_wizard.DEFAULT_EFFORT,
         }

@@ -40,6 +40,23 @@ logger = logging.getLogger(__name__)
 MODEL_KEY = "review_model"  # "" = the conversation's own model
 MODEL_CHOICES = [("", N_("Same as the conversation")), ("opus", "Opus"), ("sonnet", "Sonnet"),
                  ("haiku", "Haiku"), ("fable", "Fable")]
+
+
+def model_choices() -> list[tuple[str, str]]:
+    """The models a review may run with: the conversation's own, then Anthropic's list with versions
+    (ccc.model_catalog, #131); the families of MODEL_CHOICES stay valid (a setting saved before)."""
+    from ccc import model_catalog
+
+    listed = model_catalog.models()
+    if not model_catalog.is_real(listed):
+        return list(MODEL_CHOICES)
+    return [MODEL_CHOICES[0]] + [(m.id, m.name) for m in listed]
+
+
+def valid_model(value: str) -> bool:
+    from ccc import model_catalog
+
+    return value in {v for v, _label in MODEL_CHOICES} or model_catalog.VALID_ID.fullmatch(value) is not None
 DEFAULT_ROUNDS = 5
 MAX_ROUNDS = 12
 TOOLS = "Read,Grep,Glob"

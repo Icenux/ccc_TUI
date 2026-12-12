@@ -47,7 +47,7 @@ Stejné přepínače jako na příkazové řádce `claude`. Skupiny označené
 | Relace (*jedna*) | **Nová relace** · **Pokračovat v poslední ve složce** · **Obnovit vybranou…** (vybereš některou z dřívějších relací Claude Code v této složce) · **Z pull requestu…** |
 | | **Jako kopie (fork)** — s Pokračovat / Obnovit / Z PR: nová konverzace, která z té původní vychází; původní zůstane, jak byla |
 | Oprávnění (*jedna*) | **Bypass permissions** — Claude dělá všechno bez ptaní · **Accept edits** — úpravy souborů ano, ostatní nástroje se ptají · **Manual** — ptá se každý nástroj, i úpravy · **Don't ask** — co ještě není povolené, se odmítne, nic se neptá · **Auto** — Claude Code sám rozhoduje, co je bezpečné · **Plan** — Claude planuje |
-| Model (*jedna*) | Opus · Sonnet · Haiku · Fable |
+| Model (*jedna*) | každý model, který Anthropic nabízí, s verzí (Opus 5.5, Opus 4.8, Sonnet 5.5 …): ccc si seznam přečte s přihlášením Claude Code a den si ho pamatuje; dokud ho ještě nikdy nepřečetl, rodiny Opus · Sonnet · Haiku · Fable |
 | Úsilí (*jedna*) | low · medium · high · xhigh · max |
 | MCP servery | **Jen vybrané MCP servery (méně tokenů)** — viz [MCP servery](#mcp-servery) |
 | Ostatní | Při přetížení přejít na Sonnet · Claude v Chromu · Bezpečný režim |

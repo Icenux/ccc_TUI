@@ -14,6 +14,7 @@ from ccc.i18n import N_, _
 from ccc.launch_options import (
     AGENT_PREFIX, AGENT_SELECT, FORK, GROUP_COLORS, GROUPS, MCP_PREFIX, MCP_SELECT, PLUGIN_PREFIX, PLUGINS_SELECT, SESSION_CONTINUE,
     SESSION_FROM_PR, SESSION_NEW, SESSION_RESUME, is_agent, is_mcp_server, is_plugin, session_mode, toggle,
+    groups as launch_options_groups,
 )
 from ccc.orchestrator import start_conversation
 from ccc.presets import (
@@ -611,7 +612,7 @@ class NewConversationModal(CccModal):
         return rows
 
     def compose(self):
-        by_key = {g.key: g for g in GROUPS}
+        by_key = {g.key: g for g in launch_options_groups()}  # the models of Anthropic's list (#131)
         recent = [p for p in self.storage.recent_project_paths(RECENT_SHOWN * 3) if Path(p).is_dir()][:RECENT_SHOWN]
         keys = keymap.current(self.storage)
         preset_value = {"value": self._preset_name} if self._preset_name in list_presets(self.storage) else {}

@@ -36,11 +36,13 @@ def test_the_list_is_kept_for_a_day_and_read_again_after(monkeypatch):
     data["fetched_at"] = time.time() - model_catalog.MAX_AGE_SECONDS - 1
     model_catalog.CACHE_PATH.write_text(json.dumps(data))
     model_catalog.models()  # the old list at once, a new one asked for in the background
-    for _ in range(50):
-        if len(calls) == 2:
+    # Until the background reading is over, list written: it writes after it asked, and one still running when the
+    # test ends wrote its list into the next test's folder (whose "without any list" then failed now and then).
+    for _ in range(100):
+        if len(calls) == 2 and not model_catalog._refreshing:
             break
         time.sleep(0.05)
-    assert calls == [1, 1]
+    assert calls == [1, 1] and not model_catalog._refreshing
 
 
 def test_without_any_list_the_families_are_offered():

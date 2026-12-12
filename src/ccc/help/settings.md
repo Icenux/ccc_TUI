@@ -239,7 +239,9 @@ ccc is installed:
   have left it alone for a minute with no window open and no text typed and
   not sent. The conversations keep running. Until then **↻ restart needed —
   click** under *daemon running* says the old code still runs; a click
-  restarts the services at once (the phone has the same line and button).
+  restarts the daemon and the API at once, and the TUI starts again on the new
+  code in the same window (the phone has the same line and button; there the
+  TUI follows within a minute and a half).
   The first upgrade *to* 0.2.3 or newer still needs one restart by hand:
   `systemctl --user restart ccc ccc-api` and, in ccc's tmux,
   `pkill -xf "/usr/lib/ccc/venv/bin/python -m ccc.cli tui"` (it is back a

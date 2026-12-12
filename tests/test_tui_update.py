@@ -118,6 +118,25 @@ async def test_a_restart_line_under_the_daemon_state_restarts_when_clicked(tmp_p
         await pilot.click("#restart-state")
         await pilot.pause()
         assert asked == [1]  # once: the click is not handled twice
+        assert app.is_running  # outside ccc's tmux nothing would start it again: it stays
+
+
+@pytest.mark.asyncio
+async def test_restarting_from_the_tui_quits_it_for_the_loop_of_cccs_tmux_to_start_the_new_one(tmp_path, monkeypatch):
+    """The daemon and the API are restarted by systemd, the TUI quits by itself: the loop in ccc's tmux session
+    starts the new one in the same window. Restarting its service ended the window, and nothing came back (#447)."""
+    from ccc import instance
+
+    app = _app(tmp_path)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await pilot.pause()
+        monkeypatch.setattr(updates, "restart_needed", lambda storage: True)
+        app.screen.refresh_daemon_state()
+        monkeypatch.setattr(updates, "restart", lambda storage: (True, "ccc is restarting."))
+        monkeypatch.setattr(instance, "inside_ccc_tmux", lambda: True)
+        await pilot.click("#restart-state")
+        await pilot.pause()
+        assert not app.is_running
 
 
 @pytest.mark.asyncio

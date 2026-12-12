@@ -2897,4 +2897,6 @@ CS: dict[str, str] = {
     # A slash command in the transcript (ccc_android#132)
     "command": "příkaz",
     "command output": "výstup příkazu",
+    # Restart from the TUI outside ccc's tmux (#447)
+    "Start ccc again for its new version here.": "Pro novou verzi tady spusť ccc znovu.",
 }

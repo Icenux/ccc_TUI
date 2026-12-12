@@ -1291,11 +1291,13 @@ def test_http_events_stream_ends_quietly_when_ccc_fails_in_its_middle(server, st
 
     monkeypatch.setattr(api, "EVENTS_POLL_SECONDS", 0.05)
     base, token = server
-    looks = []
+    # Counted per thread: the patch is the class's, and a stream another test left running looks too — counted
+    # together, this stream's very first look could fail, before ": connected" (a test that failed now and then).
+    looks = threading.local()
 
     def snapshot(self):
-        looks.append(1)
-        if len(looks) > 1:
+        looks.count = getattr(looks, "count", 0) + 1
+        if looks.count > 1:
             raise sqlite3.OperationalError("database is locked")
         return {}
 

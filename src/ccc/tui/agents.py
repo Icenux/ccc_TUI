@@ -14,7 +14,7 @@ from rich.text import Text
 from textual.containers import Container, Horizontal, VerticalScroll
 from textual.widgets import Button, DataTable, Input, Select, Static, TextArea
 
-from ccc import agent_templates, agent_wizard, agents, keymap, profiles
+from ccc import agent_templates, agent_wizard, agents, keymap, model_catalog, profiles
 from ccc.i18n import N_, _
 from ccc.export_paths import home_short
 from ccc.tui import theme
@@ -299,7 +299,8 @@ class AgentEditModal(CccModal):
 
     def compose(self):
         a = self.agent
-        models = list(agents.MODELS) + ([a.model] if a.model not in agents.MODELS else [])
+        choices = agents.model_choices()  # Anthropic's models with versions (#131)
+        models = choices + ([a.model] if a.model not in choices else [])
         box = Container(
             Static(f"{a.name}  ·  {agents.display_path(a)}", id="agent-edit-file"),
             Static(_("What is it for? Say what it does and when Claude should use it."), classes="modal-label"),
@@ -307,7 +308,7 @@ class AgentEditModal(CccModal):
             Static(_("Tools (comma-separated; empty = every tool)"), classes="modal-label"),
             Input(", ".join(a.tools or ()), placeholder="Read, Grep, Glob", id="agent-edit-tools"),
             Static(_("Model"), classes="modal-label"),
-            Select([(m or _("the session's"), m) for m in models], value=a.model, allow_blank=False,
+            Select([(model_catalog.label(m) if m else _("the session's"), m) for m in models], value=a.model, allow_blank=False,
                    id="agent-edit-model"),
             Static(_("Its instructions (the prompt)"), classes="modal-label"),
             TextArea(a.prompt, id="agent-edit-prompt"),

@@ -234,6 +234,24 @@ def display_path(agent: Agent) -> str:
 
 NEW_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")  # what ccc creates: also a safe file name
 MODELS = ("", "sonnet", "opus", "haiku", "fable", "inherit")
+
+
+def model_choices() -> list[str]:
+    """What an agent's model may be: the session's (""), inherit, then Anthropic's models with versions
+    (ccc.model_catalog, #131); the families of MODELS while no list could be read."""
+    from ccc import model_catalog
+
+    listed = model_catalog.models()
+    if not model_catalog.is_real(listed):
+        return list(MODELS)
+    return ["", "inherit"] + [m.id for m in listed]
+
+
+def valid_model(model: str) -> bool:
+    """A model an agent file may name: one of MODELS or a model id (Claude Code takes either)."""
+    from ccc import model_catalog
+
+    return model in MODELS or model_catalog.VALID_ID.fullmatch(model) is not None
 _TOOL = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
 
@@ -253,7 +271,7 @@ def render(name: str, description: str, tools: tuple[str, ...] | None, model: st
     description = " ".join(description.split())
     if not description:
         raise ValueError(_("An agent needs a description: Claude decides by it when to call the agent."))
-    if model not in MODELS:
+    if not valid_model(model):
         raise ValueError(_("Unknown model: {model}").format(model=model))
     if tools is not None and not (tools and all(_TOOL.fullmatch(t) for t in tools)):
         raise ValueError(_("Unknown tool list."))
@@ -354,7 +372,7 @@ def update_agent(agent: Agent, description: str, tools: tuple[str, ...] | None, 
     description = " ".join(description.split())
     if not description:
         raise ValueError(_("An agent needs a description: Claude decides by it when to call the agent."))
-    if model != agent.model and model not in MODELS:  # a model the file already has is left alone
+    if model != agent.model and not valid_model(model):  # a model the file already has is left alone
         raise ValueError(_("Unknown model: {model}").format(model=model))
     updates = {"description": f"description: {json.dumps(description, ensure_ascii=False)}",
                "tools": _tools_line(tools), "model": f"model: {model}" if model else None}

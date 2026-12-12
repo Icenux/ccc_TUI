@@ -65,6 +65,16 @@ def _images_dir(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _models(tmp_path_factory, monkeypatch):
+    """Anthropic's list of models (ccc.model_catalog): never asked from a test, kept in a folder of the test's own.
+    Without a list the families are offered, as before one was ever read."""
+    from ccc import model_catalog
+
+    monkeypatch.setattr(model_catalog, "CACHE_PATH", tmp_path_factory.mktemp("ccc-models") / "models_cache.json")
+    monkeypatch.setattr(model_catalog, "fetch", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def tmux_dir(tmp_path_factory, monkeypatch):
     """ccc's tmux sockets (ccc.tmux) in a directory of the test's own, and
     no servers from before #280: the real ones on this machine must not

@@ -23,7 +23,7 @@ from ccc.notify import (
 )
 from ccc.analytics_archive import FOLDER_KEY as ARCHIVE_FOLDER_KEY, archive
 from ccc import agent_calls, dashboard_columns, external_editor, groups, i18n, keymap, tile_resume, updates
-from ccc.reviews import MODEL_CHOICES as REVIEW_MODELS, MODEL_KEY as REVIEW_MODEL_KEY
+from ccc.reviews import MODEL_KEY as REVIEW_MODEL_KEY, model_choices as review_model_choices
 from ccc.i18n import N_, _
 from ccc.export_paths import (
     FOLDER_KEY as EXPORT_FOLDER_KEY, SEND_CHOICES, SEND_KEY as EXPORT_SEND_KEY, default_export_folder, home_short,
@@ -180,7 +180,7 @@ class SettingsModal(CccModal):
         reserve = usage_reserve(s)
         reserve_values = sorted(set(RESERVE_CHOICES) | ({reserve} if reserve else set()))
         languages = [(_("Auto (system)"), "auto")] + [(name, code) for code, name in i18n.LANGUAGES]
-        review_models = [(_(label) if not value else label, value or "same") for value, label in REVIEW_MODELS]
+        review_models = [(_(label) if not value else label, value or "same") for value, label in review_model_choices()]
         send_choices = [(_(label), value or "folder") for value, label in SEND_CHOICES]
 
         appearance = _section(

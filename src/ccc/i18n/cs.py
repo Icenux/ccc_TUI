@@ -2894,4 +2894,7 @@ CS: dict[str, str] = {
     # Claude Code's summary after compacting (ccc_android#126)
     "context compacted": "kontext zkompaktován",
     "Context compacted": "Kontext zkompaktován",
+    # A slash command in the transcript (ccc_android#132)
+    "command": "příkaz",
+    "command output": "výstup příkazu",
 }

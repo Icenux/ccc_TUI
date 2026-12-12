@@ -93,7 +93,7 @@ from ccc.api_common import ApiError, account_of, fingerprint, flag_of, ids_of, i
 from ccc.api_views import ViewEndpoints
 from ccc.heartbeat import daemon_alive
 from ccc.i18n import _
-from ccc.models import REVOKED_BY_APP, REVOKED_BY_COMPUTER, REVOKED_BY_INACTIVE, REVOKED_BY_TOKEN, Device, ItemStatus, QueueStatus
+from ccc.models import REVOKED_BY_APP, REVOKED_BY_COMPUTER, REVOKED_BY_INACTIVE, REVOKED_BY_TOKEN, DeliveryMode, Device, ItemStatus, QueueStatus
 from ccc.orchestrator import send_message, start_conversation
 from ccc.storage import ArchivedConversationError, Storage
 from ccc.transcript import TranscriptEvent, find_transcript_path, parse_transcript_events
@@ -243,6 +243,7 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
             ok(r"/conversations/(\d+)/group", lambda ids, q, b: self.set_group(*ids, b), "POST"),
             ok(r"/conversations/(\d+)/export", lambda ids, q, b: self.export(*ids)),
             ok(r"/conversations/(\d+)/files", lambda ids, q, b: self.files(*ids, q.get("q", ""))),
+            ok(r"/conversations/(\d+)/commands", lambda ids, q, b: self.slash_commands(*ids)),
             ok(r"/conversations/(\d+)/tasks", lambda ids, q, b: self.tasks(*ids)),
             ok(r"/conversations/(\d+)/tasks", lambda ids, q, b: self.add_task(*ids, b), "POST", HTTPStatus.CREATED),
             ok(r"/conversations/(\d+)/switches", lambda ids, q, b: self.switches(*ids, b), "POST"),
@@ -779,6 +780,24 @@ class Api(AgentEndpoints, SubagentEndpoints, SubagentRunEndpoints, ViewEndpoints
 
         queue = self._queue(queue_id)
         return rank(INDEX.files(queue.project_path, gitops.claude_can_run_commands(queue)), text)
+
+    def slash_commands(self, queue_id: int) -> dict:
+        """The slash commands a message of the conversation can use, as its Claude Code names them in its folder
+        (ccc_android#132); `from_claude` false: Claude Code couldn't be asked, the few every version has."""
+        from ccc import profiles, slash_commands
+
+        queue = self._queue(queue_id)
+        agent = profiles.get(queue.profile)
+        if agent is not None and agent.is_command:
+            return {"commands": [], "from_claude": False}  # another agent than Claude Code: no slash commands
+        # A message typed into an interactive Claude Code (not `claude -p`) has the terminal's commands too.
+        terminal = queue.delivery_mode.managed or queue.delivery_mode == DeliveryMode.LIVE_TERMINAL
+        listed, from_claude = slash_commands.commands(queue.project_path, queue.profile, terminal)
+        return {
+            "commands": [{"name": c.name, "description": c.description, "argument_hint": c.argument_hint,
+                          "aliases": list(c.aliases)} for c in listed],
+            "from_claude": from_claude,
+        }
 
     def waiting(self) -> list[dict]:
         """Conversations that need you, most urgent first (Alt+N in the TUI)."""
